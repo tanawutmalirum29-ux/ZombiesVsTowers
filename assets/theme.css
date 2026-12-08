@@ -140,7 +140,8 @@ input, textarea {
   font-family: var(--font-game);
 }
 
-canvas { user-select: none; touch-action: none; }
+canvas { user-select: none; }
+#game { touch-action: none; }
 
 button {
   font-family: inherit;

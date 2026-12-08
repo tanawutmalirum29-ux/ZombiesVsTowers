@@ -97,3 +97,37 @@ test("boot completes with late modules and damaged legacy preferences", async ({
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   expect(overflow).toBe(false);
 });
+
+test("base and battlefield fit after rotation and only the dialog scrolls", async ({ page, isMobile }) => {
+  const sizes = isMobile ? [[320, 568], [568, 320]] : [[1366, 768], [768, 1024]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const view of ["base", "battle"]) {
+      const main = page.locator(view === "base" ? "#baseView" : "#battleView");
+      const controls = main.locator("button:visible, #game:visible");
+      for (const control of await controls.all()) {
+        await expect(control).toBeInViewport({ ratio: 0.99 });
+      }
+      const canvas = page.locator("#game");
+      if (view === "battle") {
+        const bounds = await canvas.boundingBox();
+        expect(bounds.width / bounds.height).toBeCloseTo(400 / 775, 2);
+      }
+      await expect.poll(() => page.evaluate(() => {
+        const root = document.scrollingElement;
+        return [root.scrollWidth, root.scrollHeight];
+      })).toEqual([width, height]);
+      await main.locator(view === "base" ? "#deployBtn" : "[data-action=base]").click();
+    }
+  }
+
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.locator("#setBtn").click();
+  const panel = page.locator("#settingsPage .panel");
+  await panel.hover();
+  await page.mouse.wheel(0, 450);
+  await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#setBtn")).toBeFocused();
+});
