@@ -1,0 +1,129 @@
+import { state, buildSlotLayout } from "./core/state.js";
+import { setCanvas } from "./core/canvasRef.js";
+import { setZombieMapConfig } from "./entities/Zombie.js";
+import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
+import { startGameLoop } from "./core/gameLoop.js";
+import { flushPlayTime } from "./core/playTime.js";
+import { initInputHandler } from "./ui/inputHandler.js";
+import { initHud, updateUI } from "./ui/hud.js";
+import { initWavePreviewUI } from "./ui/wavePreviewUI.js";
+import { ensurePlayerDataShape, loadPlayerData, playerData } from "./systems/playerData.js";
+import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
+import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
+import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
+import { api } from "./systems/api.js";
+import { initGachaUI, openGachaPage } from "./ui/gachaUI.js";
+import { createProfilePage, openProfilePage } from "./ui/profileUI.js";
+import { openEvolvePage } from "./ui/evolveUI.js";
+import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
+import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
+import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
+import { spawnWave } from "./systems/waveController.js";
+import { initDialogs } from "./ui/dialogs.js";
+import { showToast } from "./ui/toast.js";
+
+export async function init() {
+  if (new URLSearchParams(location.search).has("debug")) {
+    const { initDebugConsole } = await import("./systems/debugConsole.js");
+    initDebugConsole();
+  }
+  const canvas = document.getElementById("game");
+  setCanvas(canvas);
+  setZombieMapConfig(canvas);
+  state.buildSlots = buildSlotLayout();
+
+  loadPlayerData();
+  ensurePlayerDataShape();
+  loadTowerSprites();
+  loadZombieSprites();
+  let data = await api.getState({ restartWave: true });
+  if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
+    data = await api.renamePlayer(playerData.name);
+  }
+  applyFullGameData(data);
+  saveGame();
+  initSoundSystem();
+  syncVolumes();
+  createProfilePage();
+  createSettingsPage();
+  initGachaUI();
+  initHud();
+  initWavePreviewUI();
+  initInputHandler(canvas);
+  initControls();
+  initDialogs(updateUI);
+  document.addEventListener("visibilitychange", () => {
+    state.lastTime = performance.now();
+    if (document.hidden) flushPlayTime();
+  });
+  window.addEventListener("pagehide", flushPlayTime);
+  updateUI();
+  document.getElementById("deployBtn").disabled = false;
+  document.getElementById("appShell").inert = false;
+  startGameLoop();
+}
+
+function switchView(battle) {
+  if (state.inBattle === battle) return;
+  state.inBattle = battle;
+  state.lastTime = performance.now();
+  if (!battle) flushPlayTime();
+  document.body.dataset.view = battle ? "battle" : "base";
+  document.getElementById("baseView").hidden = battle;
+  document.getElementById("battleView").hidden = !battle;
+  const nav = document.getElementById("baseNav");
+  if (battle) nav.removeAttribute("aria-current");
+  else nav.setAttribute("aria-current", "page");
+  window.scrollTo(0, 0);
+  document.getElementById(battle ? "quickBuildBtn" : "deployBtn").focus({ preventScroll: true });
+  updateUI();
+}
+
+function openSlot(slot) {
+  if (slot.occupied && slot.towerRef) return openTowerInspect(slot.towerRef);
+  state.pendingSlot = slot;
+  state.focusedZombie = null;
+  openTowerPopup();
+}
+
+function initControls() {
+  const actions = {
+    base: () => switchView(false),
+    battle: () => switchView(true),
+    guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
+    profile: openProfilePage,
+    settings: openSettings,
+    gacha: openGachaPage,
+    quests: openDailyQuestPage,
+    evolve: openEvolvePage,
+    daily: openDailyRewardPage,
+  };
+  for (const button of document.querySelectorAll("[data-action]")) {
+    button.addEventListener("click", actions[button.dataset.action]);
+  }
+  const help = document.getElementById("helpOverlay");
+  document.getElementById("helpCloseBtn").onclick = () => { help.style.display = "none"; };
+  help.onclick = e => { if (e.target === help) help.style.display = "none"; };
+  document.getElementById("towerPopupCloseBtn").onclick = closeTowerPopup;
+  document.getElementById("targetQuickClear").onclick = () => { state.focusedZombie = null; updateUI(); };
+  const slots = document.getElementById("slotButtons");
+  for (const slot of state.buildSlots) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = String(slot.index + 1).padStart(2, "0");
+    button.onclick = () => openSlot(slot);
+    slots.append(button);
+  }
+  document.getElementById("quickBuildBtn").onclick = () => {
+    const free = state.buildSlots.find(slot => !slot.occupied);
+    if (free) openSlot(free);
+    else showToast("สนามเต็มแล้ว เลือกป้อมที่ต้องการอัปเกรด");
+  };
+  document.getElementById("startWaveBtn").onclick = () => {
+    if (!state.planning || !state.towers.length) return;
+    state.planning = false;
+    state.lastTime = performance.now();
+    spawnWave();
+    updateUI();
+  };
+}

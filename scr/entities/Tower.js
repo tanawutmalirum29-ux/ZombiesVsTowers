@@ -1,0 +1,299 @@
+// src/entities/Tower.js
+import { state } from "../core/state.js";
+import { TOWER_TYPES, TOWER_MUZZLE, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
+import { drawTowerUnit } from "../render/towerSkins/index.js";
+import { Bullet, LightningBullet } from "./Bullet.js";
+import { spawnDamage } from "../systems/damageSystem.js";
+import { playSFX } from "../systems/soundSystem.js";
+import { spawnMuzzleFlash, spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
+
+export function getTowerTarget(tower) {
+  let candidates = state.zombies.filter(z => {
+    if (z.hp <= 0) return false;
+    const dist = Math.hypot(z.x - tower.x, z.y - tower.y);
+    if (dist > tower.aimRange) return false;
+    if (tower.targetType === "ground") return z.moveType === "ground";
+    if (tower.targetType === "air") return z.moveType === "air";
+    return true;
+  });
+
+  if (candidates.length === 0) return null;
+
+  if (state.focusedZombie && state.focusedZombie.hp > 0 && candidates.includes(state.focusedZombie)) {
+    return state.focusedZombie;
+  }
+
+  const hasNonBoss = candidates.some(z => z.isBoss !== true);
+  if (hasNonBoss) candidates = candidates.filter(z => z.isBoss !== true);
+
+  if (tower.targetType === "both") {
+    if (tower.targetPriority === "air") {
+      candidates.sort((a, b) => (a.moveType === b.moveType ? 0 : a.moveType === "air" ? -1 : 1));
+    }
+    if (tower.targetPriority === "ground") {
+      candidates.sort((a, b) => (a.moveType === b.moveType ? 0 : a.moveType === "ground" ? -1 : 1));
+    }
+  }
+
+  switch (tower.targetMode) {
+    case "nearest":
+      candidates.sort((a, b) => Math.hypot(a.x - tower.x, a.y - tower.y) - Math.hypot(b.x - tower.x, b.y - tower.y));
+      break;
+    case "maxHpLow":
+      candidates.sort((a, b) => a.maxHp - b.maxHp);
+      break;
+    case "maxHpHigh":
+      candidates.sort((a, b) => b.maxHp - a.maxHp);
+      break;
+    case "hpPercentLow":
+      candidates.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+      break;
+  }
+
+  return candidates[0];
+}
+
+export class Tower {
+  constructor(x, y, type = "normal") {
+    const cfg = TOWER_TYPES[type];
+
+    this.x = x; this.y = y;
+    this.type = type;
+    this.level = 1;
+    this.color = cfg.color;
+
+    this.targetType = cfg.target;
+    this.targetPriority = "air";
+    this.targetMode = "hpPercentLow";
+    this.currentTarget = null;
+
+    this.range = cfg.range;
+    this.aimRange = cfg.range * 1.25;
+
+    this.turnSpeed = 8;
+    this.angle = 0;
+    this.targetAngle = 0;
+
+    this.damage = cfg.damage;
+    this.cooldownMax = cfg.cooldown;
+    this.cooldown = 0;
+
+    this.critChance = cfg.critChance || 0.05;
+    this.critDamage = cfg.critDamage || 2.0;
+    this.executeBonus = cfg.executeBonus || 0; // ป้อม executioner: โบนัสดาเมจใส่ศัตรูเลือดต่ำกว่า 20%
+    // ROADMAP.md หัวข้อ 7 เฟซ 1 — ป้อม cryo: ทำให้ศัตรูช้าลงชั่วคราวทุกนัดที่โดน (ดู Bullet.js)
+    this.slowFactor = cfg.slowFactor || 0; // 0 = ไม่มีผล, เช่น 0.4 = เหลือความเร็ว 40% ชั่วคราวแล้วค่อยฟื้น
+    // ป้อม prism_cannon: เจาะเกราะเต็ม (ข้ามการหักดาเมจจาก armor ทั้งหมด ดู Bullet.js)
+    this.armorPierce = !!cfg.armorPierce;
+
+    this.maxHp = cfg.hp;
+    this.hp = cfg.hp;
+
+    this.healPercent = cfg.healPercent || 0;
+    this.healCount = cfg.healCount || 0;
+    this.isHealer = this.healPercent > 0;
+    this.healFx = 0; // ART_PLAN.md ข้อ 9 — จับเวลาเรืองแสง/เส้นแสงตอนฮีลจริง
+    this.healFxTargets = []; // ตำแหน่งสัมพัทธ์ของป้อมที่กำลังฮีล (สำหรับวาดเส้นแสง)
+
+    this.totalInvest = 0;
+
+    this.spawnAnim = 1;
+    this.spawnAngle = -Math.PI / 2;
+    this.fireAnim = 0;
+    this.destroyAnim = 0;
+    this.shake = 0;
+
+    this.spawnTime = Date.now();
+    this.dead = false;
+    this.destroying = false;
+    this.waitingRespawn = false;
+    this.respawnProgress = 1;
+  }
+
+  getMaxLevel() {
+    return TOWER_TYPES[this.type].maxLevel || MAX_TOWER_LEVEL;
+  }
+
+  getBulletColor() {
+    return this.muzzleColor || "#222";
+  }
+
+  update(dt) {
+    if (this.destroying) {
+      this.destroyAnim -= dt;
+      this.shake = Math.max(0, this.destroyAnim) * 6;
+
+      if (this.destroyAnim <= 0) {
+        this.destroying = false;
+        this.dead = true;
+        this.hp = 0;
+        this.waitingRespawn = true;
+        this.respawnProgress = 0;
+
+        this.respawnDelay = 0.1;
+      }
+      return;
+    }
+
+    if (this.waitingRespawn) {
+      this.respawnDelay -= dt;
+      if (this.respawnDelay > 0) return;
+      this.waitingRespawn = false;
+      this.spawnAnim = 0;
+    }
+
+    if (this.respawnProgress < 1) {
+      const speed = 0.1;
+      this.respawnProgress += dt * speed;
+      if (this.respawnProgress > 1) this.respawnProgress = 1;
+      this.spawnAnim = this.respawnProgress;
+      this.hp = this.maxHp * this.respawnProgress;
+      return;
+    }
+
+    this.dead = false;
+
+    if (this.fireAnim > 0) {
+      this.fireAnim -= dt;
+      if (this.fireAnim < 0) this.fireAnim = 0;
+    }
+
+    if (this.healFx > 0) {
+      this.healFx -= dt;
+      if (this.healFx < 0) this.healFx = 0;
+    }
+
+    if (this.isHealer) {
+      if (this.cooldown > 0) { this.cooldown -= dt; return; }
+
+      const targets = state.towers
+        .filter(t => t !== this && !t.dead && t.hp < t.maxHp && Math.hypot(t.x - this.x, t.y - this.y) <= this.range)
+        .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))
+        .slice(0, this.healCount);
+
+      for (const t of targets) {
+        const heal = t.maxHp * this.healPercent;
+        t.hp = Math.min(t.maxHp, t.hp + heal);
+        spawnDamage(t.x, t.y - 10, `+${Math.floor(heal)}`, "heal");
+      }
+
+      if (targets.length) {
+        // ART_PLAN.md ข้อ 9 — เก็บตำแหน่งสัมพัทธ์ของเป้าหมายที่เพิ่งฮีล ให้สกินวาดเส้นแสงพุ่งไปหาได้
+        this.healFxTargets = targets.map(t => ({ dx: t.x - this.x, dy: t.y - this.y }));
+        this.healFx = 0.4;
+      }
+
+      this.cooldown = this.cooldownMax;
+      return;
+    }
+
+    if (this.cooldown <= 0) this.currentTarget = getTowerTarget(this);
+    const target = this.currentTarget;
+
+    if (target) {
+      this.targetAngle = Math.atan2(target.y - this.y, target.x - this.x);
+      let diff = this.targetAngle - this.angle;
+      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+      this.angle += diff * Math.min(1, this.turnSpeed * dt);
+    }
+
+    if (this.cooldown > 0) { this.cooldown -= dt; return; }
+
+    if (target) {
+      const muzzleFn = TOWER_MUZZLE[this.type] || TOWER_MUZZLE[this.type.replace(/_evo1$/, "")];
+      let bx = this.x, by = this.y;
+      if (muzzleFn) {
+        const m = muzzleFn(this);
+        if (m) {
+          bx += Math.cos(this.angle) * m.x - Math.sin(this.angle) * m.y;
+          by += Math.sin(this.angle) * m.x + Math.cos(this.angle) * m.y;
+        }
+      }
+
+      const cfg = TOWER_TYPES[this.type];
+      if (cfg.chainCount) {
+        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, this.color));
+      } else {
+        const m = muzzleFn ? muzzleFn(this) : null;
+        const radius = m?.r ?? 2.5;
+        state.bullets.push(new Bullet(bx, by, target, this.damage, this.getBulletColor(), radius, this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
+      }
+
+      this.cooldown = this.cooldownMax;
+      this.fireAnim = 0.08;
+      spawnMuzzleFlash(bx, by, this.angle, this.color);
+      if (cfg.chainCount) { spawnRing(target.x, target.y, 18, 0.18, this.color); }
+      playSFX("shoot");
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    let dx = 0, dy = 0, scale = 1;
+
+    if (this.destroying) {
+      dx = (Math.random() - 0.5) * this.shake * 6;
+      dy = (Math.random() - 0.5) * this.shake * 6;
+      scale = 0.7 + this.destroyAnim;
+    }
+
+    ctx.translate(this.x + dx, this.y + dy);
+    ctx.scale(scale, scale);
+
+    const angle = this.spawnAngle * (1 - this.spawnAnim) + this.angle * this.spawnAnim;
+    drawTowerUnit(ctx, this, angle);
+    ctx.restore();
+
+    // Keep the slot number, level and health on one fixed plate, clear of the rotating head.
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = "#19251bf2";
+    ctx.fillRect(-22, 20, 44, 16);
+    ctx.fillStyle = "#4a5842";
+    ctx.fillRect(-20, 21, 40, 3);
+    ctx.fillStyle = this.dead ? "#d79555" : "#b2d977";
+    const health = Math.max(0, Math.min(1, this.hp / this.maxHp));
+    ctx.fillRect(-20, 21, Math.round(40 * health), 3);
+    ctx.font = "bold 9px monospace";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#b7c7a9";
+    if (this.slot) ctx.fillText(String(this.slot.index + 1).padStart(2, "0"), -18, 30);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#eff5cc";
+    ctx.fillText(this.level >= this.getMaxLevel() ? "MAX" : `L${this.level}`, 18, 30);
+
+    if (!this.dead && Date.now() - this.spawnTime <= 10000) {
+      // Ground is a track, air is a wing. The dual-target badge shows both.
+      ctx.fillStyle = "#d0dbaf";
+      if (this.isHealer) {
+        ctx.fillStyle = "#a1eab0";
+        ctx.fillRect(-3, 29, 7, 2);
+        ctx.fillRect(0, 26, 2, 8);
+      }
+      if (this.targetType === "ground" || this.targetType === "both") ctx.fillRect(-3, 32, 6, 2);
+      if (this.targetType === "air" || this.targetType === "both") {
+        ctx.beginPath();
+        ctx.moveTo(-4, 30); ctx.lineTo(3, 25); ctx.lineTo(1, 30);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+export function destroyTower(tower) {
+  if (tower.destroying || tower.dead) return;
+  tower.currentTarget = null;
+  tower.destroying = true;
+  tower.destroyAnim = 0.6;
+  tower.shake = 1;
+  playSFX("towerDestroy");
+  spawnImpact(tower.x, tower.y, { color: tower.color, count: 14, speed: 55, gravity: 32 });
+  spawnRing(tower.x, tower.y, 24, 0.35, tower.color);
+  addScreenShake(1.2);
+}
+
+// หมายเหตุ: ของเดิมมีฟังก์ชัน respawnTower(slot) ที่ไม่เคยถูกเรียกใช้จริงและจะพังทันทีถ้าเรียก
+// (อ้างตัวแปร `type` ที่ไม่มีอยู่ในสโคป — ดู AUDIT.md) ตัดทิ้งเพราะเป็น dead code ที่พังอยู่แล้ว
+// การรีสปอว์นป้อมจริงทำงานผ่าน Tower.update() (respawnProgress) อยู่แล้ว ไม่ได้ใช้ฟังก์ชันนี้เลย
