@@ -235,10 +235,8 @@ function toClientState(row) {
 export const api = {
   getState: async ({ restartWave = false } = {}) => {
     const row = loadRow();
-    if (restartWave) {
-      row.active_wave = null;
-      saveRow(row);
-    }
+    if (restartWave) row.active_wave = null;
+    saveRow(row);
     return toClientState(row);
   },
 
