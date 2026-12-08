@@ -1,13 +1,25 @@
-// scr/ui/toast.js
-// Toast แจ้งเตือนสั้นๆ กลางบน ใช้แทน alert() ที่บล็อกหน้าจอ — ใช้ร่วมกันได้ทุกระบบ
-export function showToast(text, color = "#baff3d") {
-  const toast = document.createElement("div");
-  toast.textContent = text;
-  toast.className = "app-toast";
-  toast.style.setProperty("--toast-color", color);
-  document.body.appendChild(toast);
+const notices = [];
+let activeText = null;
 
-  requestAnimationFrame(() => toast.classList.add("app-toast-in"));
-  setTimeout(() => toast.classList.remove("app-toast-in"), 1700);
-  setTimeout(() => toast.remove(), 2000);
+export function showToast(text, color = "#baff3d") {
+  if (!text || text === activeText || notices.some(notice => notice.text === text)) return;
+  notices.push({ text, color });
+  if (activeText === null) showNext();
+}
+
+function showNext() {
+  const { text, color } = notices.shift();
+  const toast = document.getElementById("uxToast");
+  activeText = text;
+  toast.style.setProperty("--toast-color", color);
+  toast.textContent = text;
+  toast.classList.add("app-toast-in");
+  setTimeout(() => {
+    toast.classList.remove("app-toast-in");
+    setTimeout(() => {
+      toast.textContent = "";
+      activeText = null;
+      if (notices.length) showNext();
+    }, 200);
+  }, 2400);
 }

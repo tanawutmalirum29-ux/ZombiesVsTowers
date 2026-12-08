@@ -2,6 +2,7 @@
 // ROADMAP.md หัวข้อ 2 เฟซ 2 — หน้าดูความสำเร็จ (เข้าถึงจากปุ่มในหน้าโปรไฟล์)
 // แพทเทิร์นเดียวกับ scr/ui/profileUI.js (.overlay/.panel) เพราะเป็นแค่ลิสต์ธรรมดา ไม่ต้องมีแท็บ/แคนวาส
 // เหมือน scr/ui/zombieSkinUI.js
+import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { showToast } from "./toast.js";
@@ -16,13 +17,10 @@ export function createAchievementPage() {
   overlay.id = "achievementPage";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel achievement-panel">
-      <h2>ความสำเร็จ</h2>
+    <div class="panel achievement-panel menu-panel">
+      ${dialogHeader("ความสำเร็จ", "closeAchievementBtn")}
       <div class="achievement-list" id="achievementList">
         <div class="achievement-empty">กำลังโหลด...</div>
-      </div>
-      <div class="button-group">
-        <button class="btn-secondary" id="closeAchievementBtn">ปิด</button>
       </div>
     </div>
   `;

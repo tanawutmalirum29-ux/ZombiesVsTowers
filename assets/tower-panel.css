@@ -1,0 +1,194 @@
+/* Field dialogs keep controls available while long inventories and details scroll. */
+#towerPopup, #towerInspectPopup {
+  place-items: center;
+  overflow: hidden;
+}
+#towerPopup .tower-popup-panel, #towerInspectPopup .tower-inspect-panel, #towerSkinSelector .tower-skin-panel {
+  --panel-space: clamp(12px, 2.3vmin, 24px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  width: min(100%, 68rem);
+  max-width: 100%;
+  max-height: var(--dialog-height, 94dvh);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--steel-0);
+  color: var(--ink-0);
+}
+#towerInspectPopup .tower-inspect-panel {
+  width: min(100%, 52rem);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+#towerInspectPopup .tower-inspect-panel::before { content: none; }
+#towerPopup .tower-popup-panel:has(.tower-card:only-child),
+#towerPopup .tower-popup-panel:has(.empty-inventory) { width: min(100%, 29rem); }
+#towerPopup .tower-popup-panel:has(.tower-card:nth-child(2):last-child) { width: min(100%, 46rem); }
+
+.tower-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px var(--panel-space);
+  border-bottom: 1px solid var(--line);
+}
+.tower-panel-head h2, .tower-panel-head #inspectTitle {
+  margin: 0;
+  font-size: clamp(17px, 2.5vw, 23px);
+  text-align: start;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+  letter-spacing: normal;
+  text-transform: none;
+  text-shadow: none;
+}
+#inspectTitle small {
+  display: block;
+  margin-top: 3px;
+  font: 500 12px var(--font-mono);
+  color: var(--ink-1);
+}
+#inspectSprite { width: clamp(44px, 8vmin, 70px); height: auto; }
+#placementHelp { margin: 3px 0 0; }
+.tower-dismiss {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin-inline-start: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--steel-1);
+  color: var(--ink-0);
+  font-size: 24px;
+  line-height: 1;
+}
+#towerList, #inspectStats, #towerSkinSelector .tower-skin-list {
+  min-height: 0;
+  padding: var(--panel-space);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#towerList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  align-content: start;
+  gap: 10px;
+}
+#towerList .empty-inventory { margin: 0; }
+#towerList button.tower-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  background: var(--steel-1);
+  color: var(--ink-0);
+  font: inherit;
+}
+.tower-choice-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+}
+#towerList .tower-preview {
+  width: clamp(48px, 6.8vmin, 66px) !important;
+  height: auto !important;
+  background: #1a221a;
+  border: 1px solid var(--line);
+  border-radius: var(--r-xs);
+}
+.tower-choice-copy { min-width: 0; }
+.tower-choice-copy strong, .tower-choice-copy span { display: block; }
+.tower-choice-copy strong { font-size: 16px; }
+.tower-choice-copy span, .tower-choice-target, .tower-choice-specs, .tower-readings dt {
+  color: var(--ink-1);
+  font-size: 12px;
+}
+.tower-stock {
+  align-self: start;
+  margin-inline-start: auto;
+  color: var(--phosphor);
+  font: 500 13px var(--font-mono);
+}
+.tower-choice-specs {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+}
+.tower-choice-specs > span { display: flex; justify-content: space-between; gap: 4px; }
+.tower-choice-specs b { color: var(--ink-0); }
+.tower-choice-target { display: flex; align-items: center; gap: 6px; }
+.tower-choice-target .ico { color: var(--phosphor); }
+
+#inspectStats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--panel-space);
+  align-content: start;
+}
+.tower-inspect-summary, .tower-inspect-settings { display: grid; align-content: start; gap: 12px; }
+.tower-health > div:first-child { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
+.tower-health b { color: var(--ink-0); }
+.tower-health .popup-hp-bar { height: 6px; }
+.tower-readings {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+.tower-readings > div { padding: 6px 10px; background: var(--steel-1); }
+.tower-readings dd { margin: 1px 0 0; color: var(--ink-0); font-weight: 700; }
+.tower-upgrade-preview { border-inline-start: 2px solid var(--phosphor); padding-inline-start: 9px; }
+.tower-upgrade-preview strong, .tower-upgrade-preview span { display: block; }
+.tower-upgrade-preview strong { color: var(--phosphor); font-size: 12px; }
+.tower-upgrade-preview span { font-size: 13px; color: var(--ink-1); }
+.tower-inspect-settings fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.tower-inspect-settings legend { padding: 0; margin-bottom: 5px; font-weight: 700; }
+.tower-modes, .tower-secondary-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.tower-secondary-actions button { min-height: 44px; background: var(--steel-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.tower-inspect-footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px var(--panel-space);
+  border-top: 1px solid var(--line);
+}
+#popupShortfall { color: var(--hazard); font-size: 13px; }
+#popupShortfall:empty { display: none; }
+#towerInspectPopup button.upgrade-btn { margin: 0; width: auto; min-width: min(11rem, 100%); }
+#towerInspectPopup button.upgrade-btn:disabled { opacity: .65; cursor: default; }
+
+#towerSkinSelector .tower-skin-panel { width: min(100%, 46rem); }
+#towerSkinSelector .tower-skin-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 8px;
+}
+#towerSkinSelector .tower-skin-row {
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  gap: 8px;
+}
+#towerSkinSelector .tower-skin-btn { min-height: 44px; }
+@media (min-width: 680px), (min-width: 520px) and (max-height: 440px) {
+  #inspectStats { grid-template-columns: 1fr 1fr; }
+  .tower-inspect-settings { padding-inline-start: var(--panel-space); border-inline-start: 1px solid var(--line); }
+}
+@media (max-width: 600px) {
+  #towerPopup, #towerInspectPopup { align-content: end; }
+  #towerInspectPopup button.upgrade-btn { flex: 1; min-width: 0; }
+}
+@media (max-height: 440px) {
+  #towerList { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
+  .tower-panel-head { padding-block: 5px; }
+  .tower-inspect-footer { padding-block: 4px; }
+}

@@ -213,7 +213,7 @@ function publicChallenge(c) {
     timeLimitSeconds: c.timeLimitSeconds || null, scoreBase: c.scoreBase,
   };
 }
-function getChallengeDefinition(id) { return CHALLENGES[id] || null; }
+export function getChallengeDefinition(id) { return CHALLENGES[id] || null; }
 function getActiveChallenge(row) {
   const s = row?.challenge_session;
   if (!s?.id) return null;

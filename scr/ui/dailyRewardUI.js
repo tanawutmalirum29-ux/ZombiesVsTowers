@@ -8,6 +8,7 @@
 // server ก่อนว่าจะโชว์ popup ไหม (เช็คจาก state ที่โหลดมาแล้วตรงๆ) ส่วนการตัดสิน "ได้รางวัลจริงหรือเปล่า/
 // เท่าไหร่" ยังอยู่ที่ server เสมอตอนกด "รับรางวัล" (POST /daily/claim-login เฟซ 1 ตรวจซ้ำทุกอย่างอีกรอบ
 // ไม่เชื่อ client) กล่องนี้แค่โชว์ "พรีวิว" ว่าน่าจะได้วันที่เท่าไหร่/เท่าไหร่ ไม่ใช่ตัวเลขที่ยืนยันแล้ว
+import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { playerData } from "../systems/playerData.js";
@@ -53,16 +54,13 @@ export function createDailyRewardPage() {
   overlay.id = "dailyRewardOverlay";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel daily-reward-panel">
-      <h2>🎁 รางวัลล็อกอินรายวัน</h2>
+    <div class="panel daily-reward-panel menu-panel">
+      ${dialogHeader("เสบียงรายวัน", "dailyRewardCloseBtn")}
       <p class="daily-reward-sub">เข้าเล่นต่อเนื่องรับรางวัลเพิ่มขึ้นทุกวัน ครบ 7 วันรับรางวัลก้อนใหญ่!</p>
       <div class="daily-reward-grid" id="dailyRewardGrid"></div>
       <div class="daily-reward-streak" id="dailyRewardStreakText"></div>
       <div class="button-group">
         <button class="btn-primary" id="dailyRewardClaimBtn">รับรางวัล</button>
-      </div>
-      <div class="button-group">
-        <button class="btn-secondary" id="dailyRewardCloseBtn">ปิด</button>
       </div>
     </div>
   `;

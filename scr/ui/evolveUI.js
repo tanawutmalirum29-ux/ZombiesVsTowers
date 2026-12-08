@@ -1,7 +1,8 @@
 // scr/ui/evolveUI.js
+import { dialogHeader } from "./dialogs.js";
+import { towerName } from "./towerLabels.js";
 import { state } from "../core/state.js";
 import { EVOLVE_TREE, isBaseType } from "../data/evolveTree.js";
-import { towerName } from "./towerLabels.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { evolveTower } from "../systems/evolveSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
@@ -16,12 +17,9 @@ export function createEvolvePage() {
   overlay.className = "evolve-overlay";
 
   overlay.innerHTML = `
-    <div class="evolve-box">
-      <div class="evolve-title">🧬 EVOLVE TOWER</div>
+    <div class="evolve-box menu-panel">
+      ${dialogHeader("วิวัฒนาการป้อม", "evolveCloseBtn")}
       <div id="evolveList" class="evolve-list"></div>
-      <div class="evolve-actions">
-        <button class="evolve-btn evolve-btn-close" id="evolveCloseBtn">ปิด</button>
-      </div>
     </div>
   `;
   document.body.appendChild(overlay);
@@ -41,8 +39,7 @@ function statRow(icon, label, before, after, opts = {}) {
     <div class="evo-stat-row">
       <div class="evo-stat-label">${icon} ${label}</div>
       <div class="evo-stat-values">
-        <span class="evo-stat-before">${b}${suffix}</span>
-        ${changed ? `<span class="evo-stat-arrow">→</span>` : ""}
+        ${changed ? `<span class="evo-stat-before">${b}${suffix}</span><span class="evo-stat-arrow">→</span>` : ""}
         <span class="${afterClass}">${a}${suffix}</span>
       </div>
     </div>
@@ -106,7 +103,7 @@ export function openEvolvePage() {
           <div class="evolve-preview-stars" style="color:${afterTier.color}">${starString(afterTier.stars)}</div>
         </div>
       </div>
-      <div class="evolve-card-title">${towerName(type)} → ${towerName(data.next)}</div>
+      <div class="evolve-card-title">${towerName(type)} <span class="evolve-card-arrow-inline">→</span> ${towerName(data.next)}</div>
       <label>ป้อมหลัก
         <select class="evolve-source">
           ${deployed.map(t => `<option value="${t.slot.index}" ${fieldAllowed ? "" : "disabled"}>ช่อง ${t.slot.index + 1} · Lv.${t.level}</option>`).join("")}

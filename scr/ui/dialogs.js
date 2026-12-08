@@ -5,6 +5,14 @@ const dialogSelector = ".overlay, .gacha-overlay, .gacha-result-popup, .gacha-in
 const focusable = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex='0']";
 const dismiss = "[data-dismiss], [aria-label='ปิด'], [id*='close' i], [id*='cancel' i], .tower-skin-close, .gacha-close-btn";
 
+// Titles and IDs are fixed strings supplied by the menu templates.
+export function dialogHeader(title, closeId) {
+  return `<header class="menu-header">
+    <h2>${title}</h2>
+    <button type="button" class="menu-close" id="${closeId}" aria-label="ปิด">×</button>
+  </header>`;
+}
+
 export function initDialogs(onChange) {
   const stack = [];
   const shell = document.getElementById("appShell");
@@ -17,8 +25,10 @@ export function initDialogs(onChange) {
       stack.push({ element, opener: returnTo });
       element.setAttribute("role", "dialog");
       element.tabIndex = -1;
-      if (!element.hasAttribute("aria-label")) {
-        element.setAttribute("aria-label", element.querySelector("h1,h2,h3")?.textContent || "รายละเอียด");
+      if (!element.hasAttribute("aria-label") && !element.hasAttribute("aria-labelledby")) {
+        const heading = element.querySelector("h1,h2,h3");
+        if (heading?.id) element.setAttribute("aria-labelledby", heading.id);
+        else element.setAttribute("aria-label", heading?.textContent || "รายละเอียด");
       }
     } else {
       stack.splice(index, 1);
@@ -35,9 +45,14 @@ export function initDialogs(onChange) {
     if (top && !state.modalOpen) flushPlayTime();
     state.modalOpen = Boolean(top);
     state.lastTime = performance.now();
-    if (visible) (element.querySelector("input[type=text]") || element).focus({ preventScroll: true });
-    else if (returnTo?.isConnected && !returnTo.closest("[inert]")) returnTo.focus({ preventScroll: true });
-    else top?.focus({ preventScroll: true });
+    if (visible) {
+      (element.querySelector("input[type=text]") || element).focus({ preventScroll: true });
+    } else if ((top ? top.contains(returnTo) : shell.contains(returnTo)) &&
+               returnTo.getClientRects().length && !returnTo.closest("[inert]")) {
+      returnTo.focus({ preventScroll: true });
+    } else if (top) {
+      top.focus({ preventScroll: true });
+    }
     onChange();
   }
   const observed = new WeakMap();
@@ -69,7 +84,10 @@ export function initDialogs(onChange) {
     } else if (event.key === "Tab") {
       const controls = [...top.querySelectorAll(focusable)].filter(el => el.getClientRects().length);
       const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey && [first, top].includes(document.activeElement)) {
+      if (!first) {
+        event.preventDefault();
+        top.focus({ preventScroll: true });
+      } else if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) {
         event.preventDefault(); last?.focus();
       } else if (!event.shiftKey && (!top.contains(document.activeElement) || document.activeElement === last)) {
         event.preventDefault(); first?.focus();

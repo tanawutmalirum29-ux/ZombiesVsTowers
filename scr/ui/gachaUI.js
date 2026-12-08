@@ -1,4 +1,5 @@
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
+import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
 import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
 import { state } from "../core/state.js";
@@ -11,11 +12,11 @@ import { showToast } from "./toast.js";
 import { playSFX } from "../systems/soundSystem.js";
 
 const POOL_META = {
-  money_basic: { title: "ตู้เริ่มต้น", subtitle: "ป้อมพื้นฐาน · เหมาะสำหรับเริ่มทีม", tier: "tier-basic", badge: "เริ่มต้น", icon: "💰" },
-  money_mid: { title: "ตู้กำลังเสริม", subtitle: "ป้อมกลางเกม · มีสายเฉพาะทาง", tier: "tier-mid", badge: "คุ้มค่า", icon: "💰" },
-  money_high: { title: "ตู้กองกำลังหนัก", subtitle: "ป้อมระดับสูง · สำหรับทีมที่พร้อม", tier: "tier-high", badge: "ระดับสูง", icon: "💰" },
-  diamond: { title: "ตู้เพชร", subtitle: "ป้อมพิเศษ · ใช้เพชร", tier: "tier-diamond", badge: "พิเศษ", icon: "💎" },
-  frontier: { title: "ตู้หน่วยรบใหม่", subtitle: "รวมป้อมรุ่นใหม่ไว้ในตู้เดียว", tier: "tier-elite", badge: "ใหม่", icon: "💰" },
+  money_basic: { title: "ตู้เริ่มต้น", subtitle: "ป้อมพื้นฐาน · เหมาะสำหรับเริ่มทีม" },
+  money_mid: { title: "ตู้กำลังเสริม", subtitle: "ป้อมกลางเกม · มีสายเฉพาะทาง" },
+  money_high: { title: "ตู้กองกำลังหนัก", subtitle: "ป้อมระดับสูง · สำหรับทีมที่พร้อม" },
+  diamond: { title: "ตู้เพชร", subtitle: "ป้อมพิเศษ · ใช้เพชร" },
+  frontier: { title: "ตู้หน่วยรบใหม่", subtitle: "รวมป้อมรุ่นใหม่ไว้ในตู้เดียว" },
 };
 
 let activePoolKey = "money_basic";
@@ -82,8 +83,8 @@ function renderGachaContent() {
   const container = document.getElementById("gachaContainer");
   container.innerHTML = `
     <header class="depot-head"><img src="assets/art/supply-crate.webp" alt="" width="50" height="44">
-      <div><div class="help-kicker">SUPPLY DEPOT</div><h1>คลังเสบียง</h1></div>
-      <button class="screen-close" id="closeGachaBtn" aria-label="ปิดคลังเสบียง">×</button></header>
+      <h2>คลังเสบียง</h2>
+      <button class="menu-close" id="closeGachaBtn" aria-label="ปิดคลังเสบียง">×</button></header>
     <div class="depot-wallet"><span>ทรัพยากรที่มี</span><strong><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>
     <nav class="depot-tabs" aria-label="เลือกตู้เสบียง">${buildPoolTabs()}</nav>
     ${renderActivePool()}
@@ -152,7 +153,7 @@ function showGachaResultModal(results) {
   }).join("");
   const overlay=document.createElement("div"); overlay.className="gacha-result-popup";
   overlay.innerHTML=`<div class="gacha-result-box tier-${bestTier.key}">
-    <div class="gacha-result-top"><span class="gacha-badge">เปิดสำเร็จ</span><h2>${results.length===10?"ผลการสุ่ม 10 ครั้ง":"ผลการสุ่ม"}</h2><p>${bestTier.stars>=4?"ได้ของหายากในชุดนี้":"รางวัลที่ได้รับ"}</p></div>
+    <div class="gacha-result-top"><h2>${results.length===10?"ผลการสุ่ม 10 ครั้ง":"ผลการสุ่ม"}</h2></div>
     <div class="gacha-result-grid">${cardsHtml}</div>
     <button class="gacha-close-btn" id="gachaResultCloseBtn">เรียบร้อย</button>
   </div>`;
@@ -168,13 +169,13 @@ export function openGachaInfo(poolKey) {
   const meta=POOL_META[poolKey];
   const overlay=document.createElement("div"); overlay.className="gacha-info-popup";
   overlay.innerHTML=`<div class="gacha-info-box">
-    <div class="gacha-info-head"><div><span class="gacha-badge">${meta.badge}</span><h2>${meta.title}</h2><p>อัตราพื้นฐานต่อครั้ง${poolKey === "diamond" && !playerData.firstDiamondUsed ? ` · หากเลือกสลับผู้เยียวยา ผลแรกจะเป็นปืนใหญ่เพชร ${(poolChance(pool, "healer") + poolChance(pool, "diamond_cannon")).toFixed(2)}% และผู้เยียวยา 0%` : ""}</p></div><button class="gacha-modal-x" aria-label="ปิด">×</button></div>
+    ${dialogHeader(`อัตราสุ่ม · ${meta.title}`, "gachaInfoCloseBtn")}
+    <p>อัตราพื้นฐานต่อครั้ง${poolKey === "diamond" && !playerData.firstDiamondUsed ? ` · หากเลือกสลับผู้เยียวยา ผลแรกจะเป็นปืนใหญ่เพชร ${(poolChance(pool, "healer") + poolChance(pool, "diamond_cannon")).toFixed(2)}% และผู้เยียวยา 0%` : ""}</p>
     <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${targetLabel[t.target]} · ${roleInfo(type)[1]}<br>${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
-    <button class="gacha-close-btn">ปิด</button>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelectorAll(".gacha-preview").forEach(c=>animateTowerPreview(c,c.dataset.type));
-  const close=()=>overlay.remove(); overlay.querySelector(".gacha-close-btn").onclick=close; overlay.querySelector(".gacha-modal-x").onclick=close; overlay.onclick=e=>{if(e.target===overlay)close();};
+  const close=()=>overlay.remove(); overlay.querySelector("#gachaInfoCloseBtn").onclick=close; overlay.onclick=e=>{if(e.target===overlay)close();};
 }
 
 export function openGachaPage() { renderGachaContent(); document.getElementById("gachaPage").style.display="flex"; }

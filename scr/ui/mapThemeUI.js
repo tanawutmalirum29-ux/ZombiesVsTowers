@@ -1,4 +1,5 @@
 // scr/ui/mapThemeUI.js
+import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
 import { equipMapTheme } from "../systems/unlockSystem.js";
@@ -13,16 +14,14 @@ const THEME_META = {
 };
 
 export function createMapThemePage() {
+  if (document.getElementById("mapThemePage")) return;
   const overlay = document.createElement("div");
   overlay.id = "mapThemePage";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel">
-      <h2>🗺️ เลือกธีมแมพ</h2>
+    <div class="panel menu-panel">
+      ${dialogHeader("เลือกธีมสนาม", "closeMapThemeBtn")}
       <div id="mapThemeList"></div>
-      <div class="button-group">
-        <button class="btn-secondary" id="closeMapThemeBtn">ปิด</button>
-      </div>
     </div>
   `;
   document.body.appendChild(overlay);

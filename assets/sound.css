@@ -1,2 +1,2 @@
-#settingsPage .panel label { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:10px 0; }
-#settingsPage input[type="range"] { width:150px; accent-color: var(--phosphor, #9cff00); }
+#settingsPage label { margin: 8px 0; }
+#settingsPage input[type="range"] { width: 100%; accent-color: var(--phosphor); }

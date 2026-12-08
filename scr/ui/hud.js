@@ -1,5 +1,6 @@
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
+import { getChallengeDefinition } from "../systems/api.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
@@ -8,7 +9,8 @@ import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 let ui;
 export function initHud() {
   const ids = ["money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
-    "fieldMoney","fieldDiamonds","fieldStatus","wave","time","zombieLeft","hudThreatProgress","mode","battleAdvisorText","startWaveBtn",
+    "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
+    "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 }
@@ -20,7 +22,7 @@ export function updateZombieUI() {
   if (!ui) return;
   const total = state.zombiesTotalThisWave;
   const left = Math.max(0, total - state.zombiesKilledThisWave);
-  write(ui.zombieLeft, left + " / " + total);
+  write(ui.zombieLeft, left);
   ui.hudThreatProgress.style.width = (total ? 100 * left / total : 0) + "%";
 }
 export function updateUI() {
@@ -36,15 +38,22 @@ export function updateUI() {
   write(ui.fieldMoney, ui.money.textContent);
   write(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
+  ui.waveClock.hidden = state.planning;
+  ui.waveThreat.hidden = state.planning || state.wavePrepping;
+  write(ui.timeLabel, state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
   write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
-  write(ui.mode, state.challengeSession?.id || "");
+  const session = state.challengeSession;
+  const challenge = getChallengeDefinition(session?.id);
+  write(ui.mode, challenge ? `${challenge.name} · ${session.wavesCompleted ?? 0} / ${challenge.waves} เวฟ` : "");
+  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length;
+  write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
+  write(ui.slotCount, state.towers.length + " / " + state.buildSlots.length);
   const prepareAir = state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+  ui.battleAdvisorText.hidden = !prepareAir;
   write(ui.battleAdvisorText, prepareAir
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
-    : state.planning
-    ? (state.towers.length ? "จัดแนวป้อมแล้ว กดเริ่มเวฟเมื่อพร้อม" : "เลือกช่องว่างแล้ววางป้อมแรกจากคลัง")
-    : (state.wavePrepping ? "เวฟถัดไปกำลังมา ใช้ช่วงพักอัปเกรดป้อม" : "แตะซอมบี้เพื่อโฟกัส หรือเลือกป้อมเพื่ออัปเกรด"));
+    : "");
   ui.startWaveBtn.hidden = !state.planning;
   ui.startWaveBtn.disabled = !state.towers.length;
   for (const slot of state.buildSlots) {
@@ -52,7 +61,10 @@ export function updateUI() {
     if (!button) continue;
     button.toggleAttribute("data-occupied", slot.occupied);
     const label = "ช่อง " + (slot.index + 1) + (slot.towerRef ? " " + towerName(slot.towerRef.type) : " วางป้อม");
-    if (button.getAttribute("aria-label") !== label) button.setAttribute("aria-label", label);
+    if (button.getAttribute("aria-label") !== label) {
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    }
   }
   updateZombieUI();
   const target = state.focusedZombie;

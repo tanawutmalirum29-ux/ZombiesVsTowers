@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectFirstSlot } from "./slotPicker.js";
 
 test("the default art covers every tower and enemy, including individual wave variants", async ({ page }) => {
   await page.goto("/");
@@ -57,7 +58,7 @@ test("a new player can preview and equip skins from a placed starter tower", asy
   await page.locator("#quickBuildBtn").click();
   await expect(page.locator("#towerList canvas").first()).toBeVisible();
   await page.locator("#towerList button").first().click();
-  await page.locator("#slotButtons button").first().click();
+  await selectFirstSlot(page);
   await page.locator("#popupSkinBtn").click();
   const preview = page.locator(".tower-skin-preview");
   await expect(preview.first()).toBeVisible();
