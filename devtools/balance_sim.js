@@ -11,16 +11,15 @@
 // สคริปต์นี้ สคริปต์นี้คัดลอกสูตร upgrade มาแค่ในไฟล์นี้ (คอมเมนต์กำกับตำแหน่งต้นฉบับไว้ให้เทียบได้)
 // ส่วน entity ทั้งหมด (Tower/Zombie/Bullet/ZombieProjectiles) import ของจริงจาก scr/ ตรงๆ ไม่มีการเขียนซ้ำ
 
-import { state, buildSlotLayout } from "../scr/core/state.js";
+import { state, buildSlotLayout, WAVE_TIME_LIMIT } from "../scr/core/state.js";
 import { Tower, destroyTower } from "../scr/entities/Tower.js";
 import { Zombie, setZombieMapConfig } from "../scr/entities/Zombie.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../scr/data/towerTypes.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
-import { generateWave, shuffleArray } from "../scr/systems/waveGenerator.js";
+import { generateWave, buildSpawnSchedule } from "../scr/systems/waveGenerator.js";
 import { getEnemyStats } from "../scr/systems/waveScaling.js";
 
 const DT = 1 / 60;
-const WAVE_TIME_LIMIT = 60; // scr/core/state.js
 
 // ===== คัดลอกจาก scr/systems/towerSystem.js::applyTowerUpgrade (ดูเหตุผลที่ไม่ import ตรงๆ ด้านบน) =====
 function applyTowerUpgrade(tower) {
@@ -63,7 +62,7 @@ function maxOutTower(tower) {
 }
 
 // canvas ปลอมสำหรับ setZombieMapConfig (แค่ใช้ .width/.height เท่านั้น ดู Zombie.js)
-setZombieMapConfig({ width: 1000, height: 800 });
+setZombieMapConfig({ width: 400, height: 775 });
 
 function resetState() {
   state.zombies.length = 0;
@@ -89,12 +88,7 @@ function placeTowers(typesList, { maxLevel = true } = {}) {
   return towers;
 }
 
-// ระยะห่างเฉลี่ยของการ spawn ของจริง: setTimeout(spawnNext, getSpawnDelay()*300) หน่วยมิลลิวินาที
-// getSpawnDelay() เดิม (waveController.js) คืนค่าเฉลี่ยประมาณ 0.75-1.5 * (0.4-1.2 สุ่ม) วินาทีเทียบเท่า
-// ปัดเป็นค่าคงที่ประมาณกลางๆ ใช้แทนของจริงที่สุ่ม (พอสำหรับเทสบาลานซ์ ไม่ใช่เทสจังหวะ spawn โดยเฉพาะ)
-const DEFAULT_SPAWN_INTERVAL = 0.35;
-
-function buildEnemyQueue(wave, only) {
+function enemySchedule(wave, only) {
   let groups;
   if (only) {
     // only: [{key, count}] — บังคับใช้ศัตรูกลุ่มที่กำหนดเองสำหรับเทสจับคู่เฉพาะทาง (ข้าม generateWave()
@@ -115,22 +109,23 @@ function buildEnemyQueue(wave, only) {
     groups = generateWave(wave).enemies;
   }
 
-  const queue = [];
-  groups.forEach(g => { for (let i = 0; i < g.count; i++) queue.push(g); });
-  shuffleArray(queue);
-  return queue;
+  return buildSpawnSchedule(wave, groups);
+}
+
+function buildEnemyQueue(wave, only) {
+  return enemySchedule(wave, only).map(entry => entry.enemy);
 }
 
 // จำลอง 1 คลื่นศัตรู ให้ tower loadout ที่กำหนด แล้วดูว่า "เคลียร์ทันเวลา 60 วิ เหมือนเกมจริงไหม"
 // (เกมจริงแพ้ตอน waveTimeLeft<=0 ไม่ใช่ตอนป้อมตายหมด — ป้อมตายแล้วฟื้นเองได้ใน ~10.6 วิ ดู Tower.js
-function runSimulation(towerTypesList, wave, { only = null, maxTime = 90, maxLevel = true, spawnInterval = DEFAULT_SPAWN_INTERVAL } = {}) {
+function runSimulation(towerTypesList, wave, { only = null, maxTime = WAVE_TIME_LIMIT, maxLevel = true, spawnInterval = null } = {}) {
   resetState();
   placeTowers(towerTypesList, { maxLevel });
 
-  const queue = buildEnemyQueue(wave, only);
+  const queue = enemySchedule(wave, only);
+  if (spawnInterval != null) queue.forEach((entry, index) => { entry.at = index * spawnInterval; });
   const total = queue.length;
   let spawned = 0;
-  let spawnTimer = spawnInterval; // ตัวแรก spawn ทันทีเหมือนของจริง (spawnNext() เรียกทันทีตอนเริ่มเวฟ)
 
   let time = 0;
   let towerDeaths = 0;
@@ -138,14 +133,12 @@ function runSimulation(towerTypesList, wave, { only = null, maxTime = 90, maxLev
 
   while (time < maxTime) {
     time += DT;
-    spawnTimer += DT;
 
-    while (spawnTimer >= spawnInterval && spawned < total) {
-      const g = queue[spawned];
+    while (spawned < total && queue[spawned].at <= time + 1e-9) {
+      const g = queue[spawned].enemy;
       const z = new Zombie(g.type, g.hp, g.speed, g.damage, 0, g.isBoss || false, g.attackMode || "melee", g.armor || 0, null, g.regenPercent || 0);
       state.zombies.push(z);
       spawned++;
-      spawnTimer -= spawnInterval;
     }
 
     // ===== ป้อม (เหมือน gameLoop.js: update() แล้วเช็ค hp<=0 -> destroyTower ทันทีในลูปเดียวกัน) =====

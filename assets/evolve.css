@@ -277,3 +277,12 @@
 .evolve-btn-close:hover {
   background: #2b3038;
 }
+
+.evolve-source {
+  max-width: 100%;
+  padding: .3rem .5rem;
+  color: var(--ink-0);
+  background: var(--steel-1);
+  border: 1px solid var(--line);
+  border-radius: .3rem;
+}

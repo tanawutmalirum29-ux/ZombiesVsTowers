@@ -23,6 +23,8 @@ export function getTowerTarget(tower) {
     return state.focusedZombie;
   }
 
+  candidates = candidates.filter(z => z.hp > (z.incomingDamage || 0));
+  if (!candidates.length) return null;
   const hasNonBoss = candidates.some(z => z.isBoss !== true);
   if (hasNonBoss) candidates = candidates.filter(z => z.isBoss !== true);
 

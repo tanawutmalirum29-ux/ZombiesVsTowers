@@ -1,5 +1,5 @@
 // src/systems/waveGenerator.js
-import { ENEMY_BASE } from "../data/waveConfig.js";
+import { ENEMY_BASE, SCOUT_WAVES } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
 
 const ATTACK_MODE_BY_KEY = {
@@ -19,14 +19,18 @@ export function generateWave(wave) {
   const enemies = [];
   const baseDelay = Math.max(0.75, 1.5 - Math.sqrt(wave) * 0.07);
 
+  const scout = SCOUT_WAVES[wave];
   for (const key in ENEMY_BASE) {
     if (key === "boss_ground" || key === "boss_air") continue; // บอสจัดการแยกด้านล่าง (มาทุก 10 เวฟเท่านั้น)
 
     const cfg = ENEMY_BASE[key];
-    const count = countByWave(wave, cfg);
+    let count = countByWave(wave, cfg);
+    if (scout && key === "ground_melee") count--;
+    if (key === scout?.key) count = 1;
     if (count <= 0) continue;
 
     const stats = getEnemyStats(key, wave);
+    if (key === scout?.key) Object.assign(stats, scout.stats);
     enemies.push({
       key, // ART_PLAN.md ข้อ 3 — ส่ง "ชนิดย่อย" จริงติดไปด้วย ให้ฝั่งวาดแยกภาพ variant ได้ (เดิมมีแค่ type/attackMode
            // ซึ่งซอมบี้กลุ่มเดียวกันหลายชนิดใช้ค่าเดียวกันหมด แยกไม่ออกว่าเป็นตัวไหน)
@@ -78,4 +82,32 @@ export function shuffleArray(arr) {
     const j = Math.floor(Math.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
+}
+
+export const LAST_SPAWN_TIME = 48;
+
+export function buildSpawnSchedule(wave, enemies) {
+  const queue = [];
+  for (const [groupIndex, enemy] of enemies.entries()) {
+    for (let i = 0; i < enemy.count; i++) queue.push({ enemy, groupIndex, at: 0 });
+  }
+  shuffleArray(queue);
+  // Late bosses need time to reach the board. Keep variety within the middle third.
+  if (wave >= 30 && wave % 10 === 0) {
+    const boss = queue.findIndex(entry => entry.enemy.isBoss);
+    if (boss >= 0) {
+      const middle = Math.floor(queue.length * (1 + Math.random()) / 3);
+      [queue[boss], queue[middle]] = [queue[middle], queue[boss]];
+    }
+  }
+  const spacing = Math.max(0.9, 1.6 - Math.sqrt(wave) * 0.08) * 0.9;
+  let elapsed = 0;
+  for (let i = 1; i < queue.length; i++) {
+    elapsed += spacing * (0.4 + Math.random() * 0.8);
+    queue[i].at = elapsed;
+  }
+  if (elapsed > LAST_SPAWN_TIME) {
+    for (const entry of queue) entry.at = entry.at / elapsed * LAST_SPAWN_TIME;
+  }
+  return queue;
 }

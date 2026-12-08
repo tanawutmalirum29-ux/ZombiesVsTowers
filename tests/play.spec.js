@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { selectFirstSlot } from "./slotPicker.js";
+import { selectFirstSlot, selectSlot } from "./slotPicker.js";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", error => { throw error; });
@@ -72,6 +72,8 @@ test("the lobby profile is a page and its child dialogs return to it after rotat
   await expect(profile).toHaveRole("main");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("#baseView")).toBeHidden();
+  await expect(page.locator("#profileProgress")).toHaveJSProperty("max", 35);
+  await expect(page.locator("#profileExp")).toHaveText("0 / 35");
   const sizes = isMobile ? [[320, 568], [568, 320]] : [[768, 1024], [1920, 1080]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
@@ -175,4 +177,95 @@ test("base and battlefield fit after rotation and only the dialog scrolls", asyn
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.keyboard.press("Escape");
   await expect(page.locator("#setBtn")).toBeFocused();
+});
+
+test("a returning full board can deploy air support and evolve a chosen field tower", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    wave: 12, best_wave: 12, money: 100, tower_inventory: { normal: 1 },
+    placed_towers: Array.from({ length: 10 }, (_, slotIndex) => ({ slotIndex, type: "normal", level: 3, totalInvest: 20 })),
+  })));
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleAdvisorText")).toContainText("สลับเสบียง");
+  await selectSlot(page, 4);
+  await page.locator("#deployAirSupply").click();
+  await expect(page.locator("#fieldMoney")).toHaveText("120");
+  await expect(page.locator("#slotButtons button").nth(4)).toHaveAccessibleName(/ป้อมยิงเร็ว/);
+  await expect(page.locator("#battleAdvisorText")).toBeHidden();
+  await page.locator(".field-top [data-action=base]").click();
+  await page.locator("#evolveBtn").click();
+  const recipe = page.locator(".evolve-card").first();
+  await recipe.locator("select").selectOption("3");
+  await expect(recipe.locator(".evolve-progress-text")).toContainText("เลเวล 3");
+  await recipe.getByRole("button", { name: "อีโวป้อมหลัก" }).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await selectSlot(page, 3);
+  await expect(page.locator("#inspectTitle")).toContainText("Evo 1");
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.3");
+  await page.locator("#popupSellBtn").click();
+  await expect(page.locator("#sellConfirmPopup")).toContainText("เลเวล 1");
+  await expect(page.locator("#sellConfirmPopup")).toContainText("20 เหรียญ จะไม่คืน");
+});
+
+test("first diamond choice and a 40-point exchange work through the supply screen", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    diamonds: 40, first_diamond_used: false, supply_points: { diamond: 39 },
+  })));
+  await page.reload();
+  await page.locator("#gachaBtn").click();
+  await page.locator("[data-select-pool=diamond]").click();
+  await page.locator("#swapFirstHealer").check();
+  await page.locator(".gacha-info-btn").click();
+  await expect(page.locator(".gacha-info-box")).toContainText("หากเลือกสลับผู้เยียวยา");
+  await expect(page.locator(".gacha-info-box")).toContainText("ผู้เยียวยา 0%");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => { Math.random = () => 0.5; });
+  await page.locator('[data-pool=diamond][data-amount="1"]').click();
+  await expect(page.locator(".gacha-result-name")).toHaveText("ปืนใหญ่เพชร");
+  await page.locator("#gachaResultCloseBtn").click();
+  await page.locator("#exchangeTarget").selectOption("pomegranate_storm");
+  await page.locator("[data-exchange=diamond]").click();
+  await expect(page.locator(".depot-exchange")).toContainText("แต้มตู้นี้ 0");
+  await page.reload();
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect(row.diamonds).toBe(0);
+  expect(row.tower_inventory.pomegranate_storm).toBe(1);
+  expect(row.tower_inventory.diamond_cannon).toBe(1);
+});
+
+test("wave rewards and the anti-air preparation fit the responsive battlefield", async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1366, height: 768 });
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    wave: 10, best_wave: 10,
+    placed_towers: [{ slotIndex: 0, type: "normal", level: 3, totalInvest: 20 }],
+  })));
+  await page.reload();
+  await page.locator("#deployBtn").click();
+
+  // Set up the terminal state of each wave, then let the real game loop
+  // complete it, pay its rewards and open the next-wave preparation UI.
+  for (const wave of [10, 11]) {
+    await page.evaluate(async () => {
+      const { api } = await import("/scr/systems/api.js");
+      const { state } = await import("/scr/core/state.js");
+      await api.startWave();
+      Object.assign(state, { planning: false, wavePrepping: false, waveSpawning: false, waveTimeLeft: 60 });
+    });
+    await expect(page.locator("#wave")).toHaveText(String(wave + 1));
+    await expect(page.locator("#waveRewards")).toContainText(`เวฟ ${wave} · ฆ่าศัตรูได้`);
+    if (wave === 10) await expect(page.locator("#waveRewards")).toContainText("โบนัสบอสครั้งแรก +5 เพชร");
+    await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator("#game")).toBeInViewport({ ratio: 0.99 });
+  }
+
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    state.waveTimeLeft = 0;
+  });
+  await expect(page.locator("#battleAdvisorText")).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator("#startWaveBtn")).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: 0.99 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(isMobile ? 320 : 1366);
 });

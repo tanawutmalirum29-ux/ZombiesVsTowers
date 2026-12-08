@@ -1,6 +1,8 @@
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { getChallengeDefinition } from "../systems/api.js";
+import { canAttackAir } from "../data/towerTypes.js";
+import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 
@@ -8,7 +10,7 @@ let ui;
 export function initHud() {
   const ids = ["money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "startWaveBtn","quickBuildBtn","buildLabel","slotCount",
+    "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 }
@@ -47,6 +49,11 @@ export function updateUI() {
   ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length;
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
   write(ui.slotCount, state.towers.length + " / " + state.buildSlots.length);
+  const prepareAir = state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+  ui.battleAdvisorText.hidden = !prepareAir;
+  write(ui.battleAdvisorText, prepareAir
+    ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
+    : "");
   ui.startWaveBtn.hidden = !state.planning;
   ui.startWaveBtn.disabled = !state.towers.length;
   for (const slot of state.buildSlots) {
