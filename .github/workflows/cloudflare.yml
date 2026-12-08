@@ -11,6 +11,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   publish:
+    # Workers Git integration is the default deployment route. Pages is opt-in.
+    if: github.event_name == 'workflow_dispatch' || vars.CLOUDFLARE_PAGES_AUTO_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
