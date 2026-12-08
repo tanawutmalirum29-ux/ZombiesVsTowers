@@ -4,6 +4,7 @@
 // โหลดสถานะตอนเปิดหน้าแบบ GET ครั้งเดียว ไม่ได้ refresh ทุกเฟรมเหมือน onboarding/mechanicTip เพราะเป็น
 // หน้าที่ผู้เล่นต้องกดเข้ามาดูเอง ไม่ใช่สิ่งที่ต้องบังคับให้เห็นทันที) progress/completed/claimed ทั้งหมดมา
 // จาก server ตรงๆ (GET /daily/quests เฟซ 3) ฝั่งนี้ไม่คำนวณ/เดาอะไรเพิ่มเอง แค่แสดงผลกับยิง claim
+import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { showToast } from "./toast.js";
@@ -28,14 +29,11 @@ export function createDailyQuestPage() {
   overlay.id = "dailyQuestPage";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel daily-quest-panel">
-      <h2>📋 เควสประจำวัน</h2>
-      <p class="daily-quest-sub">ทำเควสให้ครบเพื่อรับรางวัลฟรี — รีเซ็ตชุดใหม่ทุกวัน</p>
+    <div class="panel daily-quest-panel menu-panel">
+      ${dialogHeader("ภารกิจประจำวัน", "closeDailyQuestBtn")}
+      <p class="daily-quest-sub">ทำภารกิจเพื่อรับรางวัล ภารกิจเปลี่ยนทุกวัน</p>
       <div class="daily-quest-list" id="dailyQuestList">
         <div class="daily-quest-empty">กำลังโหลด...</div>
-      </div>
-      <div class="button-group">
-        <button class="btn-secondary" id="closeDailyQuestBtn">ปิด</button>
       </div>
     </div>
   `;

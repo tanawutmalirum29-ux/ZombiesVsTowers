@@ -26,6 +26,8 @@
   <link rel="stylesheet" href="assets/vfx.css">
   <link rel="stylesheet" href="assets/icons.css">
   <link rel="stylesheet" href="assets/command.css">
+  <link rel="stylesheet" href="assets/dialog-layout.css">
+  <link rel="stylesheet" href="assets/tower-panel.css">
 </head>
 <body data-view="base">
 <div id="appShell" inert>
@@ -95,43 +97,84 @@
   </main>
 
   <main id="battleView" class="field-content" hidden>
-    <div class="field-top"><button class="back-button" data-action="base"><i class="ico i-back"></i>กลับฐาน</button><h1>สนามรบ</h1><span class="field-funds"><i class="ico i-coin"></i><b id="fieldMoney" aria-label="เหรียญ">100</b><i class="ico i-gem"></i><b id="fieldDiamonds" aria-label="เพชร">0</b></span><span class="field-status" id="fieldStatus">เตรียมการ</span></div>
-    <div class="field-layout">
-      <aside class="field-intel">
-        <h2 class="rail-title"><i class="ico i-target"></i>สถานะการรบ</h2>
-        <div class="wave-metrics"><div><small>ด่าน</small><b id="wave">01</b></div><div><small><i class="ico i-timer"></i> เวลา</small><b><span id="time">60</span><small>s</small></b></div></div>
-        <div class="threat-line"><span>ศัตรูที่เหลือ</span><b id="zombieLeft">0 / 0</b></div><div class="threat-track"><i id="hudThreatProgress"></i></div>
-        <p id="mode"></p>
-        <div class="field-help"><h3>วิทยุสนาม</h3><p id="battleAdvisorText">เลือกช่องว่างแล้ววางป้อมแรก</p><button class="text-button" data-action="guide"><i class="ico i-book"></i>เปิดคู่มือ</button></div>
-      </aside>
-      <div id="gameStage">
-        <canvas id="game" width="400" height="775" aria-label="สนามป้องกันฐาน เลือกตำแหน่งป้อมได้ในแผงจัดแนวป้อม"></canvas>
-        <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none"><div class="wave-preview-title">กำลังข้าศึกเวฟถัดไป</div><div id="wavePreviewList" class="wave-preview-list"></div></div>
-        <div id="targetQuickCard" class="focus-card" hidden><strong id="targetQuickName"></strong><span id="targetQuickMeta"></span><div class="threat-track"><i id="targetQuickHp"></i></div><button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย">×</button></div>
+    <header class="field-top">
+      <button class="back-button" data-action="base" aria-label="กลับฐาน" title="กลับฐาน"><i class="ico i-back"></i><span>กลับฐาน</span></button>
+      <h1>สนามรบ</h1>
+      <div class="wallet field-wallet">
+        <span class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="fieldMoney">100</b></span>
+        <span class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="fieldDiamonds">0</b></span>
       </div>
-      <aside class="field-controls">
-        <h2 class="rail-title"><i class="ico i-turret"></i>จัดแนวป้อม</h2>
-        <div class="slot-buttons" id="slotButtons" aria-label="ตำแหน่งบนสนาม"></div>
+      <div class="field-tools">
+        <button class="icon-button" data-action="guide" aria-label="วิธีเล่น" title="วิธีเล่น"><i class="ico i-book"></i></button>
+        <button class="icon-button" data-action="profile" aria-label="โปรไฟล์" title="โปรไฟล์"><i class="ico i-shield"></i></button>
+        <button class="icon-button" data-action="settings" aria-label="ตั้งค่า" title="ตั้งค่า"><i class="ico i-gear"></i></button>
+      </div>
+    </header>
+
+    <div class="field-layout">
+      <aside class="field-intel" aria-label="สถานะการรบ">
+        <div class="wave-heading">
+          <h2>เวฟ <b id="wave">01</b></h2>
+          <span class="field-status" id="fieldStatus">เตรียมการ</span>
+        </div>
+        <div id="waveClock" class="field-metric" hidden>
+          <span><i class="ico i-timer"></i><span id="timeLabel">เวลาที่เหลือ</span></span><b><span id="time">60</span> <small>วิ</small></b>
+        </div>
+        <div id="waveThreat" class="field-metric" hidden>
+          <span><i class="ico i-skull"></i>ศัตรูที่เหลือ</span><b id="zombieLeft">0</b>
+          <div class="threat-track" aria-hidden="true"><i id="hudThreatProgress"></i></div>
+        </div>
+        <p id="mode"></p>
+        <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none"><div class="wave-preview-title">ศัตรูเวฟถัดไป</div><div id="wavePreviewList" class="wave-preview-list"></div></div>
+        <div id="targetQuickCard" class="focus-card" hidden>
+          <strong id="targetQuickName"></strong><span id="targetQuickMeta"></span>
+          <div class="threat-track" aria-hidden="true"><i id="targetQuickHp"></i></div>
+          <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย">×</button>
+        </div>
+      </aside>
+
+      <div id="gameStage">
+        <canvas id="game" width="400" height="775" aria-label="สนามป้องกันฐาน เลือกช่องวางป้อมได้ในเมนูตำแหน่งป้อม"></canvas>
+      </div>
+
+      <aside class="field-controls" aria-label="จัดแนวป้อม">
+        <details id="slotPicker">
+          <summary><i class="ico i-turret"></i>ตำแหน่งป้อม <span id="slotCount">0 / 10</span></summary>
+          <div class="slot-buttons" id="slotButtons" role="group" aria-label="ตำแหน่งบนสนาม"></div>
+        </details>
         <div class="field-actions">
-          <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i>วางป้อม</button>
+          <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i><span id="buildLabel">วางป้อมแรก</span></button>
           <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
           <button class="ghost-action" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
-          <button class="ghost-action field-evolve" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
+          <button class="ghost-action" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
         </div>
       </aside>
     </div>
   </main>
 </div>
-<div id="uxToast" class="ux-toast" role="status"></div>
+<div id="uxToast" class="app-toast" role="status"></div>
 <div id="towerPopup" aria-label="เลือกป้อม">
   <div class="tower-popup-panel">
-    <h2>เลือกป้อมประจำการ</h2><p id="placementHelp"></p>
+    <header class="tower-panel-head">
+      <div><h2>เลือกป้อมประจำการ</h2><p id="placementHelp"></p></div>
+      <button class="tower-dismiss" type="button" id="towerPopupCloseBtn" aria-label="ปิด">×</button>
+    </header>
     <div id="towerList" class="tower-list"></div>
-    <button class="popup-close" id="towerPopupCloseBtn">ยกเลิก</button>
   </div>
 </div>
-<div id="towerInspectPopup" style="display:none">
-  <div class="tower-inspect-panel"><div class="tower-inspect-heading"><h2 id="inspectTitle">รายละเอียดป้อม</h2><canvas id="inspectSprite" width="92" height="92" aria-hidden="true"></canvas></div><div id="inspectStats"></div></div>
+<div id="towerInspectPopup" aria-labelledby="inspectTitle" style="display:none">
+  <div class="tower-inspect-panel">
+    <header class="tower-panel-head">
+      <canvas id="inspectSprite" width="92" height="92" aria-hidden="true"></canvas>
+      <h2 id="inspectTitle">รายละเอียดป้อม</h2>
+      <button class="tower-dismiss" type="button" id="popupCloseBtn" aria-label="ปิด">×</button>
+    </header>
+    <div id="inspectStats"></div>
+    <footer class="tower-inspect-footer">
+      <span id="popupShortfall"></span>
+      <button class="action-btn upgrade-btn" id="popupUpgradeBtn" type="button">อัปเกรด</button>
+    </footer>
+  </div>
 </div>
 <div id="helpOverlay" class="help-overlay" style="display:none">
   <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด">×</button></div>

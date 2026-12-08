@@ -4,6 +4,7 @@ import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
 import { playSFX } from "./soundSystem.js";
+import { showToast } from "../ui/toast.js";
 
 // ฟังก์ชันนี้ยังใช้ฝั่ง client เพื่อคำนวณค่าป้อมหลังโหลด/sync จาก server (ต้องได้ค่าตรงกับ backend เป๊ะๆ
 // เพราะ server เก็บแค่ level/totalInvest แล้วให้ client คำนวณสเตตัสที่แสดงผลเอง)
@@ -52,20 +53,19 @@ export function getUpgradeCost(tower) {
 // สำคัญ: ทุกฟังก์ชันด้านล่างนี้ "รอ server อนุมัติก่อน" ถึงจะมีผลจริงกับ inventory/เงิน/เพชร
 // (เดิมแก้ state ฝั่ง client ตรงๆ ทันที ซึ่งเป็นช่องโกงหลัก — ตอนนี้ client แค่ "ขอ" เท่านั้น)
 
-export async function placeTower(type, slot, onError) {
+export async function placeTower(type, slot, onError = showToast) {
   try {
     const result = await api.placeTower(type, slot.index);
     applyFullGameData(result.state);
     saveGame();
     return true;
   } catch (err) {
-    if (onError) onError(err.message);
-    else alert(err.message);
+    onError(err.message);
     return false;
   }
 }
 
-export async function upgradeTower(onUpdate, onError) {
+export async function upgradeTower(onUpdate, onError = showToast) {
   const tower = state.selectedTower;
   if (!tower || tower.slot == null) return;
 
@@ -78,12 +78,11 @@ export async function upgradeTower(onUpdate, onError) {
     state.selectedTower = state.towers.find(t => t.slot?.index === tower.slot.index) || null;
     if (onUpdate) onUpdate();
   } catch (err) {
-    if (onError) onError(err.message);
-    else alert(err.message);
+    onError(err.message);
   }
 }
 
-export async function sellTower(fromButton, onConfirmNeeded, onSold, onError) {
+export async function sellTower(fromButton, onConfirmNeeded, onSold, onError = showToast) {
   const tower = state.selectedTower;
   if (!tower || tower.slot == null) return;
 
@@ -101,7 +100,6 @@ export async function sellTower(fromButton, onConfirmNeeded, onSold, onError) {
     state.selectedTower = null;
     if (onSold) onSold();
   } catch (err) {
-    if (onError) onError(err.message);
-    else alert(err.message);
+    onError(err.message);
   }
 }

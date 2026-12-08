@@ -1,6 +1,8 @@
 function escapeHtml(value) { const d = document.createElement("div"); d.textContent = String(value ?? ""); return d.innerHTML; }
 
+import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
+import { showToast } from "./toast.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 
 export function createChallengePage() {
@@ -10,11 +12,10 @@ export function createChallengePage() {
   overlay.className = "overlay";
   overlay.style.display = "none";
   overlay.innerHTML = `
-    <div class="panel challenge-panel">
-      <h2>⚔️ Challenge Mode</h2>
+    <div class="panel challenge-panel menu-panel">
+      ${dialogHeader("โหมดท้าทาย", "closeChallengeBtn")}
       <p id="challengeStatus">กำลังโหลด...</p>
       <div id="challengeList"></div><div id="challengeLeaderboard"></div>
-      <div class="button-group"><button class="btn-secondary" id="closeChallengeBtn">ปิด</button></div>
     </div>`;
   document.body.appendChild(overlay);
   document.getElementById("closeChallengeBtn").addEventListener("click", () => overlay.style.display = "none");
@@ -43,7 +44,7 @@ export async function openChallengePage() {
           applyFullGameData(result.state);
           saveGame();
           openChallengePage();
-        } catch (e) { alert(e.message); abandon.disabled = false; }
+        } catch (e) { showToast(e.message, "#ffc575"); abandon.disabled = false; }
       };
       list.appendChild(abandon);
     } else {
@@ -65,9 +66,9 @@ export async function openChallengePage() {
           const result = await api.startChallenge(c.id);
           applyFullGameData(result.state);
           saveGame();
-          alert(`เริ่ม ${c.name} แล้ว`);
+          showToast(`เริ่ม ${c.name} แล้ว`);
           openChallengePage();
-        } catch (e) { alert(e.message); btn.disabled = false; }
+        } catch (e) { showToast(e.message, "#ffc575"); btn.disabled = false; }
       };
       card.appendChild(btn);
       list.appendChild(card);

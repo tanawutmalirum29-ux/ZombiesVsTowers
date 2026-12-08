@@ -2,6 +2,7 @@
 // ROADMAP.md หัวข้อ 3 เฟซ 2 — หน้าจอกระดานผู้นำ (เข้าถึงจากปุ่มในหน้าโปรไฟล์ ไม่เพิ่มปุ่ม dock ใหม่)
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + ลิสต์ธรรมดา) เพราะข้อมูลเป็น read-only ล้วน
 // ไม่มีปุ่มเคลม/แอ็กชันอะไรในหน้านี้เลย
+import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { playerData } from "../systems/playerData.js";
 
@@ -15,15 +16,12 @@ export function createLeaderboardPage() {
   overlay.id = "leaderboardPage";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel leaderboard-panel">
-      <h2>🏅 กระดานผู้นำ</h2>
+    <div class="panel leaderboard-panel menu-panel">
+      ${dialogHeader("กระดานผู้นำ", "closeLeaderboardBtn")}
       <div class="leaderboard-list" id="leaderboardList">
         <div class="leaderboard-empty">กำลังโหลด...</div>
       </div>
       <div class="leaderboard-me" id="leaderboardMe" style="display:none;"></div>
-      <div class="button-group">
-        <button class="btn-secondary" id="closeLeaderboardBtn">ปิด</button>
-      </div>
     </div>
   `;
   document.body.appendChild(overlay);

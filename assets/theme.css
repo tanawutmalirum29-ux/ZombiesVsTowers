@@ -715,7 +715,9 @@ a, input, select, .tower-card, .gacha-card, .zombie-row, .map-theme-btn {
   box-shadow: 0 0 16px 0 var(--toast-color, var(--phosphor)), var(--shadow-1);
   font-weight: 700;
   font-size: 13.5px;
-  max-width: min(86vw, 360px);
+  width: max-content;
+  max-width: min(calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 24px), 32rem);
+  overflow-wrap: anywhere;
   text-align: center;
   z-index: var(--z-modal-top);
   transition: opacity 0.2s ease, transform 0.2s ease;

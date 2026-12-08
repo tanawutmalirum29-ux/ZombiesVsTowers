@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectFirstSlot } from "./slotPicker.js";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", error => { throw error; });
@@ -9,6 +10,9 @@ test.beforeEach(async ({ page }) => {
 test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }) => {
   await page.locator("#deployBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
+  await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
+  await expect(page.locator("#waveThreat")).toBeHidden();
+  await expect(page.locator("#waveClock")).toBeHidden();
   await page.locator("#quickBuildBtn").click();
   await page.locator("#towerPopupCloseBtn").click();
   await expect(page.locator("#towerPopup")).toBeHidden();
@@ -19,19 +23,32 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   await page.locator("#towerList button").first().click();
   const firstSlot = page.locator("#slotButtons button").first();
   await expect(firstSlot).toHaveAttribute("data-occupied", "");
-  await firstSlot.click();
+  await selectFirstSlot(page);
   await page.locator("#popupUpgradeBtn").click();
   await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
   await page.keyboard.press("Escape");
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#fieldStatus")).toHaveText("กำลังป้องกันฐาน");
+  await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await expect(page.locator("#startWaveBtn")).toBeHidden();
   await expect(page.locator("#time")).not.toHaveText("60");
-  await page.locator(".field-top [data-action=base]").click();
   const snapshot = () => page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     return [state.waveTimeLeft, state.zombies.length, state.zombies[0]?.y];
   });
+  const fieldProfile = page.locator("#battleView [data-action=profile]");
+  await fieldProfile.click();
+  await expect(page.getByRole("dialog", { name: "โปรไฟล์", exact: true })).toBeVisible();
+  const inProfile = await snapshot();
+  await page.locator("#editNameBtn").click();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#editNameBtn")).toBeFocused();
+  expect(await snapshot()).toEqual(inProfile);
+  await page.keyboard.press("Escape");
+  await expect(fieldProfile).toBeFocused();
+  await page.locator(".field-top [data-action=base]").click();
   const paused = await snapshot();
   await page.locator("#helpBtn").click();
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -42,8 +59,33 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   await expect.poll(async () => (await snapshot())[0]).toBeLessThan(paused[0]);
   await page.reload();
   await page.locator("#deployBtn").click();
-  await firstSlot.click();
+  await selectFirstSlot(page);
   await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
+});
+
+test("the lobby profile is a page and its child dialogs return to it after rotation", async ({ page, isMobile }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const opener = page.locator(".base-footer [data-action=profile]");
+  await opener.click();
+  const profile = page.locator("#profilePage");
+  await expect(page.getByRole("main")).toHaveCount(1);
+  await expect(profile).toHaveRole("main");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#baseView")).toBeHidden();
+  const sizes = isMobile ? [[320, 568], [568, 320]] : [[768, 1024], [1920, 1080]];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await expect(profile).toBeInViewport({ ratio: 0.99 });
+    expect(await profile.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.locator("#openMapThemeBtn").click();
+    await expect(page.locator("#mapThemePage")).toHaveCount(1);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#openMapThemeBtn")).toBeFocused();
+  }
+  await page.locator("#closeProfileBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  await expect(opener).toBeFocused();
 });
 
 test("roll, inspect odds, collect the daily reward and open auxiliary screens", async ({ page }) => {
@@ -66,7 +108,10 @@ test("roll, inspect odds, collect the daily reward and open auxiliary screens", 
   await expect(page.locator("#dailyQuestList")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.locator("#evolveBtn").click();
-  await expect(page.locator(".evolve-card").first()).toBeVisible();
+  const cards = page.locator(".evolve-card");
+  await expect(cards.first()).toBeVisible();
+  await cards.last().scrollIntoViewIfNeeded();
+  await expect(page.locator("#evolveCloseBtn")).toBeInViewport({ ratio: 0.99 });
   await page.keyboard.press("Escape");
   await page.locator(".base-footer [data-action=profile]").click();
   await page.locator("#openMapThemeBtn").click();

@@ -8,78 +8,114 @@ import { openAchievementPage } from "./achievementUI.js";
 import { openLeaderboardPage } from "./leaderboardUI.js";
 import { openDailyQuestPage } from "./dailyQuestUI.js";
 import { api } from "../systems/api.js";
+import { showToast } from "./toast.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { createChallengePage, openChallengePage } from "./challengeUI.js";
+
+let profileOpener;
 
 function formatTime(seconds) {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const s = Math.floor(seconds % 60);
-  return `${h}ชม ${m}นาที ${s}วิ`;
+  return [h && `${h} ชม.`, (h || m) && `${m} นาที`, `${s} วิ.`].filter(Boolean).join(" ");
+}
+
+function profileLink(id, icon, title, detail = "") {
+  return `<button class="profile-link" id="${id}">
+    <i class="ico i-${icon}" aria-hidden="true"></i>
+    <span>${title}${detail ? `<small>${detail}</small>` : ""}</span>
+    <i class="ico i-arrow" aria-hidden="true"></i>
+  </button>`;
 }
 
 export function createProfilePage() {
   if (document.getElementById("profilePage")) return;
 
-  const overlay = document.createElement("div");
-  overlay.id = "profilePage";
-  overlay.className = "overlay";
-  overlay.innerHTML = `
-    <div class="panel profile-panel profile-screen-v2">
-      <div class="screen-header">
-        <div>
-          <div class="screen-kicker">COMMANDER</div>
-          <h2>โปรไฟล์</h2>
-          <span class="screen-subtitle">ข้อมูลผู้เล่นและความคืบหน้า</span>
-        </div>
-        <button class="screen-close" id="closeProfileBtn" aria-label="ปิด">×</button>
-      </div>
-
-      <section class="profile-identity-card">
-        <div class="profile-avatar">👤</div>
-        <div class="profile-identity-main">
+  const page = document.createElement("main");
+  page.id = "profilePage";
+  page.hidden = true;
+  page.setAttribute("aria-labelledby", "profileTitle");
+  page.innerHTML = `
+    <div class="profile-content">
+      <header class="profile-heading">
+        <h1 id="profileTitle" tabindex="-1">โปรไฟล์</h1>
+        <button class="back-button" id="closeProfileBtn"><i class="ico i-back"></i><span>กลับฐาน</span></button>
+      </header>
+      <section class="profile-identity" aria-labelledby="profileNameDisplay">
+        <span class="profile-emblem" aria-hidden="true"><i class="ico i-shield"></i></span>
+        <div class="profile-player">
           <div class="profile-name-row">
-            <span class="profile-name-text" id="profileNameDisplay">Player</span>
-            <button class="icon-edit-btn" id="editNameBtn" title="แก้ไขชื่อ" aria-label="แก้ไขชื่อ">✏️</button>
+            <h2 id="profileNameDisplay"></h2>
+            <button id="editNameBtn">แก้ไขชื่อ</button>
           </div>
-          <div class="profile-level-line"><span>LEVEL</span><strong id="profileLevel">-</strong><span>EXP</span><strong id="profileExp">-</strong></div>
+          <div class="profile-level">
+            <span>เลเวล <b id="profileLevel"></b></span>
+            <span><b id="profileExp"></b> EXP</span>
+          </div>
+          <progress id="profileProgress" aria-label="ค่าประสบการณ์ในเลเวลนี้"></progress>
         </div>
       </section>
-
-      <section class="profile-section">
-        <div class="profile-section-head"><strong>ภาพรวม</strong><span>ความคืบหน้าหลัก</span></div>
-        <div class="profile-stats-grid profile-stats-compact">
-          <div class="stat-card"><div class="stat-card-icon">🏆</div><div class="stat-card-label">ด่านสูงสุด</div><div class="stat-card-value" id="profileBestWave">-</div></div>
-          <div class="stat-card"><div class="stat-card-icon">🧟</div><div class="stat-card-label">กำจัดแล้ว</div><div class="stat-card-value" id="profileKill">-</div></div>
-          <div class="stat-card"><div class="stat-card-icon">⏱️</div><div class="stat-card-label">เวลาเล่น</div><div class="stat-card-value stat-card-value--small" id="profilePlayTime">-</div></div>
-          <div class="stat-card"><div class="stat-card-icon">♻️</div><div class="stat-card-label">Prestige</div><div class="stat-card-value" id="profilePrestige">0</div></div>
-        </div>
+      <section aria-labelledby="profileStatsTitle">
+        <h2 class="profile-section-title" id="profileStatsTitle">บันทึกการรบ</h2>
+        <dl class="profile-stats">
+          <div><dt><i class="ico i-trophy"></i>ด่านสูงสุด</dt><dd id="profileBestWave"></dd></div>
+          <div><dt><i class="ico i-skull"></i>ซอมบี้ที่กำจัด</dt><dd id="profileKill"></dd></div>
+          <div><dt><i class="ico i-timer"></i>เวลาเล่น</dt><dd id="profilePlayTime"></dd></div>
+          <div><dt><i class="ico i-coin"></i>เหรียญที่ได้รับทั้งหมด</dt><dd id="profileTotalMoney"></dd></div>
+        </dl>
       </section>
+      <div class="profile-groups">
+        <section aria-labelledby="profileCollectionTitle">
+          <h2 class="profile-section-title" id="profileCollectionTitle">ของสะสมและรางวัล</h2>
+          <div class="profile-links profile-collection">
+            ${profileLink("openMapThemeBtn", "pin", "ธีมแผนที่")}
+            ${profileLink("openZombieSkinBtn", "skull", "สกินซอมบี้")}
+            ${profileLink("openAchievementBtn", "trophy", "ความสำเร็จ")}
+            ${profileLink("openDailyQuestBtn", "gift", "ภารกิจประจำวัน")}
+          </div>
+        </section>
+        <section aria-labelledby="profileChallengesTitle">
+          <h2 class="profile-section-title" id="profileChallengesTitle">อันดับและโหมดพิเศษ</h2>
+          <div class="profile-links">
+            ${profileLink("openLeaderboardBtn", "rank", "กระดานผู้นำ")}
+            ${profileLink("openChallengeBtn", "target", "โหมดท้าทาย")}
+            ${profileLink("openPrestigeBtn", "shield", "Prestige", 'ระดับ <b id="profilePrestige"></b> · เริ่มรอบใหม่เพื่อโบนัสถาวร')}
+          </div>
+        </section>
+      </div>
+    </div>`;
+  document.getElementById("appShell").append(page);
 
-      <section class="profile-section">
-        <div class="profile-section-head"><strong>ปลดล็อก & สะสม</strong><span>ของสะสมและรางวัล</span></div>
-        <div class="profile-action-grid">
-          <button class="profile-action" id="openMapThemeBtn"><b>🗺️</b><span>ธีมแมพ</span><small>เปลี่ยนบรรยากาศสนาม</small></button>
-          <button class="profile-action" id="openZombieSkinBtn"><b>🧟</b><span>สกินซอมบี้</span><small>จัดการสกินศัตรู</small></button>
-          <button class="profile-action" id="openAchievementBtn"><b>🏆</b><span>ความสำเร็จ</span><small>เป้าหมายที่ปลดล็อก</small></button>
-          <button class="profile-action" id="openDailyQuestBtn"><b>📋</b><span>เควสประจำวัน</span><small>ภารกิจและรางวัลวันนี้</small></button>
-        </div>
-      </section>
+  const battleDialog = document.createElement("div");
+  battleDialog.id = "battleProfileDialog";
+  battleDialog.className = "overlay";
+  battleDialog.setAttribute("aria-label", "โปรไฟล์");
+  document.body.append(battleDialog);
 
-      <section class="profile-section">
-        <div class="profile-section-head"><strong>ชุมชน & โหมดพิเศษ</strong><span>กิจกรรมระยะยาว</span></div>
-        <div class="profile-action-list">
-          <button class="profile-row-action" id="openLeaderboardBtn"><span>🏅</span><div><b>กระดานผู้นำ</b><small>เปรียบเทียบผลงาน</small></div><i>›</i></button>
-          <button class="profile-row-action" id="openChallengeBtn"><span>⚔️</span><div><b>Challenge Mode</b><small>กติกาพิเศษและความท้าทาย</small></div><i>›</i></button>
-          <button class="profile-row-action profile-row-danger" id="openPrestigeBtn"><span>♻️</span><div><b>Prestige</b><small>เริ่มรอบใหม่เพื่อโบนัสถาวร</small></div><i>›</i></button>
-        </div>
-      </section>
-
-      <section class="profile-lifetime">
-        <span>เงินที่ได้รับทั้งหมด</span><strong id="profileTotalMoney">-</strong>
-      </section>
-    </div>
-  `;  document.body.appendChild(overlay);
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && document.body.dataset.view === "profile" && !state.modalOpen) {
+      event.preventDefault();
+      closeProfilePage();
+    }
+  });
+  // Leave vertical scrolling to the browser. Only a horizontal swipe from the edge returns to base.
+  let edgeTouch;
+  page.addEventListener("touchstart", event => {
+    const touch = event.touches[0];
+    edgeTouch = event.touches.length === 1 && touch.clientX <= 32 ? touch : null;
+  }, { passive: true });
+  page.addEventListener("touchcancel", () => { edgeTouch = null; });
+  page.addEventListener("touchend", event => {
+    const start = edgeTouch;
+    edgeTouch = null;
+    if (!start || document.body.dataset.view !== "profile" || state.modalOpen) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    if (end.identifier === start.identifier && dx >= 72 && dx > Math.abs(end.clientY - start.clientY) * 2) {
+      closeProfilePage();
+    }
+  }, { passive: true });
 
   const editOverlay = document.createElement("div");
   editOverlay.id = "editNamePage";
@@ -87,7 +123,7 @@ export function createProfilePage() {
   editOverlay.innerHTML = `
     <div class="panel edit-name-panel">
       <h2>แก้ไขชื่อ</h2>
-      <input type="text" id="playerNameInput" maxlength="16" placeholder="ใส่ชื่อของคุณ">
+      <input type="text" aria-label="ชื่อผู้เล่น" id="playerNameInput" maxlength="16" placeholder="ใส่ชื่อของคุณ">
       <div class="button-group">
         <button class="btn-primary" id="saveProfileBtn">บันทึก</button>
         <button class="btn-secondary" id="cancelEditNameBtn">ยกเลิก</button>
@@ -110,21 +146,50 @@ export function createProfilePage() {
   createChallengePage();
 }
 
-export function openProfilePage() {
+export function openProfilePage(event) {
   createProfilePage();
-  document.getElementById("profilePage").style.display = "block";
+  const page = document.getElementById("profilePage");
+  if (!page.hidden) return;
+  profileOpener = event?.currentTarget || document.activeElement;
+  if (state.inBattle) {
+    const dialog = document.getElementById("battleProfileDialog");
+    dialog.append(page);
+    document.querySelector("#closeProfileBtn span").textContent = "กลับสนามรบ";
+    dialog.style.display = "grid";
+  } else {
+    document.body.dataset.view = "profile";
+    document.getElementById("baseView").hidden = true;
+    document.getElementById("baseNav").removeAttribute("aria-current");
+    document.querySelector(".topnav [data-action=profile]").setAttribute("aria-current", "page");
+    document.querySelector("#closeProfileBtn span").textContent = "กลับฐาน";
+  }
+  page.hidden = false;
+  page.scrollTop = 0;
   refreshProfileUI();
+  if (!state.inBattle) document.getElementById("profileTitle").focus({ preventScroll: true });
 }
 
 export function closeProfilePage() {
-  const el = document.getElementById("profilePage");
-  if (el) el.style.display = "none";
+  const page = document.getElementById("profilePage");
+  if (!page || page.hidden) return;
+  page.hidden = true;
+  if (page.parentElement.id === "battleProfileDialog") {
+    page.parentElement.style.display = "none";
+    document.getElementById("appShell").append(page);
+  } else {
+    document.body.dataset.view = "base";
+    document.getElementById("baseView").hidden = false;
+    document.getElementById("baseNav").setAttribute("aria-current", "page");
+    document.querySelector(".topnav [data-action=profile]").removeAttribute("aria-current");
+    const returnTo = profileOpener?.getClientRects().length ? profileOpener : document.getElementById("deployBtn");
+    returnTo.focus({ preventScroll: true });
+  }
+  profileOpener = null;
 }
 
 export function openEditNamePopup() {
   document.getElementById("playerNameInput").value = playerData.name;
   document.getElementById("editNamePage").style.display = "block";
-  document.getElementById("playerNameInput").focus();
 }
 
 export function closeEditNamePopup() {
@@ -134,16 +199,19 @@ export function closeEditNamePopup() {
 
 export function refreshProfileUI() {
   const page = document.getElementById("profilePage");
-  if (!page || page.style.display !== "block") return;
+  if (!page || page.hidden) return;
 
   document.getElementById("profileNameDisplay").textContent = playerData.name;
   document.getElementById("profileLevel").textContent = playerData.level;
-  document.getElementById("profileExp").textContent = playerData.exp;
-  document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned;
+  const progress = document.getElementById("profileProgress");
+  progress.max = playerData.level * 100;
+  progress.value = playerData.exp;
+  document.getElementById("profileExp").textContent = `${playerData.exp.toLocaleString()} / ${progress.max.toLocaleString()}`;
+  document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned.toLocaleString();
   document.getElementById("profileBestWave").textContent = playerData.bestWave;
   document.getElementById("profilePrestige").textContent = playerData.prestigeLevel || 0;
   document.getElementById("profilePlayTime").textContent = formatTime(state.totalPlayTime);
-  document.getElementById("profileKill").textContent = state.totalZombiesKilled;
+  document.getElementById("profileKill").textContent = state.totalZombiesKilled.toLocaleString();
 }
 
 async function saveProfileName() {
@@ -162,7 +230,7 @@ async function openPrestigePopup() {
   try {
     info = await api.getPrestige();
   } catch (err) {
-    alert(err.message);
+    showToast(err.message, "#ffc575");
     return;
   }
 
@@ -172,6 +240,7 @@ async function openPrestigePopup() {
   const overlay = document.createElement("div");
   overlay.id = "prestigeConfirmPage";
   overlay.className = "overlay";
+  overlay.style.display = "block";
   const pct = Math.round((info.moneyMultiplier - 1) * 100);
   overlay.innerHTML = `
     <div class="panel prestige-panel">
@@ -208,10 +277,10 @@ async function openPrestigePopup() {
         saveGame();
         overlay.remove();
         closeProfilePage();
-        alert(`Prestige ${result.prestigeLevel} สำเร็จ — โบนัสเงิน +${Math.round((result.moneyMultiplier - 1) * 100)}%`);
+        showToast(`Prestige ${result.prestigeLevel} สำเร็จ — โบนัสเงิน +${Math.round((result.moneyMultiplier - 1) * 100)}%`);
       } catch (err) {
         confirm.disabled = false;
-        alert(err.message);
+        showToast(err.message, "#ffc575");
       }
     });
   }

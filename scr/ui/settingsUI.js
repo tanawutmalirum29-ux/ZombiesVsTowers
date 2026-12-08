@@ -1,4 +1,5 @@
 // scr/ui/settingsUI.js
+import { dialogHeader } from "./dialogs.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { resetMechanicTipFlags } from "./mechanicTipUI.js";
 import { syncVolumes, startMusic, stopMusic, playSFX } from "../systems/soundSystem.js";
@@ -10,32 +11,28 @@ export function createSettingsPage() {
   overlay.id = "settingsPage";
   overlay.className = "overlay";
   overlay.innerHTML = `
-    <div class="panel settings-screen-v2">
-      <div class="screen-header">
-        <div><div class="screen-kicker">SYSTEM</div><h2>เมนู</h2><span class="screen-subtitle">ตั้งค่าและความช่วยเหลือ</span></div>
-        <button class="screen-close" id="closeSettingsBtn" aria-label="ปิด">×</button>
-      </div>
-
+    <div class="panel settings-screen-v2 menu-panel">
+      ${dialogHeader("ตั้งค่า", "closeSettingsBtn")}
       <section class="settings-section">
-        <div class="profile-section-head"><strong>เสียง</strong><span>ปรับประสบการณ์ระหว่างเล่น</span></div>
+        <h3>เสียงระหว่างเล่น</h3>
         <label class="setting-toggle"><span><b>เอฟเฟกต์</b><small>เสียงยิง ปุ่ม และเหตุการณ์</small></span><input type="checkbox" id="settingSound"></label>
         <label class="setting-toggle"><span><b>เพลงประกอบ</b><small>เพลงพื้นหลังระหว่างเล่น</small></span><input type="checkbox" id="settingMusic"></label>
+      </section>
+      <section class="settings-section">
+        <h3>ระดับเสียง</h3>
         <label class="setting-range"><span>เสียงรวม</span><input type="range" id="settingMasterVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เอฟเฟกต์</span><input type="range" id="settingSfxVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เพลง</span><input type="range" id="settingMusicVolume" min="0" max="1" step="0.01"></label>
       </section>
 
-      <section class="settings-section">
-        <div class="profile-section-head"><strong>ช่วยเหลือ</strong><span>กลับไปเรียนรู้ระบบ</span></div>
-        <button class="settings-action" id="replayTutorialBtn"><span>📖</span><div><b>ดูบทเรียนอีกครั้ง</b><small>เปิดคู่มือการป้องกันฐาน</small></div><i>›</i></button>
-      </section>
+      <button class="settings-action" id="replayTutorialBtn"><i class="ico i-book"></i><b>ดูบทเรียนอีกครั้ง</b><i class="ico i-arrow"></i></button>
     </div>
-  `;  document.body.appendChild(overlay);
+  `;
+  document.body.appendChild(overlay);
 
   document.getElementById("closeSettingsBtn").onclick = closeSettings;
   document.getElementById("replayTutorialBtn").onclick = () => {
     resetMechanicTipFlags();
-    closeSettings();
     document.getElementById("helpOverlay").style.display = "flex";
   };
   document.getElementById("settingSound").onchange = e => {

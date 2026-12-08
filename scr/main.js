@@ -13,7 +13,7 @@ import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
 import { api } from "./systems/api.js";
 import { initGachaUI, openGachaPage } from "./ui/gachaUI.js";
-import { createProfilePage, openProfilePage } from "./ui/profileUI.js";
+import { closeProfilePage, createProfilePage, openProfilePage, refreshProfileUI } from "./ui/profileUI.js";
 import { openEvolvePage } from "./ui/evolveUI.js";
 import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
@@ -51,7 +51,10 @@ export async function init() {
   initWavePreviewUI();
   initInputHandler(canvas);
   initControls();
-  initDialogs(updateUI);
+  initDialogs(() => {
+    updateUI();
+    refreshProfileUI();
+  });
   document.addEventListener("visibilitychange", () => {
     state.lastTime = performance.now();
     if (document.hidden) flushPlayTime();
@@ -64,6 +67,7 @@ export async function init() {
 }
 
 function switchView(battle) {
+  closeProfilePage();
   if (state.inBattle === battle) return;
   state.inBattle = battle;
   state.lastTime = performance.now();
@@ -75,8 +79,11 @@ function switchView(battle) {
   if (battle) nav.removeAttribute("aria-current");
   else nav.setAttribute("aria-current", "page");
   window.scrollTo(0, 0);
-  document.getElementById(battle ? "quickBuildBtn" : "deployBtn").focus({ preventScroll: true });
   updateUI();
+  const focusTarget = battle
+    ? document.querySelector("#quickBuildBtn:not([hidden])") || document.querySelector("#slotPicker summary")
+    : document.getElementById("deployBtn");
+  focusTarget.focus({ preventScroll: true });
 }
 
 function openSlot(slot) {
@@ -122,6 +129,7 @@ function initControls() {
   document.getElementById("startWaveBtn").onclick = () => {
     if (!state.planning || !state.towers.length) return;
     state.planning = false;
+    document.getElementById("slotPicker").open = false;
     state.lastTime = performance.now();
     spawnWave();
     updateUI();
