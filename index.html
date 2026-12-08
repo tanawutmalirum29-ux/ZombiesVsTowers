@@ -28,7 +28,7 @@
   <link rel="stylesheet" href="assets/command.css">
 </head>
 <body data-view="base">
-<div id="appShell">
+<div id="appShell" inert>
   <header class="topbar">
     <div class="topbar-inner">
       <button class="wordmark" data-action="base" aria-label="Deadgrid Arcade กลับศูนย์บัญชาการ">
@@ -131,7 +131,7 @@
   </div>
 </div>
 <div id="towerInspectPopup" style="display:none">
-  <div class="tower-inspect-panel"><h2 id="inspectTitle">รายละเอียดป้อม</h2><div id="inspectStats"></div></div>
+  <div class="tower-inspect-panel"><div class="tower-inspect-heading"><h2 id="inspectTitle">รายละเอียดป้อม</h2><canvas id="inspectSprite" width="92" height="92" aria-hidden="true"></canvas></div><div id="inspectStats"></div></div>
 </div>
 <div id="helpOverlay" class="help-overlay" style="display:none">
   <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด">×</button></div>

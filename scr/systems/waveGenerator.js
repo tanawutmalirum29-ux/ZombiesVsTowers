@@ -51,6 +51,7 @@ export function generateWave(wave) {
     }
     const stats = getEnemyStats(bossKey, wave);
     enemies.push({
+      key: bossKey,
       type: moveTypeOf(bossKey),
       attackMode: "melee",
       isBoss: true,

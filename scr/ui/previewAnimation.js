@@ -24,9 +24,15 @@ function schedule() {
   scheduled = true;
   requestAnimationFrame(frame);
 }
-export function animateVisible(canvas, draw) {
+export function animateVisible(canvas, draw, artReady) {
+  draws.set(canvas, draw);
   draw();
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    artReady.then(() => {
+      if (canvas.isConnected && draws.get(canvas) === draw) draw();
+    });
+    return;
+  }
   observer ??= new IntersectionObserver(entries => {
     for (const entry of entries) {
       if (entry.isIntersecting) visible.add(entry.target);
@@ -35,6 +41,5 @@ export function animateVisible(canvas, draw) {
     }
     if (visible.size) schedule();
   });
-  draws.set(canvas, draw);
   observer.observe(canvas);
 }

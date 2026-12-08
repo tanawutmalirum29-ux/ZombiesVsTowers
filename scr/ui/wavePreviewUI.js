@@ -7,6 +7,7 @@
 // เพื่อให้ผู้เล่นจำได้ตรงกับตัวจริงที่กำลังจะเจอ ยึดแพทเทิร์นเดียวกับ scr/ui/zombiePreview.js
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
+import { loadZombieSprites } from "../render/outpostSprites.js";
 import { getZombieSkinDrawFn } from "../render/zombieSkins/index.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
@@ -38,6 +39,8 @@ function drawGroupIcon(canvas, group) {
 
   // อ็อบเจ็กต์ซอมบี้จำลองเบาๆ พอให้ฟังก์ชันวาดใช้ได้ (แพทเทิร์นเดียวกับ zombiePreview.js)
   const fakeZombie = {
+    preview: true,
+    subtype: group.key,
     x: canvas.width / 2,
     y: canvas.height / 2 + (group.isBoss ? 8 : 4),
     hp: 1,
@@ -66,6 +69,9 @@ function buildItem(group) {
   canvas.width = ICON_SIZE;
   canvas.height = ICON_SIZE;
   drawGroupIcon(canvas, group);
+  loadZombieSprites().then(() => {
+    if (canvas.isConnected) drawGroupIcon(canvas, group);
+  });
   iconWrap.appendChild(canvas);
 
   // เตือนพิเศษ: เกราะ / อากาศ ให้ตัดสินใจสลับป้อมได้ทันที (ตรงตามที่ ROADMAP.md ระบุ)

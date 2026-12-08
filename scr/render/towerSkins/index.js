@@ -1,5 +1,6 @@
 // scr/render/towerSkins/index.js
 import { playerData } from "../../systems/playerData.js";
+import { drawEmplacement, drawOutpostTower } from "../outpostSprites.js";
 import * as base from "./base.js";
 import * as evo1 from "./evo1.js";
 import * as songkran from "./songkran.js";
@@ -9,44 +10,19 @@ function equippedSkin(type) {
   return playerData?.skins?.equipped?.[type] || "default";
 }
 
-// เดิม: case "obsidian" เรียก drawNormalObsidian() ที่ไม่มีอยู่จริง → ทำให้เกมพังทันที (AUDIT.md ข้อ 1)
-// ที่นี่ยังไม่มีลายจริงให้ ก็ fallback ไปใช้ default แทนไปก่อน กันเกมพัง แต่ยังคงตัวเลือกไว้ในเมนูให้เลือกได้
-function drawNormalBySkin(ctx, tower) {
-  switch (equippedSkin(tower.type)) {
-    case "Songkran": return songkran.drawNormalSongkran(ctx, tower);
-    case "obsidian": return base.drawNormalTower(ctx, tower); // TODO: ยังไม่มีลาย obsidian จริง
-    default: return base.drawNormalTower(ctx, tower);
-  }
-}
+const alternateHeads = {
+  normal: { Songkran: songkran.drawNormalSongkran, obsidian: base.drawNormalTower },
+  rapid: { Songkran: songkran.drawRapidSongkran },
+  diamond_cannon: { Songkran: songkran.drawDiamondCannonSongkran },
+  pomegranate_storm: { Songkran: songkran.drawPomegranateStormSongkran },
+};
 
-function drawRapidBySkin(ctx, tower) {
-  switch (equippedSkin(tower.type)) {
-    case "Songkran": return songkran.drawRapidSongkran(ctx, tower);
-    default: return base.drawRapidTower(ctx, tower);
-  }
-}
-
-function drawDiamondBySkin(ctx, tower) {
-  switch (equippedSkin(tower.type)) {
-    case "Songkran": return songkran.drawDiamondCannonSongkran(ctx, tower);
-    default: return base.drawDiamondCannon(ctx, tower);
-  }
-}
-
-function drawPomegranateStormBySkin(ctx, tower) {
-  switch (equippedSkin(tower.type)) {
-    case "Songkran": return songkran.drawPomegranateStormSongkran(ctx, tower);
-    default: return base.drawPomegranateStorm(ctx, tower);
-  }
-}
-
-// รวม dispatch ตาม tower.type ไว้จุดเดียว (เดิมมี switch(this.type) ก็อปปี้อยู่ 2 ที่ใน tower.js กับ UIt.js — AUDIT.md)
-export const TOWER_DRAW_REGISTRY = {
-  normal: drawNormalBySkin,
+const fallbackHeads = {
+  normal: base.drawNormalTower,
   normal_evo1: evo1.drawNormalEvo1,
-  rapid: drawRapidBySkin,
+  rapid: base.drawRapidTower,
   rapid_evo1: evo1.drawRapidEvo1,
-  diamond_cannon: drawDiamondBySkin,
+  diamond_cannon: base.drawDiamondCannon,
   diamond_cannon_evo1: evo1.drawDiamondCannonEvo1,
   soldier: base.drawSoldierTower,
   soldier_evo1: evo1.drawSoldierEvo1,
@@ -63,7 +39,7 @@ export const TOWER_DRAW_REGISTRY = {
   storm: base.drawStormTower,
   executioner: base.drawExecutionerTower,
   vanguard: base.drawVanguardTower,
-  pomegranate_storm: drawPomegranateStormBySkin,
+  pomegranate_storm: base.drawPomegranateStorm,
   // ROADMAP.md หัวข้อ 7 เฟซ 1 — ป้อมใหม่ 8 ตัว ไม่มีระบบสกิน (เหมือน soldier/gunner/lightning ฯลฯ)
   sentinel: newRoster.drawSentinelTower,
   coil: newRoster.drawCoilTower,
@@ -75,22 +51,52 @@ export const TOWER_DRAW_REGISTRY = {
   prism_cannon: newRoster.drawPrismCannonTower,
 };
 
+export const TOWER_DRAW_REGISTRY = Object.fromEntries(
+  Object.entries(fallbackHeads).map(([type, fallback]) => [type, (ctx, tower, skin = equippedSkin(type)) => {
+    const alternate = alternateHeads[type]?.[skin];
+    if (alternate) alternate(ctx, tower);
+    else if (!drawOutpostTower(ctx, tower)) fallback(ctx, tower);
+  }])
+);
+
+export function drawTowerUnit(ctx, tower, angle, skin) {
+  ctx.save();
+  drawEmplacement(ctx, tower);
+  if (!tower.dead) {
+    if (tower.healFx > 0) {
+      ctx.strokeStyle = `rgba(156, 244, 181, ${tower.healFx / .4})`;
+      ctx.lineWidth = 2;
+      for (const { dx, dy } of tower.healFxTargets) {
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(dx, dy);
+        ctx.stroke();
+      }
+    }
+    ctx.rotate(angle);
+    TOWER_DRAW_REGISTRY[tower.type]?.(ctx, tower, skin);
+  }
+  ctx.restore();
+}
+
+export const defaultTowerSkin = { id: "default", name: "ฐานป่าสน" };
+
 export const SKIN_DATABASE = {
   normal: [
-    { id: "default", name: "Default" },
+    defaultTowerSkin,
     { id: "Songkran", name: "Songkran" },
     { id: "obsidian", name: "Obsidian", unlock: { bestWave: 10 } },
   ],
   rapid: [
-    { id: "default", name: "Default" },
+    defaultTowerSkin,
     { id: "Songkran", name: "Songkran", unlock: { totalZombiesKilled: 1 } },
   ],
   diamond_cannon: [
-    { id: "default", name: "Default" },
+    defaultTowerSkin,
     { id: "Songkran", name: "Songkran", unlock: { level: 1 } },
   ],
   pomegranate_storm: [
-    { id: "default", name: "Default" },
+    defaultTowerSkin,
     { id: "Songkran", name: "Songkran", unlock: { level: 1 } },
   ],
 };

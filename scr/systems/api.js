@@ -415,7 +415,7 @@ export const api = {
 
     const nextWaveData = generateWave(newWave);
     const nextWavePreview = nextWaveData.enemies.map((e) => ({
-      type: e.type, attackMode: e.attackMode, count: e.count, isBoss: e.isBoss, armored: e.armor > 0,
+      key: e.key, type: e.type, attackMode: e.attackMode, count: e.count, isBoss: e.isBoss, armored: e.armor > 0,
     }));
 
     row.money = Number(row.money) + leftoverMoney;

@@ -37,9 +37,9 @@ function drawSlots(ctx) {
       ctx.fillStyle = "#bbd288";
       ctx.fillRect(x - 6, y - 2, 12, 3);
       ctx.fillRect(x - 1, y - 7, 3, 13);
+      ctx.fillStyle = "#dce7d3";
+      ctx.fillText(String(slot.index + 1).padStart(2, "0"), x, y + 30);
     }
-    ctx.fillStyle = "#dce7d3";
-    ctx.fillText(String(slot.index + 1).padStart(2, "0"), x, y + 30);
   }
   ctx.restore();
 }

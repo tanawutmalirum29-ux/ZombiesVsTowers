@@ -328,3 +328,11 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .depot-preview { width: 64px; height: 64px; }
   .depot-feature { gap: 10px; }
 }
+
+
+.tower-inspect-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tower-inspect-heading h2 { margin: 0; text-align: left; }
+#inspectSprite { width: 70px; height: 70px; flex: none; }
+.tower-skin-preview { width: 52px; height: 52px; flex: none; }
+.tower-skin-row { gap: 12px; }
+.tower-skin-name { flex: 1; }

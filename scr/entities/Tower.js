@@ -1,7 +1,7 @@
 // src/entities/Tower.js
 import { state } from "../core/state.js";
 import { TOWER_TYPES, TOWER_MUZZLE, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
-import { TOWER_DRAW_REGISTRY } from "../render/towerSkins/index.js";
+import { drawTowerUnit } from "../render/towerSkins/index.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { playSFX } from "../systems/soundSystem.js";
@@ -240,70 +240,45 @@ export class Tower {
     ctx.translate(this.x + dx, this.y + dy);
     ctx.scale(scale, scale);
 
-    const recoverRatio = this.hp / this.maxHp;
-
-    ctx.fillStyle = "#444";
-    ctx.beginPath();
-    ctx.arc(0, 0, 16, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (!this.dead) {
-      let turretAngle = this.angle;
-      if (this.spawnAnim < 1) {
-        turretAngle = this.spawnAngle * (1 - this.spawnAnim) + this.angle * this.spawnAnim;
-      }
-
-      ctx.save();
-      ctx.rotate(turretAngle);
-      const drawFn = TOWER_DRAW_REGISTRY[this.type];
-      if (drawFn) drawFn(ctx, this);
-      ctx.restore();
-    }
-
-    if (!this.dead) {
-      let barrelAngle = this.angle;
-      if (this.spawnAnim < 1) {
-        barrelAngle = this.spawnAngle * (1 - this.spawnAnim) + this.angle * this.spawnAnim;
-      }
-      ctx.rotate(barrelAngle);
-
-      if (this.fireAnim > 0) {
-        ctx.strokeStyle = this.color;
-        ctx.lineWidth = 2;
-        ctx.shadowColor = this.color;
-        ctx.shadowBlur = 12;
-        ctx.beginPath();
-        ctx.arc(0, 0, 18 + Math.sin(Date.now() * 0.01) * 2, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-      }
-    }
-
+    const angle = this.spawnAngle * (1 - this.spawnAnim) + this.angle * this.spawnAnim;
+    drawTowerUnit(ctx, this, angle);
     ctx.restore();
 
-    ctx.fillStyle = "#400";
-    ctx.fillRect(this.x - 14, this.y + 18, 28, 4);
-    ctx.fillStyle = this.dead ? "#666" : "red";
-    ctx.fillRect(this.x - 14, this.y + 18, 28 * recoverRatio, 4);
+    // Keep the slot number, level and health on one fixed plate, clear of the rotating head.
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.fillStyle = "#19251bf2";
+    ctx.fillRect(-22, 20, 44, 16);
+    ctx.fillStyle = "#4a5842";
+    ctx.fillRect(-20, 21, 40, 3);
+    ctx.fillStyle = this.dead ? "#d79555" : "#b2d977";
+    const health = Math.max(0, Math.min(1, this.hp / this.maxHp));
+    ctx.fillRect(-20, 21, Math.round(40 * health), 3);
+    ctx.font = "bold 9px monospace";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#b7c7a9";
+    if (this.slot) ctx.fillText(String(this.slot.index + 1).padStart(2, "0"), -18, 30);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#eff5cc";
+    ctx.fillText(this.level >= this.getMaxLevel() ? "MAX" : `L${this.level}`, 18, 30);
 
-    const showIcon = (Date.now() - this.spawnTime <= 10000);
-    if (showIcon) {
-      ctx.font = "12px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#fff";
-      ctx.fillText(
-        this.targetType === "ground" ? "👣" : this.targetType === "air" ? "🪽" : "👣🪽",
-        this.x, this.y + 35
-      );
+    if (!this.dead && Date.now() - this.spawnTime <= 10000) {
+      // Ground is a track, air is a wing. The dual-target badge shows both.
+      ctx.fillStyle = "#d0dbaf";
+      if (this.isHealer) {
+        ctx.fillStyle = "#a1eab0";
+        ctx.fillRect(-3, 29, 7, 2);
+        ctx.fillRect(0, 26, 2, 8);
+      }
+      if (this.targetType === "ground" || this.targetType === "both") ctx.fillRect(-3, 32, 6, 2);
+      if (this.targetType === "air" || this.targetType === "both") {
+        ctx.beginPath();
+        ctx.moveTo(-4, 30); ctx.lineTo(3, 25); ctx.lineTo(1, 30);
+        ctx.closePath(); ctx.fill();
+      }
     }
-
-    const maxLevel = this.getMaxLevel();
-    const isMax = this.level >= maxLevel;
-    const levelY = showIcon ? this.y + 48 : this.y + 35;
-
-    ctx.font = "bold 11px sans-serif";
-    ctx.fillStyle = isMax ? "#ff4444" : "#ffd700";
-    ctx.fillText(isMax ? "MAX" : `Lv.${this.level}`, this.x, levelY);
+    ctx.restore();
   }
 }
 

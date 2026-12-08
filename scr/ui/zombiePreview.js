@@ -1,3 +1,4 @@
+import { loadZombieSprites } from "../render/outpostSprites.js";
 import { animateVisible } from "./previewAnimation.js";
 // scr/ui/zombiePreview.js
 // พรีวิวสกินซอมบี้แบบเคลื่อนไหวจริง ใช้ฟังก์ชันวาดชุดเดียวกับในเกม 100%
@@ -8,6 +9,7 @@ import { getZombieSkinDrawFn } from "../render/zombieSkins/index.js";
 function makeFakeZombie(canvas, type) {
   const isBoss = type.startsWith("boss_");
   return {
+    preview: true,
     x: canvas.width / 2,
     y: canvas.height / 2 + (isBoss ? 10 : 6),
     hp: 1,
@@ -42,5 +44,5 @@ export function animateZombiePreview(canvas, skinName, type) {
     drawFn(ctx, zombie);
     ctx.restore();
 
-  });
+  }, loadZombieSprites());
 }

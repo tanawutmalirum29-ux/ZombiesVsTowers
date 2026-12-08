@@ -1,5 +1,6 @@
 // src/render/zombieSkins/index.js
 import { playerData } from "../../systems/playerData.js";
+import { drawOutpostZombie } from "../outpostSprites.js";
 import * as base from "./base.js";
 import * as songkran from "./songkran.js";
 
@@ -8,7 +9,7 @@ function zombieKey(z) {
   return `${z.moveType}_${z.attackMode}`;
 }
 
-const DEFAULT_RENDERERS = {
+const fallbackBodies = {
   ground_melee: base.drawGroundMelee,
   ground_ranged: base.drawGroundRanged,
   ground_lightning: base.drawGroundLightning,
@@ -19,10 +20,15 @@ const DEFAULT_RENDERERS = {
   boss_air_melee: base.drawBossAirMelee,
 };
 
-// เดิม (AUDIT.md ข้อ 9): drawzombies.js มี stub เปล่าของ Songkran ครบ 5 ประเภท เผื่อไฟล์ Songkran มาทับ
-// แต่ไฟล์จริงทับให้แค่ 3 ประเภท อีก 3 ประเภท (ground_lightning, air_ranged, air_lightning) เลย "วาดเปล่า"
-// (มองไม่เห็นตัวซอมบี้) ที่นี่ใส่เฉพาะประเภทที่มีลายจริงเท่านั้น ที่เหลือปล่อยให้ fallback ไปใช้ default
-// โดยอัตโนมัติ (ปลอดภัยกว่าเดิม 100%)
+const DEFAULT_RENDERERS = Object.fromEntries(
+  Object.entries(fallbackBodies).map(([key, fallback]) => {
+    const family = key.startsWith("boss_") ? key.replace("_melee", "") : key;
+    return [key, (ctx, z) => {
+      if (!drawOutpostZombie(ctx, z, family)) fallback(ctx, z);
+    }];
+  })
+);
+
 const SKIN_RENDERERS = {
   default: DEFAULT_RENDERERS,
   Songkran: {
@@ -44,7 +50,6 @@ export function getZombieSkinDrawFn(skinName, type) {
 export function renderZombie(ctx, z) {
   const type = zombieKey(z);
   const equippedSkin = playerData?.zombieSkin?.equipped?.[type] || "default";
-  const skinSet = SKIN_RENDERERS[equippedSkin] || DEFAULT_RENDERERS;
-  const drawFn = skinSet[type] || DEFAULT_RENDERERS[type];
+  const drawFn = getZombieSkinDrawFn(equippedSkin, type);
   if (drawFn) drawFn(ctx, z);
 }

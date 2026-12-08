@@ -18,7 +18,7 @@ const TYPE_META = {
 
 // ป้ายชื่อ/แท็กของแต่ละชุดสกิน
 const SKIN_META = {
-  default: { label: "ปกติ", tag: "พื้นฐาน", tagClass: "common" },
+  default: { label: "ฐานป่าสน", tag: "พื้นฐาน", tagClass: "common" },
   Songkran: { label: "สงกรานต์", tag: "อีเวนต์", tagClass: "event" },
 };
 

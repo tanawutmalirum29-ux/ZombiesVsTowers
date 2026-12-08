@@ -4,7 +4,7 @@ import { showToast } from "./toast.js";
 import { state } from "../core/state.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
-import { SKIN_DATABASE } from "../render/towerSkins/index.js";
+import { SKIN_DATABASE, defaultTowerSkin } from "../render/towerSkins/index.js";
 import { getUpgradeCost, upgradeTower as doUpgradeTower, sellTower as doSellTower, placeTower } from "../systems/towerSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
@@ -257,6 +257,8 @@ export function openTowerInspect(tower) {
 
   document.getElementById("inspectTitle").textContent = `${towerName(tower.type)} • Lv.${tower.level}`;
 
+  animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
+
   document.getElementById("inspectStats").innerHTML = `
     <div class="stat-grid">
       <div>⚜️ เลเวล</div>
@@ -348,18 +350,19 @@ export function openTowerSkinSelector() {
   overlay.className = "tower-skin-overlay";
   overlay.id = "towerSkinSelector";
 
-  const skinList = SKIN_DATABASE[towerType] || [];
+  const skinList = SKIN_DATABASE[towerType] || [defaultTowerSkin];
   const unlocked = playerData.skins.unlocked?.[towerType] || [];
   const equipped = playerData.skins.equipped?.[towerType] || "default";
 
-  let html = `<div class="tower-skin-panel"><h2 class="tower-skin-title">🎨 สกิน ${towerType.toUpperCase()}</h2><div class="tower-skin-list">`;
+  let html = `<div class="tower-skin-panel"><h2 class="tower-skin-title">สกิน ${towerName(towerType)}</h2><div class="tower-skin-list">`;
   skinList.forEach(skin => {
-    const isUnlocked = unlocked.includes(skin.id);
+    const isUnlocked = skin.id === "default" || unlocked.includes(skin.id);
     const isEquipped = equipped === skin.id;
     html += `
       <div class="tower-skin-row">
+        <canvas class="tower-skin-preview" data-preview-skin="${skin.id}" width="76" height="76" aria-hidden="true"></canvas>
         <span class="tower-skin-name">${skin.name}</span>
-        <button class="tower-skin-btn" data-skin="${skin.id}" ${!isUnlocked ? "disabled" : ""}>
+        <button class="tower-skin-btn" data-skin="${skin.id}" ${!isUnlocked || isEquipped ? "disabled" : ""}>
           ${!isUnlocked ? "🔒 ล็อค" : isEquipped ? "✔ ใช้อยู่" : "ใช้"}
         </button>
       </div>`;
@@ -369,6 +372,9 @@ export function openTowerSkinSelector() {
   overlay.innerHTML = html;
   document.body.appendChild(overlay);
 
+  for (const canvas of overlay.querySelectorAll("[data-preview-skin]")) {
+    animateTowerPreview(canvas, towerType, canvas.dataset.previewSkin);
+  }
   overlay.querySelectorAll("[data-skin]").forEach(btn => {
     btn.onclick = () => equipTowerSkin(towerType, btn.dataset.skin);
   });

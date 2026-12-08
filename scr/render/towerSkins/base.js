@@ -513,7 +513,6 @@ export function drawHealerTower(ctx, tower) {
   const t = Date.now() * 0.002;
   const breathe = Math.sin(t) * 0.5 + 0.5; // 0..1 หายใจช้าๆ ตลอดเวลา
   const crystalScale = 1 + breathe * 0.12;
-  const healFx = tower.healFx > 0 ? tower.healFx / 0.4 : 0;
 
   // ฐาน
   ctx.fillStyle = "#6ee7b7";
@@ -554,21 +553,6 @@ export function drawHealerTower(ctx, tower) {
   ctx.moveTo(-6, 0);
   ctx.lineTo(6, 0);
   ctx.stroke();
-
-  // เส้นแสงพุ่งไปหาป้อมที่กำลังฮีล — ให้เห็นชัดว่ากำลังฮีลใคร (ตอนนี้เกมไม่เคยมี feedback นี้มาก่อน)
-  if (healFx > 0 && tower.healFxTargets && tower.healFxTargets.length) {
-    for (const target of tower.healFxTargets) {
-      const grad = ctx.createLinearGradient(0, 0, target.dx, target.dy);
-      grad.addColorStop(0, `rgba(167, 243, 208, ${healFx})`);
-      grad.addColorStop(1, "rgba(167, 243, 208, 0)");
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 2 + healFx * 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(target.dx, target.dy);
-      ctx.stroke();
-    }
-  }
 
   ctx.restore();
 }

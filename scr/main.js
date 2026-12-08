@@ -1,6 +1,7 @@
 import { state, buildSlotLayout } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
+import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
 import { startGameLoop } from "./core/gameLoop.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
@@ -33,6 +34,8 @@ export async function init() {
 
   loadPlayerData();
   ensurePlayerDataShape();
+  loadTowerSprites();
+  loadZombieSprites();
   let data = await api.getState({ restartWave: true });
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
@@ -56,6 +59,7 @@ export async function init() {
   window.addEventListener("pagehide", flushPlayTime);
   updateUI();
   document.getElementById("deployBtn").disabled = false;
+  document.getElementById("appShell").inert = false;
   startGameLoop();
 }
 
