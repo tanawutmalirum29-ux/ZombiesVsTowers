@@ -18,11 +18,13 @@ import { generateWave } from "./waveGenerator.js";
 import { calcRewardByWave, calcExpFromReward, expToNextLevel } from "./waveScaling.js";
 import { rollDiamondDrop } from "./dropSystem.js";
 import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
-import { ZOMBIE_TYPES, zombieSkinsFor } from "../render/zombieSkins/index.js";
+import { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../render/zombieSkins/index.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
 
 const ROW_KEY = "tvz_local_player";
 const PLAYER_ID = 1; // ผู้เล่นในเครื่องคนเดียว ไม่มีระบบบัญชี/ล็อกอินอีกต่อไป
+
+const defaultZombieLoadout = zombieLoadout();
 
 function createDefaultRow() {
   return {
@@ -46,7 +48,7 @@ function createDefaultRow() {
     placed_towers: [],
     skins: { unlocked: {}, equipped: {} },
     map_theme: { owned: ["default"], equipped: "default" },
-    zombie_skin: { owned: {}, equipped: {} },
+    zombie_skin: { equipped: { ...defaultZombieLoadout } },
     active_wave: null,
     achievements: {},
     login_streak: 0,
@@ -74,6 +76,9 @@ function loadRow() {
     row.tower_inventory ??= {};
     row.placed_towers ??= [];
     row.supply_points ??= {};
+    if (ZOMBIE_TYPES.some(type => !row.zombie_skin?.equipped?.[type])) {
+      row.zombie_skin = { equipped: zombieLoadout(row.zombie_skin?.equipped || {}) };
+    }
     // Older saves only recorded the lifetime best. A previous Prestige starts a new run.
     row.run_best_wave = saved.run_best_wave ?? (row.prestige_level ? row.wave : Math.max(row.best_wave, row.wave));
     if (row.prestige_level && saved.prestige_bonus?.moneyMultiplier == null) {
@@ -446,7 +451,7 @@ export const api = {
 
   failWave: async () => {
     const row = loadRow();
-    const newWave = Math.max(1, row.wave - 1);
+    const newWave = Math.max(1, row.wave - 5);
     const challengeFailed = row.challenge_session ? { id: row.challenge_session.id, reason: "เวฟล้มเหลว" } : null;
     row.wave = newWave;
     row.active_wave = null;
@@ -627,6 +632,7 @@ export const api = {
 
   equipZombieSkin: async (type, skinName) => {
     const row = loadRow();
+    if (type === "boss_ground_melee" || type === "boss_air_melee") type = type.replace("_melee", "");
     if (!ZOMBIE_TYPES.includes(type)) throw apiError("ไม่รู้จักซอมบี้ชนิดนี้");
     if (!zombieSkinsFor(type).includes(skinName)) throw apiError("ไม่มีสกินนี้สำหรับซอมบี้ชนิดนี้");
     row.zombie_skin = { ...row.zombie_skin, equipped: { ...row.zombie_skin?.equipped, [type]: skinName } };

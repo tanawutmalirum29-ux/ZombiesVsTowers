@@ -21,7 +21,8 @@ function write(element, value) {
 export function updateZombieUI() {
   if (!ui) return;
   const total = state.zombiesTotalThisWave;
-  const left = Math.max(0, total - state.zombiesKilledThisWave);
+  const alive = state.zombies.reduce((n, z) => n + Number(!z.dead && z.hp > 0), 0);
+  const left = state.zombiesPendingSpawn + alive;
   write(ui.zombieLeft, left);
   ui.hudThreatProgress.style.width = (total ? 100 * left / total : 0) + "%";
 }
@@ -39,7 +40,7 @@ export function updateUI() {
   write(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
   ui.waveClock.hidden = state.planning;
-  ui.waveThreat.hidden = state.planning || state.wavePrepping;
+  ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
   write(ui.timeLabel, state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
   write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");

@@ -1,3 +1,4 @@
+import { rewardAmounts } from "./gameIcons.js";
 // scr/ui/achievementUI.js
 // ROADMAP.md หัวข้อ 2 เฟซ 2 — หน้าดูความสำเร็จ (เข้าถึงจากปุ่มในหน้าโปรไฟล์)
 // แพทเทิร์นเดียวกับ scr/ui/profileUI.js (.overlay/.panel) เพราะเป็นแค่ลิสต์ธรรมดา ไม่ต้องมีแท็บ/แคนวาส
@@ -54,13 +55,6 @@ export function closeAchievementPage() {
   if (el) el.style.display = "none";
 }
 
-function rewardText(reward) {
-  const parts = [];
-  if (reward.money) parts.push(`💰${reward.money}`);
-  if (reward.diamonds) parts.push(`💎${reward.diamonds}`);
-  return parts.join(" ");
-}
-
 function renderAchievementList() {
   const listEl = document.getElementById("achievementList");
   if (!listEl) return;
@@ -91,7 +85,7 @@ function renderAchievementList() {
         <div class="achievement-card-info">
           <div class="achievement-card-name">${ach.name}</div>
           <div class="achievement-card-desc">${ach.desc}</div>
-          <div class="achievement-card-reward">${rewardText(ach.reward)}</div>
+          <div class="achievement-card-reward">${rewardAmounts(ach.reward.money, ach.reward.diamonds)}</div>
         </div>
         ${btnHtml}
       </div>
@@ -113,10 +107,7 @@ async function claimAchievement(id) {
     saveGame();
 
     const def = cachedList.find((a) => a.id === id);
-    const rewardMsg = [];
-    if (result.rewardMoney) rewardMsg.push(`💰${result.rewardMoney}`);
-    if (result.rewardDiamonds) rewardMsg.push(`💎${result.rewardDiamonds}`);
-    showToast(`รับรางวัล "${def?.name || id}" ${rewardMsg.join(" ")}`, "#3ddc84");
+    showToast(`รับรางวัล "${def?.name || id}"`, "#3ddc84", { money: result.rewardMoney, diamonds: result.rewardDiamonds });
 
     // อัปเดตสถานะในลิสต์ที่ cache ไว้ตรงๆ ไม่ต้องยิง GET /achievements ซ้ำทั้งชุด
     cachedList = cachedList.map((a) => (a.id === id ? { ...a, claimed: true } : a));

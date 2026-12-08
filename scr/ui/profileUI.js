@@ -19,11 +19,11 @@ function formatTime(seconds) {
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   const s = Math.floor(seconds % 60);
-  return [h && `${h} ชม.`, (h || m) && `${m} นาที`, `${s} วิ.`].filter(Boolean).join(" ");
+  return [h, m, s].map(value => String(value).padStart(2, "0")).join(":");
 }
 
 function profileLink(id, icon, title, detail = "") {
-  return `<button class="profile-link" id="${id}">
+  return `<button class="profile-link" id="${id}" title="${title}">
     <i class="ico i-${icon}" aria-hidden="true"></i>
     <span>${title}${detail ? `<small>${detail}</small>` : ""}</span>
     <i class="ico i-arrow" aria-hidden="true"></i>
@@ -60,10 +60,10 @@ export function createProfilePage() {
       <section aria-labelledby="profileStatsTitle">
         <h2 class="profile-section-title" id="profileStatsTitle">บันทึกการรบ</h2>
         <dl class="profile-stats">
-          <div><dt><i class="ico i-trophy"></i>ด่านสูงสุด</dt><dd id="profileBestWave"></dd></div>
-          <div><dt><i class="ico i-skull"></i>ซอมบี้ที่กำจัด</dt><dd id="profileKill"></dd></div>
-          <div><dt><i class="ico i-timer"></i>เวลาเล่น</dt><dd id="profilePlayTime"></dd></div>
-          <div><dt><i class="ico i-coin"></i>เหรียญที่ได้รับทั้งหมด</dt><dd id="profileTotalMoney"></dd></div>
+          <div><dt title="ด่านสูงสุด"><i class="ico i-trophy" aria-hidden="true"></i><span>ด่านสูงสุด</span></dt><dd id="profileBestWave"></dd></div>
+          <div><dt title="ซอมบี้ที่กำจัด"><i class="ico i-skull" aria-hidden="true"></i><span>ซอมบี้ที่กำจัด</span></dt><dd id="profileKill"></dd></div>
+          <div><dt title="เวลาเล่น"><i class="ico i-timer" aria-hidden="true"></i><span>เวลาเล่น</span></dt><dd id="profilePlayTime"></dd></div>
+          <div><dt title="เหรียญที่ได้รับทั้งหมด"><i class="ico i-coin" aria-hidden="true"></i><span>เหรียญที่ได้รับทั้งหมด</span></dt><dd class="credit" id="profileTotalMoney"></dd></div>
         </dl>
       </section>
       <div class="profile-groups">
@@ -81,7 +81,7 @@ export function createProfilePage() {
           <div class="profile-links">
             ${profileLink("openLeaderboardBtn", "rank", "กระดานผู้นำ")}
             ${profileLink("openChallengeBtn", "target", "โหมดท้าทาย")}
-            ${profileLink("openPrestigeBtn", "shield", "Prestige", 'ระดับ <b id="profilePrestige"></b> · เริ่มรอบใหม่เพื่อโบนัสถาวร')}
+            ${profileLink("openPrestigeBtn", "shield", "Prestige", 'ระดับ <b id="profilePrestige"></b>')}
           </div>
         </section>
       </div>
@@ -100,7 +100,7 @@ export function createProfilePage() {
       closeProfilePage();
     }
   });
-  // Leave vertical scrolling to the browser. Only a horizontal swipe from the edge returns to base.
+  // Only a horizontal swipe from the edge returns to base.
   let edgeTouch;
   page.addEventListener("touchstart", event => {
     const touch = event.touches[0];
@@ -158,6 +158,7 @@ export function openProfilePage(event) {
     document.querySelector("#closeProfileBtn span").textContent = "กลับสนามรบ";
     dialog.style.display = "grid";
   } else {
+    document.getElementById("appShell").dataset.navigated = "";
     document.body.dataset.view = "profile";
     document.getElementById("baseView").hidden = true;
     document.getElementById("baseNav").removeAttribute("aria-current");
@@ -202,7 +203,8 @@ export function refreshProfileUI() {
   const page = document.getElementById("profilePage");
   if (!page || page.hidden) return;
 
-  document.getElementById("profileNameDisplay").textContent = playerData.name;
+  const name = document.getElementById("profileNameDisplay");
+  name.textContent = name.title = playerData.name;
   document.getElementById("profileLevel").textContent = playerData.level;
   const progress = document.getElementById("profileProgress");
   progress.max = expToNextLevel(playerData.level);

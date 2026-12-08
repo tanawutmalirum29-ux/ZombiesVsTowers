@@ -1,3 +1,4 @@
+import { rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyRewardUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 2 — Frontend: popup รางวัลรายวัน
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + list/grid ธรรมดา ไม่มีแท็บ/แคนวาส)
@@ -87,7 +88,7 @@ function renderDailyRewardPanel() {
     else if (r.day === previewCycleDay) cellState = alreadyClaimedToday ? "done" : "today";
 
     const icon = r.day === DAILY_LOGIN_REWARDS.length ? "🏆" : cellState === "done" ? "✅" : "🎁";
-    const amount = [`💰${r.money}`, r.diamonds ? `💎${r.diamonds}` : ""].filter(Boolean).join(" ");
+    const amount = rewardAmounts(r.money, r.diamonds);
 
     return `
       <div class="daily-reward-cell daily-reward-cell--${cellState}">
@@ -133,9 +134,7 @@ async function claimDailyLogin() {
     applyFullGameData(result.state); // อัปเดต playerData.loginStreak/lastLoginDate ให้ตรงกับ server จริง
     saveGame();
 
-    const rewardMsg = [`💰${result.rewardMoney}`, result.rewardDiamonds ? `💎${result.rewardDiamonds}` : ""]
-      .filter(Boolean).join(" ");
-    showToast(`ล็อกอินต่อเนื่องวันที่ ${result.loginStreak} — รับ ${rewardMsg}`, "#3ddc84");
+    showToast(`รับเสบียงล็อกอินวันที่ ${result.loginStreak}`, "#3ddc84", { money: result.rewardMoney, diamonds: result.rewardDiamonds });
 
     renderDailyRewardPanel();
   } catch (err) {

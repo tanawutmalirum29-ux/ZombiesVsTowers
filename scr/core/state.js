@@ -9,7 +9,7 @@ export const WAVE_TIME_LIMIT = 60;
 // แปลว่าเงิน/เพชรที่เพิ่งได้จากเวฟก่อนหน้า ผู้เล่นต้องรีบตัดสินใจอัพเกรด/สุ่ม gacha "ระหว่าง" ที่ซอมบี้เวฟใหม่
 // กำลังเดินเข้ามาแล้ว (เกมไม่ได้ pause ตอนเปิดเมนูใดๆ) — เพิ่มช่วงพักสั้นๆ ระหว่างเวฟ ให้มีเวลาหายใจ/จัดป้อม
 // ก่อนเวฟถัดไปเริ่ม ปรับความยาวได้ตรงนี้ (0 = กลับไปพฤติกรรมเดิม ต่อเนื่องไม่มีพัก)
-export const WAVE_PREP_TIME = 5;
+export const WAVE_PREP_TIME = 3;
 
 // หมายเหตุ: ของเดิม money/diamonds เริ่มต้นที่ 9999999999999999999 (เกิน Number.MAX_SAFE_INTEGER
 // ของ JS ทำให้เลขคลาดเคลื่อนได้ทันที) ซึ่งดูเหมือนค่าทดสอบที่ลืมเอาออก — ดู AUDIT.md ข้อ 2
@@ -40,7 +40,7 @@ export const state = {
   totalZombiesKilled: 0,
 
   wave: 1,
-  waveSpawning: false,
+  waveStarting: false,
   waveCompleting: false,
   wavePrepping: false,
   spawnTimer: null,
@@ -51,7 +51,7 @@ export const state = {
   nextWavePreview: [],
   challengeSession: null,
   zombiesTotalThisWave: 0,
-  zombiesKilledThisWave: 0,
+  zombiesPendingSpawn: 0,
   waveTimeLeft: WAVE_TIME_LIMIT,
 
   selectingTower: false,

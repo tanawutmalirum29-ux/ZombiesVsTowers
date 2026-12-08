@@ -5,14 +5,14 @@ import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
 import { devState } from "../systems/devState.js";
 import { destroyTower } from "../entities/Tower.js";
-import { updateZombies, drawZombiesLayer } from "../systems/zombieRuntime.js";
+import { updateZombies, resolveZombieDeaths, drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
 import { updateMoneyPopups, updateDiamondPopups } from "../systems/dropSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
 import { spawnWave, advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
 import { updateUI } from "../ui/hud.js";
-import { showWavePreview } from "../ui/wavePreviewUI.js";
+import { hideWavePreview, showWavePreview } from "../ui/wavePreviewUI.js";
 import { refreshMechanicTips } from "../ui/mechanicTipUI.js";
 import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
 
@@ -55,10 +55,11 @@ function frame(time) {
   const dt = Math.min(elapsed, 0.1) * devState.GAME_SPEED;
   if (!state.planning) {
     recordPlayTime(Math.min(elapsed, 0.1));
-    state.waveTimeLeft -= dt;
+    if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
       const needsAir = state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
       if (needsAir) {
+        hideWavePreview(true);
         state.wavePrepping = false;
         state.planning = true;
         state.waveTimeLeft = WAVE_TIME_LIMIT;
@@ -87,21 +88,25 @@ function frame(time) {
     updateVFX(dt);
     updateBlood(dt, ctx);
     updateZombies(dt);
+    const projectiles = [state.zombieProjectiles, state.bullets];
+    for (const group of projectiles) {
+      for (let i = group.length - 1; i >= 0; i--) {
+        group[i].update(dt);
+        if (group[i].hit) group.splice(i, 1);
+      }
+    }
+    resolveZombieDeaths();
     drawZombiesLayer();
     updateMoneyPopups(dt, ctx);
     updateDiamondPopups(dt, ctx);
     updateDamagePopups(dt);
     drawDamagePopups(ctx);
-    for (const group of [state.zombieProjectiles, state.bullets]) {
-      for (let i = group.length - 1; i >= 0; i--) {
-        const projectile = group[i];
-        projectile.update(dt);
-        projectile.draw(ctx);
-        if (projectile.hit) group.splice(i, 1);
-      }
+    for (const group of projectiles) {
+      for (const projectile of group) projectile.draw(ctx);
     }
     drawVFX(ctx);
-    if (!state.wavePrepping && !state.zombies.length && !state.waveSpawning && !state.waveCompleting) {
+    if (!state.waveStarting && !state.wavePrepping && !state.waveCompleting &&
+        state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0) {
       state.waveCompleting = true;
       completeWaveOnServer(() => {
         state.waveCompleting = false;
