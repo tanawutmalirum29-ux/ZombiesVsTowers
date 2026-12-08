@@ -16,24 +16,12 @@ import { selectDailyQuests, evaluateDailyQuest, emptyQuestProgress } from "../da
 import { generateWave } from "./waveGenerator.js";
 import { calcRewardByWave, calcExpFromReward } from "./waveScaling.js";
 import { rollDiamondDrop } from "./dropSystem.js";
-import { SKIN_DATABASE } from "../render/towerSkins/index.js";
+import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
+import { ZOMBIE_TYPES, zombieSkinsFor } from "../render/zombieSkins/index.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
 
 const ROW_KEY = "tvz_local_player";
 const PLAYER_ID = 1; // ผู้เล่นในเครื่องคนเดียว ไม่มีระบบบัญชี/ล็อกอินอีกต่อไป
-
-// ตรงกับ ZOMBIE_TYPES / ZOMBIE_SKIN_AVAILABILITY ใน scr/systems/unlockSystem.js เป๊ะๆ
-// (คัดลอกมาไว้ในนี้แทนการ import ตรงๆ เพราะ unlockSystem.js import { api } จากไฟล์นี้อยู่แล้ว
-// import กลับไปกลับมาจะเกิด circular import)
-const ZOMBIE_TYPES = [
-  "ground_melee", "ground_ranged", "ground_lightning",
-  "air_melee", "air_ranged", "air_lightning",
-  "boss_ground_melee", "boss_air_melee",
-];
-const ZOMBIE_SKIN_AVAILABILITY = {
-  default: ZOMBIE_TYPES,
-  Songkran: ["ground_melee", "ground_ranged", "air_melee"],
-};
 
 function createDefaultRow() {
   return {
@@ -142,54 +130,8 @@ function addExpAndLevel(row, expGain) {
   row.level = level;
 }
 
-// ----- ปลดล็อกสกิน/ธีม (ย้ายมาจาก backend/unlocks.js) -----
-function computeUnlockedTowerSkins(row) {
-  const unlocked = row.skins?.unlocked || {};
-  for (const type in SKIN_DATABASE) {
-    if (!unlocked[type]) unlocked[type] = ["default"];
-    SKIN_DATABASE[type].forEach(skin => {
-      if (unlocked[type].includes(skin.id)) return;
-      if (!skin.unlock) { unlocked[type].push(skin.id); return; }
-      let ok = false;
-      if (skin.unlock.bestWave && row.best_wave >= skin.unlock.bestWave) ok = true;
-      if (skin.unlock.totalZombiesKilled && Number(row.total_zombies_killed) >= skin.unlock.totalZombiesKilled) ok = true;
-      if (skin.unlock.level && row.level >= skin.unlock.level) ok = true;
-      if (ok) unlocked[type].push(skin.id);
-    });
-  }
-  return unlocked;
-}
-
-function computeUnlockedMapThemes(row) {
-  const owned = new Set(row.map_theme?.owned || ["default"]);
-  const killed = Number(row.total_zombies_killed);
-  if (killed >= 1) owned.add("Songkran");
-  if (killed >= 1500) owned.add("lava");
-  return [...owned].filter(t => MAP_THEMES.includes(t));
-}
-
-function computeUnlockedZombieSkins(row) {
-  const owned = row.zombie_skin?.owned || {};
-  ZOMBIE_TYPES.forEach(type => {
-    if (!owned[type]) owned[type] = ["default"];
-  });
-  if (Number(row.total_zombies_killed) >= 1) {
-    ZOMBIE_TYPES.forEach(type => {
-      if (ZOMBIE_SKIN_AVAILABILITY.Songkran.includes(type) && !owned[type].includes("Songkran")) {
-        owned[type].push("Songkran");
-      }
-    });
-  }
-  return owned;
-}
-
-// เรียกทุกครั้งที่ตัวเลขที่มีผลต่อการปลดล็อก (bestWave/kill/level) เปลี่ยน แล้วเซฟกลับทันที
-function refreshAndPersistUnlocks(row) {
-  row.skins = { ...(row.skins || {}), unlocked: computeUnlockedTowerSkins(row) };
-  row.map_theme = { ...(row.map_theme || { equipped: "default" }), owned: computeUnlockedMapThemes(row) };
-  row.zombie_skin = { ...(row.zombie_skin || { equipped: {} }), owned: computeUnlockedZombieSkins(row) };
-  saveRow(row);
-  return row;
+function towerSkinIds(type) {
+  return (SKIN_DATABASE[type] || [defaultTowerSkin]).map(skin => skin.id);
 }
 
 // ----- สูตรป้อม (ย้ายมาจาก backend/data/towerFormulas.js) -----
@@ -273,9 +215,16 @@ function toClientState(row) {
       prestigeBonus: row.prestige_bonus || { moneyMultiplier: 1 },
       challengeSession: row.challenge_session || null,
       challengeBest: row.challenge_best || {},
-      skins: row.skins,
-      mapTheme: row.map_theme,
-      zombieSkin: row.zombie_skin,
+      // While cosmetics are free, availability comes from the catalog on every save version.
+      skins: {
+        unlocked: Object.fromEntries(Object.keys(TOWER_TYPES).map(type => [type, towerSkinIds(type)])),
+        equipped: row.skins?.equipped || {},
+      },
+      mapTheme: { owned: [...MAP_THEMES], equipped: row.map_theme?.equipped || "default" },
+      zombieSkin: {
+        owned: Object.fromEntries(ZOMBIE_TYPES.map(type => [type, zombieSkinsFor(type)])),
+        equipped: row.zombie_skin?.equipped || {},
+      },
       settings: { sound: true, gameSpeed: 1 },
       loginStreak: row.login_streak,
       lastLoginDate: row.last_login_date || null,
@@ -286,8 +235,10 @@ function toClientState(row) {
 export const api = {
   getState: async ({ restartWave = false } = {}) => {
     const row = loadRow();
-    if (restartWave) row.active_wave = null;
-    refreshAndPersistUnlocks(row);
+    if (restartWave) {
+      row.active_wave = null;
+      saveRow(row);
+    }
     return toClientState(row);
   },
 
@@ -436,7 +387,7 @@ export const api = {
     row.daily_quest_progress = questProgress;
     row.daily_quest_date = today;
 
-    refreshAndPersistUnlocks(row); // เซฟให้แล้วในนี้
+    saveRow(row);
 
     return { rewardMoney: leftoverMoney, rewardDiamonds: leftoverDiamonds, rewardExp: leftoverExp, nextWavePreview, challengeCompleted, state: toClientState(row) };
   },
@@ -555,22 +506,17 @@ export const api = {
 
   equipTowerSkin: async (type, skinId) => {
     const row = loadRow();
-    if (!SKIN_DATABASE[type]) throw apiError("ไม่รู้จักป้อมชนิดนี้");
-    const unlocked = computeUnlockedTowerSkins(row);
-    if (!unlocked[type]?.includes(skinId)) throw apiError("ยังไม่ปลดล็อกสกินนี้");
-    const skins = row.skins || { unlocked: {}, equipped: {} };
-    skins.unlocked = unlocked;
-    skins.equipped = { ...(skins.equipped || {}), [type]: skinId };
-    row.skins = skins;
+    if (!Object.hasOwn(TOWER_TYPES, type)) throw apiError("ไม่รู้จักป้อมชนิดนี้");
+    if (!towerSkinIds(type).includes(skinId)) throw apiError("ไม่มีสกินนี้สำหรับป้อมชนิดนี้");
+    row.skins = { ...row.skins, equipped: { ...row.skins?.equipped, [type]: skinId } };
     saveRow(row);
     return { state: toClientState(row) };
   },
 
   equipMapTheme: async (theme) => {
     const row = loadRow();
-    const owned = computeUnlockedMapThemes(row);
-    if (!owned.includes(theme)) throw apiError("ยังไม่ปลดล็อกธีมนี้");
-    row.map_theme = { owned, equipped: theme };
+    if (!MAP_THEMES.includes(theme)) throw apiError("ไม่รู้จักธีมนี้");
+    row.map_theme = { ...row.map_theme, equipped: theme };
     saveRow(row);
     return { state: toClientState(row) };
   },
@@ -578,12 +524,8 @@ export const api = {
   equipZombieSkin: async (type, skinName) => {
     const row = loadRow();
     if (!ZOMBIE_TYPES.includes(type)) throw apiError("ไม่รู้จักซอมบี้ชนิดนี้");
-    const owned = computeUnlockedZombieSkins(row);
-    if (!owned[type]?.includes(skinName)) throw apiError("ยังไม่ปลดล็อกสกินนี้");
-    const zombieSkin = row.zombie_skin || { owned: {}, equipped: {} };
-    zombieSkin.owned = owned;
-    zombieSkin.equipped = { ...(zombieSkin.equipped || {}), [type]: skinName };
-    row.zombie_skin = zombieSkin;
+    if (!zombieSkinsFor(type).includes(skinName)) throw apiError("ไม่มีสกินนี้สำหรับซอมบี้ชนิดนี้");
+    row.zombie_skin = { ...row.zombie_skin, equipped: { ...row.zombie_skin?.equipped, [type]: skinName } };
     saveRow(row);
     return { state: toClientState(row) };
   },

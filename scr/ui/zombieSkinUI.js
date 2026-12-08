@@ -1,6 +1,7 @@
 // scr/ui/zombieSkinUI.js
 import { playerData } from "../systems/playerData.js";
-import { ZOMBIE_TYPES, ZOMBIE_SKIN_AVAILABILITY, equipZombieSkin } from "../systems/unlockSystem.js";
+import { ZOMBIE_TYPES, zombieSkinsFor } from "../render/zombieSkins/index.js";
+import { equipZombieSkin } from "../systems/unlockSystem.js";
 import { animateZombiePreview } from "./zombiePreview.js";
 import { showToast } from "./toast.js";
 
@@ -99,11 +100,9 @@ function renderGrid(overlay) {
   const grid = overlay.querySelector("#zombieGrid");
   const type = activeType;
   const owned = playerData.zombieSkin.owned[type] || [];
-  const equipped = playerData.zombieSkin.equipped[type];
+  const equipped = playerData.zombieSkin.equipped[type] || "default";
 
-  const skinNames = Object.keys(ZOMBIE_SKIN_AVAILABILITY).filter((name) =>
-    ZOMBIE_SKIN_AVAILABILITY[name].includes(type)
-  );
+  const skinNames = zombieSkinsFor(type);
 
   grid.innerHTML = skinNames.map((name) => {
     const isOwned = owned.includes(name);

@@ -49,7 +49,7 @@ test("the default art covers every tower and enemy, including individual wave va
   expect(result.uniqueEnemies).toBe(result.enemyCount);
 });
 
-test("a player can compare the default and event skins from a placed starter tower", async ({ page, isMobile }) => {
+test("a new player can preview and equip skins from a placed starter tower", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 360, height: 780 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
@@ -64,8 +64,11 @@ test("a player can compare the default and event skins from a placed starter tow
   const images = await preview.evaluateAll(canvases => canvases.map(canvas => canvas.toDataURL()));
   expect(images.length).toBeGreaterThan(1);
   expect(images[0]).not.toBe(images[1]);
-  await page.locator(".tower-skin-close").click();
+  await page.locator('.tower-skin-btn[data-skin="obsidian"]').click();
   await expect(page.locator("#inspectSprite")).toBeVisible();
+  await page.locator("#popupSkinBtn").click();
+  await expect(page.locator('.tower-skin-btn[data-skin="obsidian"]')).toBeDisabled();
+  await expect(page.locator('.tower-skin-btn[data-skin="default"]')).toBeEnabled();
 });
 
 test("the starter tower is still visible when the art download fails", async ({ page }) => {

@@ -85,18 +85,18 @@ export const SKIN_DATABASE = {
   normal: [
     defaultTowerSkin,
     { id: "Songkran", name: "Songkran" },
-    { id: "obsidian", name: "Obsidian", unlock: { bestWave: 10 } },
+    { id: "obsidian", name: "Obsidian" },
   ],
   rapid: [
     defaultTowerSkin,
-    { id: "Songkran", name: "Songkran", unlock: { totalZombiesKilled: 1 } },
+    { id: "Songkran", name: "Songkran" },
   ],
   diamond_cannon: [
     defaultTowerSkin,
-    { id: "Songkran", name: "Songkran", unlock: { level: 1 } },
+    { id: "Songkran", name: "Songkran" },
   ],
   pomegranate_storm: [
     defaultTowerSkin,
-    { id: "Songkran", name: "Songkran", unlock: { level: 1 } },
+    { id: "Songkran", name: "Songkran" },
   ],
 };
