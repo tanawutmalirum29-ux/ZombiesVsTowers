@@ -237,10 +237,14 @@ test("first diamond choice and a 40-point exchange work through the supply scree
 
 test("wave rewards and the anti-air preparation fit the responsive battlefield", async ({ page, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1366, height: 768 });
-  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    wave: 10, best_wave: 10,
-    placed_towers: [{ slotIndex: 0, type: "normal", level: 3, totalInvest: 20 }],
-  })));
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      wave: 10, best_wave: 10,
+      placed_towers: [{ slotIndex: 0, type: "normal", level: 3, totalInvest: 20 }],
+    }));
+    // A returning wave-10 player has already acknowledged the wave-8 armor tip.
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+  });
   await page.reload();
   await page.locator("#deployBtn").click();
 
@@ -260,6 +264,9 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
     await expect(page.locator("#game")).toBeInViewport({ ratio: 0.99 });
   }
 
+  await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
+  await page.locator("#mechanicTipCloseBtn").click();
+  await expect(page.locator("#mechanicTipOverlay")).toBeHidden();
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     state.waveTimeLeft = 0;
