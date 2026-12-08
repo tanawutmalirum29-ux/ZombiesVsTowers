@@ -39,6 +39,15 @@ const SKIN_RENDERERS = {
   },
 };
 
+export const ZOMBIE_SKIN_AVAILABILITY = Object.fromEntries(
+  Object.entries(SKIN_RENDERERS).map(([skin, renderers]) => [skin, Object.keys(renderers)])
+);
+export const ZOMBIE_TYPES = ZOMBIE_SKIN_AVAILABILITY.default;
+
+export function zombieSkinsFor(type) {
+  return Object.keys(ZOMBIE_SKIN_AVAILABILITY).filter(skin => ZOMBIE_SKIN_AVAILABILITY[skin].includes(type));
+}
+
 // เปิดให้หน้า UI (เช่นหน้าพรีวิวสกินซอมบี้) ดึงลายจริงไปวาดพรีวิวได้ตรงกับในเกม 100%
 export { DEFAULT_RENDERERS, SKIN_RENDERERS };
 

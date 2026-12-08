@@ -51,6 +51,47 @@ test("gacha debits once and rejects an unaffordable ten-roll without changing th
   assert.equal(saved.get("tvz_local_player"), before);
 });
 
+test("a new player can equip every catalog cosmetic before playing a wave", async () => {
+  const { playerData, money, diamonds } = await api.getState();
+  assert.ok(playerData.skins.unlocked.normal.includes("obsidian"));
+  assert.ok(playerData.skins.unlocked.rapid.includes("Songkran"));
+  assert.ok(playerData.zombieSkin.owned.ground_melee.includes("Songkran"));
+  assert.deepEqual(playerData.mapTheme.owned, ["default", "Songkran", "lava", "forest"]);
+  for (const [type, skins] of Object.entries(playerData.skins.unlocked)) {
+    for (const skin of skins) await api.equipTowerSkin(type, skin);
+  }
+  for (const [type, skins] of Object.entries(playerData.zombieSkin.owned)) {
+    for (const skin of skins) await api.equipZombieSkin(type, skin);
+  }
+  for (const theme of playerData.mapTheme.owned) await api.equipMapTheme(theme);
+
+  await assert.rejects(api.equipZombieSkin("air_lightning", "Songkran"));
+  await assert.rejects(api.equipTowerSkin("rapid", "obsidian"));
+  await assert.rejects(api.equipMapTheme("missing"));
+  const reloaded = await api.getState();
+  assert.equal(reloaded.playerData.skins.equipped.normal, "obsidian");
+  assert.equal(reloaded.playerData.zombieSkin.equipped.ground_melee, "Songkran");
+  assert.equal(reloaded.playerData.mapTheme.equipped, "forest");
+  assert.equal(reloaded.money, money);
+  assert.equal(reloaded.diamonds, diamonds);
+});
+
+test("older saves get free cosmetics and keep their equipped choices", async () => {
+  saved.set("tvz_local_player", JSON.stringify({
+    skins: { unlocked: { normal: ["default", "Songkran"] }, equipped: { normal: "Songkran" } },
+    map_theme: { owned: ["default", "Songkran"], equipped: "Songkran" },
+    zombie_skin: { owned: { air_melee: ["default", "Songkran"] }, equipped: { air_melee: "Songkran" } },
+    money: 37, diamonds: 2,
+  }));
+  const { playerData } = await api.getState({ restartWave: true });
+  assert.equal(playerData.skins.equipped.normal, "Songkran");
+  assert.equal(playerData.mapTheme.equipped, "Songkran");
+  assert.equal(playerData.zombieSkin.equipped.air_melee, "Songkran");
+  assert.ok(playerData.skins.unlocked.normal.includes("obsidian"));
+  assert.ok(playerData.mapTheme.owned.includes("lava"));
+  assert.ok(playerData.zombieSkin.owned.ground_ranged.includes("Songkran"));
+});
+
 test("daily rewards, commander names and play time survive reloading", async () => {
   const reward = await api.claimDailyLogin();
   assert.ok(reward.rewardMoney > 0);
