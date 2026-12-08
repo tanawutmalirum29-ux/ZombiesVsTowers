@@ -1,11 +1,12 @@
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
-import { towerName } from "./towerLabels.js";
+import { playerData } from "../systems/playerData.js";
+import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
 import { state } from "../core/state.js";
-import { GACHA_POOLS } from "../data/gachaPools.js";
+import { GACHA_POOLS, poolWeight, poolChance } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
-import { getBestTowerInPool, rollGacha } from "../systems/gachaSystem.js";
+import { getBestTowerInPool, rollGacha, exchangeTower } from "../systems/gachaSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
-import { getRarityTier, starString, dropChance } from "./rarityUtils.js";
+import { getRarityTier, starString } from "./rarityUtils.js";
 import { showToast } from "./toast.js";
 import { playSFX } from "../systems/soundSystem.js";
 
@@ -49,23 +50,32 @@ function renderActivePool() {
   const type = getBestTowerInPool(activePoolKey);
   const tower = TOWER_TYPES[type];
   const tier = getRarityTier(tower.rarity);
-  const chance = dropChance(type, pool.towers, TOWER_TYPES).toFixed(2);
+  const chance = poolChance(pool, type).toFixed(2);
   const funds = pool.currency === "diamond" ? state.confirmedDiamonds : state.confirmedMoney;
   const currency = pool.currency === "diamond" ? "เพชร" : "เหรียญ";
+  const firstDiamond = activePoolKey === "diamond" && !playerData.firstDiamondUsed;
+  const points = playerData.supplyPoints?.[activePoolKey] || 0;
   return `<section class="depot-pool">
     <h2>${meta.title}</h2><p>${meta.subtitle}</p>
     <div class="depot-feature">
       <div class="depot-preview"><canvas data-type="${type}" width="72" height="72"></canvas></div>
       <div><small>ป้อมเด่นในตู้นี้</small><h3>${towerName(type)}</h3>
         <strong style="color:${tier.color}">★ ${tier.label}</strong>
-        <p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
+        <p>${targetLabel[tower.target]} · ${roleInfo(type)[1]}</p><p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
     </div>
     <div class="depot-odds"><span>ป้อมในตู้ ${pool.towers.length} ชนิด</span>
       <button class="gacha-info-btn" data-info="${activePoolKey}">ดูอัตราสุ่ม <i class="ico i-arrow"></i></button></div>
+    ${firstDiamond ? `<label class="first-diamond-choice"><input type="checkbox" id="swapFirstHealer">
+      ถ้าผลแรกเป็นผู้เยียวยา รับปืนใหญ่เพชรแทน (เฉพาะตัวแรก)</label>` : ""}
     <div class="depot-rolls">${[1,10].map(amount => `<button class="${amount === 1 ? "primary-action" : "ghost-action"}" data-pool="${activePoolKey}" data-amount="${amount}" ${canAfford(pool, amount) ? "" : "disabled"}>
       <b>สุ่ม ${amount} ครั้ง</b><span><i class="ico i-${currencyIcon(pool)}"></i>${(pool.cost * amount).toLocaleString("en-US")}</span></button>`).join("")}</div>
     ${!canAfford(pool,1) ? `<p class="depot-shortfall">ต้องการอีก ${(pool.cost-funds).toLocaleString("en-US")} ${currency} เพื่อสุ่ม 1 ครั้ง</p>` : ""}
-    </section>`;
+      ${pool.exchangeCost ? `<div class="depot-exchange">
+      <span>แต้มตู้นี้ ${points} · เปิด 1 ครั้งได้ 1 แต้ม · แลกป้อมที่เลือกได้ทุก ${pool.exchangeCost} แต้ม</span>
+      ${points >= pool.exchangeCost ? `<label>ป้อมที่จะแลก <select id="exchangeTarget">${pool.towers.map(type => `<option value="${type}">${towerName(type)}</option>`).join("")}</select></label>
+        <button class="ghost-action" data-exchange="${activePoolKey}">แลก ${pool.exchangeCost} แต้ม</button>` : ""}
+    </div>` : ""}
+  </section>`;
 }
 
 function renderGachaContent() {
@@ -96,12 +106,31 @@ export function initGachaUI() {
     const infoBtn = e.target.closest("[data-info]") || e.target.closest(".gacha-inline-info");
     if (infoBtn && !rolling) { openGachaInfo(infoBtn.dataset.info); return; }
 
+    const exchange = e.target.closest("[data-exchange]");
+    if (exchange && !rolling) {
+      rolling = true;
+      exchange.disabled = true;
+      const type = container.querySelector("#exchangeTarget").value;
+      try {
+        await exchangeTower(exchange.dataset.exchange, type);
+        showToast(`แลก ${towerName(type)} เข้าคลังแล้ว`);
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        rolling = false;
+        renderGachaContent();
+      }
+      return;
+    }
+
     const rollBtn = e.target.closest("[data-pool]");
     if (!rollBtn || rolling || rollBtn.disabled) return;
     rolling = true;
     container.querySelectorAll("button").forEach(b => b.disabled = true);
     rollBtn.innerHTML = `<span class="gacha-roll-loading">กำลังเปิดตู้<span>•••</span></span>`;
-    const result = await rollGacha(rollBtn.dataset.pool, Number(rollBtn.dataset.amount));
+    const result = await rollGacha(rollBtn.dataset.pool, Number(rollBtn.dataset.amount), {
+      swapFirstHealer: Boolean(container.querySelector("#swapFirstHealer")?.checked),
+    });
     rolling = false;
     if (!result.ok) { playSFX("fail"); showToast(result.message, "#ff3b45"); renderGachaContent(); return; }
     playSFX("gacha");
@@ -135,12 +164,12 @@ function showGachaResultModal(results) {
 
 export function openGachaInfo(poolKey) {
   const pool=GACHA_POOLS[poolKey]; if(!pool) return;
-  const sorted=[...pool.towers].sort((a,b)=>(TOWER_TYPES[b].rarity||1)-(TOWER_TYPES[a].rarity||1));
+  const sorted=[...pool.towers].sort((a,b)=>poolWeight(pool,b)-poolWeight(pool,a));
   const meta=POOL_META[poolKey];
   const overlay=document.createElement("div"); overlay.className="gacha-info-popup";
   overlay.innerHTML=`<div class="gacha-info-box">
-    <div class="gacha-info-head"><div><span class="gacha-badge">${meta.badge}</span><h2>${meta.title}</h2><p>โอกาสถูกคำนวณจากน้ำหนักของแต่ละป้อม</p></div><button class="gacha-modal-x" aria-label="ปิด">×</button></div>
-    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=dropChance(type,pool.towers,TOWER_TYPES).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
+    <div class="gacha-info-head"><div><span class="gacha-badge">${meta.badge}</span><h2>${meta.title}</h2><p>อัตราพื้นฐานต่อครั้ง${poolKey === "diamond" && !playerData.firstDiamondUsed ? ` · หากเลือกสลับผู้เยียวยา ผลแรกจะเป็นปืนใหญ่เพชร ${(poolChance(pool, "healer") + poolChance(pool, "diamond_cannon")).toFixed(2)}% และผู้เยียวยา 0%` : ""}</p></div><button class="gacha-modal-x" aria-label="ปิด">×</button></div>
+    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${targetLabel[t.target]} · ${roleInfo(type)[1]}<br>${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
     <button class="gacha-close-btn">ปิด</button>
   </div>`;
   document.body.appendChild(overlay);

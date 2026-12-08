@@ -1,5 +1,7 @@
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
+import { canAttackAir } from "../data/towerTypes.js";
+import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 
@@ -37,7 +39,10 @@ export function updateUI() {
   write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   write(ui.mode, state.challengeSession?.id || "");
-  write(ui.battleAdvisorText, state.planning
+  const prepareAir = state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+  write(ui.battleAdvisorText, prepareAir
+    ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
+    : state.planning
     ? (state.towers.length ? "จัดแนวป้อมแล้ว กดเริ่มเวฟเมื่อพร้อม" : "เลือกช่องว่างแล้ววางป้อมแรกจากคลัง")
     : (state.wavePrepping ? "เวฟถัดไปกำลังมา ใช้ช่วงพักอัปเกรดป้อม" : "แตะซอมบี้เพื่อโฟกัส หรือเลือกป้อมเพื่ออัปเกรด"));
   ui.startWaveBtn.hidden = !state.planning;

@@ -1,4 +1,6 @@
-import { state, WAVE_PREP_TIME } from "./state.js";
+import { state, WAVE_PREP_TIME, WAVE_TIME_LIMIT } from "./state.js";
+import { canAttackAir } from "../data/towerTypes.js";
+import { ENEMY_BASE } from "../data/waveConfig.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
 import { devState } from "../systems/devState.js";
@@ -10,7 +12,7 @@ import { updateMoneyPopups, updateDiamondPopups } from "../systems/dropSystem.js
 import { drawMapTheme } from "../render/mapThemes.js";
 import { spawnWave, advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
 import { updateUI } from "../ui/hud.js";
-import { showWavePreview, hideWavePreview } from "../ui/wavePreviewUI.js";
+import { showWavePreview } from "../ui/wavePreviewUI.js";
 import { refreshMechanicTips } from "../ui/mechanicTipUI.js";
 import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
 
@@ -55,8 +57,15 @@ function frame(time) {
     recordPlayTime(Math.min(elapsed, 0.1));
     state.waveTimeLeft -= dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
-      hideWavePreview();
-      spawnWave();
+      const needsAir = state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+      if (needsAir) {
+        state.wavePrepping = false;
+        state.planning = true;
+        state.waveTimeLeft = WAVE_TIME_LIMIT;
+        updateUI();
+      } else {
+        spawnWave();
+      }
     } else if (state.waveTimeLeft <= 0 && !state.waveCompleting) {
       failWave();
       return;

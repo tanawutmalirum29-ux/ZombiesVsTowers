@@ -14,8 +14,3 @@ export function getRarityTier(rarity) {
 export function starString(n) {
   return "★".repeat(n) + "☆".repeat(5 - n);
 }
-
-export function dropChance(type, towerList, towerTypes) {
-  const total = towerList.reduce((sum, t) => sum + (towerTypes[t].rarity || 1), 0);
-  return ((towerTypes[type].rarity || 1) / total) * 100;
-}

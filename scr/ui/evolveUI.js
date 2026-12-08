@@ -1,7 +1,8 @@
 // scr/ui/evolveUI.js
 import { state } from "../core/state.js";
 import { EVOLVE_TREE, isBaseType } from "../data/evolveTree.js";
-import { TOWER_TYPES } from "../data/towerTypes.js";
+import { towerName } from "./towerLabels.js";
+import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { evolveTower } from "../systems/evolveSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { getRarityTier, starString } from "./rarityUtils.js";
@@ -58,7 +59,9 @@ function buildStatsHtml(before, after) {
       statRow("❤️", "HP", before.hp, after.hp, { decimals: 0 })
     );
   }
+  const crit = before.chainCount ? 1 : 1 + (before.critChance ?? 0.05) * ((before.critDamage ?? 2) - 1);
   return (
+    statRow("🎯", "ดาเมจ/วินาทีต่อป้อม", before.damage / before.cooldown * crit, after.damage / after.cooldown * crit) +
     statRow("🔫", "ดาเมจ", before.damage, after.damage) +
     statRow("📏", "ระยะ", before.range, after.range, { decimals: 0 }) +
     statRow("⌛", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
@@ -83,46 +86,66 @@ export function openEvolvePage() {
 
     anyCard = true;
     const have = state.towerInventory[type] || 0;
-    const canEvolve = have >= data.need;
-    const progressPct = Math.min(100, (have / data.need) * 100);
+    const deployed = state.towers.filter(tower => tower.type === type).sort((a, b) => b.level - a.level);
+    const challengeId = state.challengeSession?.id;
+    const fieldAllowed = challengeId !== "one_tower" && challengeId !== "no_upgrade";
     const beforeTier = getRarityTier(before.rarity);
     const afterTier = getRarityTier(after.rarity);
 
     const card = document.createElement("div");
-    card.className = `evolve-card${canEvolve ? " ready" : ""}`;
+    card.className = "evolve-card";
     card.innerHTML = `
       <div class="evolve-card-top">
         <div class="evolve-preview-wrap">
           <canvas class="evolve-preview" data-type="${type}" width="62" height="62"></canvas>
           <div class="evolve-preview-stars" style="color:${beforeTier.color}">${starString(beforeTier.stars)}</div>
         </div>
-        <div class="evolve-arrow${canEvolve ? " ready" : ""}">➜</div>
-        <div class="evolve-preview-wrap${canEvolve ? "" : " locked"}">
+        <div class="evolve-arrow">➜</div>
+        <div class="evolve-preview-wrap evolve-preview-result">
           <canvas class="evolve-preview" data-type="${data.next}" width="62" height="62"></canvas>
           <div class="evolve-preview-stars" style="color:${afterTier.color}">${starString(afterTier.stars)}</div>
         </div>
       </div>
-      <div class="evolve-card-title">${type.toUpperCase()} <span class="evolve-card-arrow-inline">→</span> ${data.next.toUpperCase()}</div>
-      <div class="evolve-progress">
-        <div class="evolve-progress-track">
-          <div class="evolve-progress-fill${canEvolve ? " ready" : ""}" style="width:${progressPct}%"></div>
-        </div>
-        <div class="evolve-progress-text">${have} / ${data.need} ตัว</div>
-      </div>
-      <div class="evolve-stats">${buildStatsHtml(before, after)}</div>
+      <div class="evolve-card-title">${towerName(type)} → ${towerName(data.next)}</div>
+      <label>ป้อมหลัก
+        <select class="evolve-source">
+          ${deployed.map(t => `<option value="${t.slot.index}" ${fieldAllowed ? "" : "disabled"}>ช่อง ${t.slot.index + 1} · Lv.${t.level}</option>`).join("")}
+          <option value="inventory">ป้อมจากคลัง · Lv.1</option>
+        </select>
+      </label>
+      <p class="evolve-progress-text"></p>
+      <div class="evolve-stats"></div>
     `;
 
+    const source = card.querySelector("select");
+    if (!fieldAllowed) source.value = "inventory";
     const btn = document.createElement("button");
     btn.className = "evolve-btn evolve-btn-main";
-    btn.textContent = canEvolve ? "✨ อีโวเลย" : `ต้องการอีก ${data.need - have} ตัว`;
-    btn.disabled = !canEvolve;
+    function updateRecipe() {
+      const main = deployed.find(t => String(t.slot.index) === source.value);
+      const need = data.need - (main ? 1 : 0);
+      card.classList.toggle("ready", have >= need);
+      card.querySelector(".evolve-arrow").classList.toggle("ready", have >= need);
+      card.querySelector(".evolve-preview-result").classList.toggle("locked", have < need);
+      card.querySelector(".evolve-progress-text").textContent = main
+        ? `คงช่องและเลเวล ${main.level} · ใช้ตัวซ้ำในคลัง ${need} ตัว (มี ${have})`
+        : `รวมป้อมในคลัง ${need} ตัวเป็น 1 ตัว (มี ${have})`;
+      const current = main ? { ...before, damage: main.damage, hp: main.maxHp, range: main.range, cooldown: main.cooldownMax } : before;
+      const evolved = { ...current, damage: current.damage * after.damage / before.damage, hp: current.hp * after.hp / before.hp };
+      card.querySelector(".evolve-stats").innerHTML = buildStatsHtml(current, evolved)
+        + statRow("⭐", "เลเวลสูงสุด", before.maxLevel || MAX_TOWER_LEVEL, after.maxLevel, { decimals: 0 });
+      btn.textContent = have >= need ? "อีโวป้อมหลัก" : `ต้องการอีก ${need - have} ตัว`;
+      btn.disabled = have < need;
+    }
+    source.onchange = updateRecipe;
+    updateRecipe();
     btn.onclick = async () => {
       btn.disabled = true;
       const originalText = btn.textContent;
       btn.textContent = "กำลังอีโว...";
-      const result = await evolveTower(type);
+      const result = await evolveTower(type, source.value === "inventory" ? null : Number(source.value));
       if (result.ok) {
-        showToast(`✨ อีโวสำเร็จ → ${result.next.toUpperCase()}`, afterTier.color);
+        showToast(`✨ อีโวสำเร็จ → ${towerName(result.next)}`, afterTier.color);
         openEvolvePage();
       } else {
         showToast(result.message, "#ff3b45");

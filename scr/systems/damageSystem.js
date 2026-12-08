@@ -1,4 +1,5 @@
 // src/systems/damageSystem.js
+import { expToNextLevel } from "./waveScaling.js";
 import { state } from "../core/state.js";
 import { playerData, savePlayerData } from "./playerData.js";
 
@@ -73,7 +74,7 @@ export function drawDamagePopups(ctx) {
 export function addExp(amount, onLevelUp) {
   playerData.exp += amount;
   while (true) {
-    const need = playerData.level * 100;
+    const need = expToNextLevel(playerData.level);
     if (playerData.exp >= need) {
       playerData.exp -= need;
       playerData.level++;

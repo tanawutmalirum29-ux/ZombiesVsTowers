@@ -1,3 +1,4 @@
+import { expToNextLevel } from "../systems/waveScaling.js";
 // scr/ui/profileUI.js
 import { resetWave } from "../systems/waveController.js";
 import { state } from "../core/state.js";
@@ -138,7 +139,7 @@ export function refreshProfileUI() {
 
   document.getElementById("profileNameDisplay").textContent = playerData.name;
   document.getElementById("profileLevel").textContent = playerData.level;
-  document.getElementById("profileExp").textContent = playerData.exp;
+  document.getElementById("profileExp").textContent = `${playerData.exp} / ${expToNextLevel(playerData.level)}`;
   document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned;
   document.getElementById("profileBestWave").textContent = playerData.bestWave;
   document.getElementById("profilePrestige").textContent = playerData.prestigeLevel || 0;
@@ -180,15 +181,15 @@ async function openPrestigePopup() {
       <div class="prestige-summary">
         <div>Prestige ปัจจุบัน <strong>${info.prestigeLevel}</strong></div>
         <div>โบนัสเงิน <strong>+${pct}%</strong></div>
-        <div>ต้องมี Best Wave ≥ <strong>${info.requiredBestWave}</strong></div>
+        <div>เวฟสูงสุดรอบนี้ <strong>${info.runBestWave} / ${info.requiredBestWave}</strong></div>
       </div>
       <div class="prestige-warning">
-        รีเซ็ต: เงิน → ${100} / เวฟ → 1 / ป้อมที่วาง → ว่าง<br>
-        คงไว้: ป้อมในคลัง / สกิน / ความสำเร็จ / Best Wave
+        เริ่มที่เวฟ 1 ด้วยเงิน 100 และจบ Challenge ที่กำลังเล่น<br>
+        ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร แต้มตู้ สกิน และสถิติสูงสุดตลอดชีพ
       </div>
       <div class="button-group">
         <button class="btn-primary" id="confirmPrestigeBtn" ${info.canPrestige ? "" : "disabled"}>
-          ${info.canPrestige ? "ยืนยันเกิดใหม่" : `ปลดล็อกที่ Best Wave ${info.requiredBestWave}`}
+          ${info.canPrestige ? "ยืนยันเกิดใหม่" : `ปลดล็อกเมื่อรอบนี้ถึงเวฟ ${info.requiredBestWave}`}
         </button>
         <button class="btn-secondary" id="cancelPrestigeBtn">ยกเลิก</button>
       </div>

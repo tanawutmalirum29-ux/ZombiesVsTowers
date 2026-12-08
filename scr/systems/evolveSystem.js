@@ -3,9 +3,9 @@ import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
 import { playSFX } from "./soundSystem.js";
 
-export async function evolveTower(type) {
+export async function evolveTower(type, slotIndex = null) {
   try {
-    const result = await api.evolve(type);
+    const result = await api.evolve(type, slotIndex);
     applyFullGameData(result.state);
     saveGame();
     playSFX("success");

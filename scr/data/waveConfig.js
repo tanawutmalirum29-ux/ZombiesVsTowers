@@ -98,6 +98,7 @@ export const ENEMY_BASE = {
   // แก้โดยลดอัตราทบต้นของบอสให้ใกล้เคียงศัตรูปกติที่โหดสุดแทน (แต่ยังสูงกว่านิดหน่อยเพื่อให้ยังรู้สึกว่าบอสพิเศษ)
   // ผลคือสัดส่วน HP บอส/เวฟรวม จะนิ่งอยู่ ~35-45% และอัตราส่วนความยาก นิ่งอยู่ ~1.6-2 เท่าตลอดเกม แทนที่จะพุ่งไม่หยุด
   boss_ground: {
+    firstEncounter: { hp: 1000, armor: 4, damage: 22 },
     unlockWave: 10, baseHp: 1500, hpGrowth: 1.034, baseDmg: 32, dmgGrowth: 1.018,
     baseSpeed: 55, speedMax: 200, armorBase: 6, armorPer10: 1,
     countBase: 1, countEvery: 999, countMax: 1,
@@ -119,4 +120,21 @@ export const REWARD_CONFIG = {
   rewardVariance: 0.25, // ±25% ต่อตัว กันรู้สึกจำเจ
   bossMultiplier: 3,
   expRatio: 0.35,
+  firstBossDiamonds: { 10: 5, 20: 8 },
+  laterBossDiamonds: 10,
+};
+
+
+// Substitute a single walker so the early lessons keep the same kill budget.
+export const ARMOR_SCOUT_WAVE = 8;
+export const SCOUT_WAVES = {
+  5: { key: "swarm_fast" },
+  [ARMOR_SCOUT_WAVE]: { key: "armored_ground", stats: { hp: 68, armor: 2, damage: 7 } },
+};
+
+// Calibrated against ten-slot teams at the first Prestige. Resume the endless curve at wave 150.
+export const CORE_WAVE_CURVE = {
+  start: 40, peak: 100, end: 150,
+  enemy: { hp: 0.55, damage: 0.75 },
+  boss: { hp: 0.36, damage: 0.60 },
 };
