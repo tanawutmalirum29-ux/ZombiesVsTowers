@@ -48,7 +48,7 @@ npx wrangler deploy --dry-run
 
 `npm run build` สร้างเว็บสแตติกไว้ที่ `dist/` รวมฟอนต์และภาพในตัว เปิดเสิร์ฟผ่าน HTTP(S) เพื่อให้เบราว์เซอร์โหลด ES modules ได้ เอกสารออกแบบเดิมและเครื่องมือพัฒนาอยู่ภายนอกโฟลเดอร์เผยแพร่
 
-Workflow **Game checks** ทำงานเมื่อเปิดหรืออัปเดต PR ส่วน **Deploy to Cloudflare Pages** เผยแพร่เมื่อ push เข้า `main` ส่งแท็ก `deploy-*` หรือสั่งรันจาก Actions โดยใช้
+Workflow **Game checks** ทำงานเมื่อเปิดหรืออัปเดต PR ส่วน **Deploy to Cloudflare Pages** เป็นช่องทางสำรองที่ไม่เปิดใช้งานอัตโนมัติโดยค่าเริ่มต้น เพราะ Cloudflare Workers Builds ที่เชื่อม GitHub เป็นช่องทางหลักอยู่แล้ว หากต้องการเผยแพร่ Pages ให้สั่ง Run workflow จาก Actions หรือกำหนด repository variable `CLOUDFLARE_PAGES_AUTO_DEPLOY=true` เพื่อเปิดการเผยแพร่เมื่อ push เข้า `main` หรือส่งแท็ก `deploy-*` โดยใช้
 
 - `CLOUDFLARE_API_TOKEN` ใน Actions secrets ให้สิทธิ์ **Account → Cloudflare Pages → Edit** สำหรับบัญชีเป้าหมาย
 - `CLOUDFLARE_ACCOUNT_ID` ใน Actions secrets หรือ variables
