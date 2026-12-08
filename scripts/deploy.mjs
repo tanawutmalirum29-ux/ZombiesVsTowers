@@ -2,8 +2,10 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
-const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+const config = JSON.parse(readFileSync(new URL("../wrangler.pages.jsonc", import.meta.url), "utf8"));
 const project = config.name;
+const configPath = fileURLToPath(new URL("../wrangler.pages.jsonc", import.meta.url));
+const output = fileURLToPath(new URL("../dist/", import.meta.url));
 const account = process.env.CLOUDFLARE_ACCOUNT_ID;
 const token = process.env.CLOUDFLARE_API_TOKEN;
 if (!account || !token) {
@@ -27,4 +29,4 @@ if (!info.success || info.result.production_branch !== "main") {
   throw Error("The target Pages project's production branch must be main.");
 }
 const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
-execFileSync(process.execPath, [wrangler, "pages", "deploy", "dist", "--project-name", project, "--branch", "main"], { stdio:"inherit" });
+execFileSync(process.execPath, [wrangler, "pages", "deploy", output, "--config", configPath, "--project-name", project, "--branch", "main"], { stdio:"inherit" });

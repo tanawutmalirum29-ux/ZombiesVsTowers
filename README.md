@@ -32,7 +32,19 @@ npm run build
 
 Playwright ทดสอบ build จริงทั้งจอมือถือและเดสก์ท็อป ตั้ง `CHROMIUM_PATH` ได้หากต้องการใช้ Chromium ที่ติดตั้งไว้ ตัวจำลองบาลานซ์ใน `devtools/topic7_validation.js` รันด้วย Node ได้โดยตรง
 
-## Cloudflare Pages
+## Cloudflare Workers (Static Assets)
+
+สำหรับโปรเจกต์ Workers ที่เชื่อม GitHub ใน Cloudflare Dashboard ให้ใช้ Root directory `/`, Build command `npm run build` และ Deploy command `npx wrangler deploy` โดยใช้ `wrangler.jsonc` ที่กำหนด `assets.directory` เป็น `./dist` และหน้า 404 ของเกม ไม่ต้องใช้ Worker script หรือฐานข้อมูล ชื่อ Worker ใน Dashboard ต้องตรงกับ `zombies-vs-towers` หรือแก้ค่า `name` ให้ตรงกัน
+
+ทดสอบการตั้งค่าโดยไม่อัปโหลด:
+
+```sh
+npm ci
+npm run build
+npx wrangler deploy --dry-run
+```
+
+## Cloudflare Pages (ช่องทางเดิม)
 
 `npm run build` สร้างเว็บสแตติกไว้ที่ `dist/` รวมฟอนต์และภาพในตัว เปิดเสิร์ฟผ่าน HTTP(S) เพื่อให้เบราว์เซอร์โหลด ES modules ได้ เอกสารออกแบบเดิมและเครื่องมือพัฒนาอยู่ภายนอกโฟลเดอร์เผยแพร่
 
@@ -43,4 +55,6 @@ Workflow **Game checks** ทำงานเมื่อเปิดหรือ�
 
 คำสั่ง `npm run deploy` ใช้ค่าทั้งสองจาก environment สร้างโปรเจกต์ Pages ชื่อ `zombies-vs-towers` เมื่อยังไม่มี และอัปโหลด `dist/` ไปยัง production branch `main` ดู URL ที่ Cloudflare ส่งกลับได้ในขั้นตอน **Build and publish game**
 
-สำหรับการเชื่อม Pages ผ่าน Git โดยตรง ให้เลือก repo นี้ ใช้ `npm run build` เป็น build command และ `dist` เป็น output directory
+`wrangler.pages.jsonc` เก็บการตั้งค่า Pages แยกจาก Workers โดย `npm run deploy` และ GitHub Actions ใช้ไฟล์นี้ผ่าน `--config` โดยอัตโนมัติ หากเชื่อม Pages ผ่าน Git โดยตรง ให้ใช้ `npm run build` เป็น build command และ `dist` เป็น output directory ตาม Dashboard หรือใช้ GitHub Actions เดิม
+
+ข้อมูลเกมเก็บใน localStorage ของโดเมนเดิม การเผยแพร่ Workers ไม่ได้ย้ายเซฟจาก `pages.dev` ไป `workers.dev` จึงควรใช้โดเมนเดิมหากต้องการเก็บความคืบหน้าของผู้เล่น
