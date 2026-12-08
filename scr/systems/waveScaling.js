@@ -1,5 +1,5 @@
 // src/systems/waveScaling.js
-import { ENEMY_BASE, REWARD_CONFIG } from "../data/waveConfig.js";
+import { ENEMY_BASE, REWARD_CONFIG, CORE_WAVE_CURVE } from "../data/waveConfig.js";
 
 // ไต่ความเร็วแบบเข้าใกล้เพดานเรื่อยๆ (asymptotic) แทนเส้นตรงที่พุ่งไม่หยุด — เกมยังเล่นได้จริงเวฟท้ายๆ
 export function calcSpeed(base, max, wave, sharpness = 0.02) {
@@ -22,7 +22,15 @@ export function getEnemyStats(key, wave) {
   // ไม่ scale ตามเวฟ (คงที่เป็น % เสมอ) ต่างจาก armor ที่เพิ่มทุก 10 เวฟ เพราะ % ของ maxHP ที่โตแบบทวีคูณอยู่แล้ว
   // ทำให้ regen ยังมีน้ำหนักสัมพัทธ์ใกล้เคียงเดิมไปเรื่อยๆ ไม่ต้องมีสูตรเพิ่มอีกชั้น
   const regenPercent = cfg.regenPercent || 0;
-  return { hp, damage, speed, armor, regenPercent };
+  const stats = { hp, damage, speed, armor, regenPercent };
+  const { start, peak, end } = CORE_WAVE_CURVE;
+  if (wave > start && wave < end) {
+    const weight = wave <= peak ? (wave - start) / (peak - start) : (end - wave) / (end - peak);
+    const target = key.startsWith("boss_") ? CORE_WAVE_CURVE.boss : CORE_WAVE_CURVE.enemy;
+    stats.hp *= 1 + (target.hp - 1) * weight;
+    stats.damage *= 1 + (target.damage - 1) * weight;
+  }
+  return wave === cfg.unlockWave ? { ...stats, ...cfg.firstEncounter } : stats;
 }
 
 function randRange(value, variance) {
@@ -42,4 +50,9 @@ export function calcExpFromReward(reward, isBoss) {
   let exp = reward * REWARD_CONFIG.expRatio;
   if (isBoss) exp *= 1.5;
   return Math.max(1, Math.floor(exp));
+}
+
+
+export function expToNextLevel(level) {
+  return level === 1 ? 35 : level * 100;
 }

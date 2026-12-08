@@ -22,10 +22,23 @@ export class Bullet {
     // ROADMAP.md หัวข้อ 7 เฟซ 1 — ป้อม cryo/prism_cannon: ดูการใช้ทั้งสองตัวนี้ใน update() ด้านล่าง
     this.slowFactor = slowFactor; // 0 = ไม่มีผล
     this.armorPierce = armorPierce;
+    // Count only guaranteed damage while this homing shot is in flight.
+    this.incomingDamage = this.afterArmor(damage);
+    target.incomingDamage = (target.incomingDamage || 0) + this.incomingDamage;
+  }
+
+  afterArmor(damage) {
+    return this.target.armor > 0 && !this.armorPierce ? Math.max(1, damage - this.target.armor) : damage;
+  }
+
+  finish() {
+    this.target.incomingDamage = Math.max(0, this.target.incomingDamage - this.incomingDamage);
+    this.hit = true;
   }
 
   update(dt) {
-    if (!state.zombies.includes(this.target)) { this.hit = true; return; }
+    if (this.hit) return;
+    if (!state.zombies.includes(this.target)) { this.finish(); return; }
 
     const dx = this.target.x - this.x;
     const dy = this.target.y - this.y;
@@ -47,9 +60,7 @@ export class Bullet {
       // armor: ลดดาเมจแบบ flat หลัง crit/execute (ให้คริทเป็นตัวเจาะเกราะจริงจัง สมกับ hardcore)
       // พื้นดาเมจขั้นต่ำ 1 กันป้อมอ่อนแอโดนเกราะบล็อกจนทำอะไรไม่ได้เลย
       // armorPierce (ป้อม prism_cannon): ข้ามการหักเกราะทั้งหมด
-      if (this.target.armor > 0 && !this.armorPierce) {
-        finalDamage = Math.max(1, finalDamage - this.target.armor);
-      }
+      finalDamage = this.afterArmor(finalDamage);
 
       this.target.hp -= finalDamage;
       playSFX(this.target.hp <= 0 ? "death" : "hit");
@@ -71,7 +82,7 @@ export class Bullet {
       }
 
       spawnBlood(this.target.x, this.target.y);
-      this.hit = true;
+      this.finish();
     }
   }
 

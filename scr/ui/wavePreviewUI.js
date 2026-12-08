@@ -14,10 +14,12 @@ const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟ
 
 let panelEl = null;
 let listEl = null;
+let rewardsEl = null;
 
 export function initWavePreviewUI() {
   panelEl = document.getElementById("wavePreviewPanel");
   listEl = document.getElementById("wavePreviewList");
+  rewardsEl = document.getElementById("waveRewards");
 }
 
 // คีย์เดียวกับที่ scr/render/zombieSkins/index.js ใช้ (zombieKey) และ playerData.zombieSkin.equipped
@@ -111,6 +113,12 @@ export function renderWavePreview(preview) {
   for (const group of preview || []) {
     listEl.appendChild(buildItem(group));
   }
+}
+
+export function showWaveRewards(wave, loot, bonus) {
+  if (!rewardsEl) return;
+  rewardsEl.textContent = `เวฟ ${wave} · ฆ่าศัตรูได้ ${loot.money} เงิน · ${loot.diamonds} เพชร · ${loot.exp} EXP`;
+  if (bonus) rewardsEl.textContent += ` · โบนัสบอสครั้งแรก +${bonus} เพชร`;
 }
 
 export function showWavePreview() {

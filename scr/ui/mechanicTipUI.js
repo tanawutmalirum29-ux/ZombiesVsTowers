@@ -12,7 +12,7 @@
 //
 // ไอคอน 🛡/🪽 ใช้ตัวเดียวกับ scr/ui/wavePreviewUI.js (หัวข้อ 1 เฟซ 2) ให้ความหมายตรงกันทั้งเกม
 import { state } from "../core/state.js";
-import { ENEMY_BASE } from "../data/waveConfig.js";
+import { ENEMY_BASE, ARMOR_SCOUT_WAVE } from "../data/waveConfig.js";
 
 const TIPS = [
   {
@@ -26,10 +26,10 @@ const TIPS = [
   {
     id: "armor",
     flagKey: "tvz_mechanic_tip_armor",
-    unlockWave: ENEMY_BASE.armored_ground.unlockWave,
+    unlockWave: ARMOR_SCOUT_WAVE,
     icon: "🛡",
     title: "ซอมบี้เกราะมาแล้ว!",
-    desc: "เกราะลดดาเมจที่โดนต่อนัดโดยตรง ป้อมทั่วไปยิงโดนตัวแต่ดาเมจหายไปเยอะ ต้องมีป้อมดาเมจสูง/เจาะเกราะเสริมด้วย ไม่งั้นยิงเท่าไหร่ก็เอาไม่ลง",
+    desc: "เกราะลดดาเมจที่โดนต่อนัดโดยตรง ป้อมทั่วไปยิงโดนตัวแต่ดาเมจหายไปเยอะ ต้องมีป้อมดาเมจต่อนัดสูงอย่างทหาร หรือป้อมเจาะเกราะ ไม่งั้นยิงเท่าไหร่ก็เอาไม่ลง",
   },
 ];
 

@@ -1,3 +1,5 @@
+import { TOWER_TYPES } from "./towerTypes.js";
+
 // src/data/gachaPools.js
 // ปรับราคาให้ตามทันสเกลป้อม/เศรษฐกิจใหม่ (ดู src/data/towerTypes.js, waveConfig.js)
 export const GACHA_POOLS = {
@@ -19,6 +21,7 @@ export const GACHA_POOLS = {
   money_high: {
     currency: "money",
     cost: 2600,
+    exchangeCost: 40,
     towers: [
       "sharpshooter1_evo1", "gunner_evo1", "lightning_evo1", "sharpshooter2_evo1",
       "crusher", "storm", "executioner", "vanguard",
@@ -29,6 +32,7 @@ export const GACHA_POOLS = {
   diamond: {
     currency: "diamond",
     cost: 40,
+    exchangeCost: 40,
     towers: [
       "diamond_cannon", "healer", "pomegranate_storm",
       // ROADMAP.md หัวข้อ 7 — เติมช่องว่างราคาเพชร 35→450 เดิม
@@ -45,9 +49,19 @@ export const GACHA_POOLS = {
   frontier: {
     currency: "money",
     cost: 2000,
+    weights: { artillery: 29, seismic: 22, breacher: 17 },
     towers: [
       "sentinel", "coil", "flak", "cryo",
       "artillery", "seismic", "breacher",
     ],
   },
 };
+
+export function poolWeight(pool, type) {
+  return pool.weights?.[type] ?? TOWER_TYPES[type].rarity;
+}
+
+export function poolChance(pool, type) {
+  const total = pool.towers.reduce((sum, candidate) => sum + poolWeight(pool, candidate), 0);
+  return 100 * poolWeight(pool, type) / total;
+}

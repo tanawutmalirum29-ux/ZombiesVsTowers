@@ -131,3 +131,49 @@ test("base and battlefield fit after rotation and only the dialog scrolls", asyn
   await page.keyboard.press("Escape");
   await expect(page.locator("#setBtn")).toBeFocused();
 });
+
+test("a returning full board can deploy air support and evolve a chosen field tower", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    wave: 12, best_wave: 12, money: 100, tower_inventory: { normal: 1 },
+    placed_towers: Array.from({ length: 10 }, (_, slotIndex) => ({ slotIndex, type: "normal", level: 3, totalInvest: 20 })),
+  })));
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await page.locator("#slotButtons button").nth(4).click();
+  await page.locator("#deployAirSupply").click();
+  await expect(page.locator("#fieldMoney")).toHaveText("120");
+  await expect(page.locator("#slotButtons button").nth(4)).toHaveAccessibleName(/ป้อมยิงเร็ว/);
+  await page.locator(".field-top [data-action=base]").click();
+  await page.locator("#evolveBtn").click();
+  const recipe = page.locator(".evolve-card").first();
+  await recipe.locator("select").selectOption("3");
+  await expect(recipe.locator(".evolve-progress-text")).toContainText("เลเวล 3");
+  await recipe.getByRole("button", { name: "อีโวป้อมหลัก" }).click();
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await page.locator("#slotButtons button").nth(3).click();
+  await expect(page.locator("#inspectTitle")).toContainText("Evo 1 • Lv.3");
+});
+
+test("first diamond choice and a 40-point exchange work through the supply screen", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    diamonds: 40, first_diamond_used: false, supply_points: { diamond: 39 },
+  })));
+  await page.reload();
+  await page.locator("#gachaBtn").click();
+  await page.locator("[data-select-pool=diamond]").click();
+  await page.locator("#swapFirstHealer").check();
+  await page.evaluate(() => { Math.random = () => 0.5; });
+  await page.locator('[data-pool=diamond][data-amount="1"]').click();
+  await expect(page.locator(".gacha-result-name")).toHaveText("ปืนใหญ่เพชร");
+  await page.locator("#gachaResultCloseBtn").click();
+  await page.locator("#exchangeTarget").selectOption("pomegranate_storm");
+  await page.locator("[data-exchange=diamond]").click();
+  await expect(page.locator(".depot-exchange")).toContainText("แต้มตู้นี้ 0");
+  await page.reload();
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect(row.diamonds).toBe(0);
+  expect(row.tower_inventory.pomegranate_storm).toBe(1);
+  expect(row.tower_inventory.diamond_cannon).toBe(1);
+});

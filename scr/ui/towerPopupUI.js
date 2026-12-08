@@ -1,8 +1,8 @@
 // scr/ui/towerPopupUI.js
-import { towerName, targetLabel } from "./towerLabels.js";
+import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
 import { showToast } from "./toast.js";
 import { state } from "../core/state.js";
-import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
+import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { SKIN_DATABASE, defaultTowerSkin } from "../render/towerSkins/index.js";
 import { getUpgradeCost, upgradeTower as doUpgradeTower, sellTower as doSellTower, placeTower } from "../systems/towerSystem.js";
@@ -10,25 +10,6 @@ import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
-
-const TOWER_ROLE = {
-  normal: ['ป้อมพื้นฐาน', 'ใช้งานได้ทั่วไป'], rapid: ['ยิงเร็ว', 'ฝูงตัวบาง / ศัตรูเคลื่อนที่เร็ว'],
-  soldier: ['เจาะเกราะ', 'ศัตรูพื้นดินตัวถึก'], gunner: ['โจมตีหนัก', 'ศัตรูพื้นดิน'],
-  sharpshooter1: ['ต่อต้านอากาศ', 'ศัตรูบิน'], sharpshooter2: ['ต่อต้านอากาศหนัก', 'ศัตรูบินตัวถึก'],
-  lightning: ['สายฟ้าลูกโซ่', 'ศัตรูหลายตัว'], storm: ['กวาดฝูง', 'ศัตรูหลายตัวจำนวนมาก'],
-  executioner: ['ปิดงาน', 'ศัตรูเลือดใกล้หมด'], vanguard: ['ยิงเร็วรอบด้าน', 'สถานการณ์ทั่วไป'],
-  healer: ['ซัพพอร์ต', 'ฟื้น HP ให้ป้อม'], diamond_cannon: ['ปืนใหญ่เพชร', 'เป้าหมายสำคัญ'],
-  pomegranate_storm: ['อาวุธปลายเกม', 'ศัตรูจำนวนมาก / บอส'], sentinel: ['แทงค์', 'รับความเสียหาย'],
-  coil: ['สายฟ้าประหยัด', 'ศัตรูหลายตัวช่วงต้นเกม'], flak: ['ยิงอากาศเร็ว', 'ฝูงศัตรูบิน'],
-  cryo: ['แช่แข็ง', 'ชะลอศัตรู'], artillery: ['ปืนใหญ่ระยะไกล', 'ศัตรูพื้นดินระยะไกล'],
-  seismic: ['โจมตีหนักมาก', 'ศัตรูตัวถึก'], breacher: ['ปิดงานภาคพื้น', 'บอส / ศัตรูเลือดต่ำ'],
-  prism_cannon: ['เจาะเกราะ', 'ศัตรูเกราะหนา']
-};
-
-function roleInfo(type) {
-  const base = type.replace(/_evo\d+$/, '');
-  return TOWER_ROLE[base] || ['ป้อมเฉพาะทาง', 'ดูค่าสถานะก่อนวาง'];
-}
 
 function nextUpgradePreview(tower) {
   const cfg = TOWER_TYPES[tower.type];
@@ -288,6 +269,8 @@ export function openTowerInspect(tower) {
       }
       ${!isMax ? `<div style="margin-top:6px;" id="popupPlayerResource">${costData.type === "money" ? `💰 เงินที่มี: ${state.confirmedMoney}` : `💎 เพชรที่มี: ${state.confirmedDiamonds}`}</div>` : ""}
       <button class="action-btn upgrade-btn" id="popupUpgradeBtn" ${isMax ? "disabled" : ""}>⬆ อัปเกรด${!isMax ? ` • ${costData.type === "money" ? `💰${costData.cost}` : `💎${costData.cost}`}` : ""}</button>
+      ${playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
+        ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${tower.totalInvest} ${cfg.diamondCost ? "เพชร" : "เงิน"}</button>` : ""}
       <button class="action-btn sell-btn" id="popupSellBtn">🎒 คืนเข้ากระเป๋า</button>
       <button class="action-btn skin-btn" id="popupSkinBtn">🎨 เปลี่ยนสกินป้อมนี้</button>
       <button class="action-btn close-btn" id="popupCloseBtn">ปิด</button>
@@ -300,6 +283,20 @@ export function openTowerInspect(tower) {
   document.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setTargetMode(b.dataset.mode));
   refreshTowerInspectAll();
   document.getElementById("popupUpgradeBtn").onclick = () => doUpgradeTower(() => openTowerInspect(state.selectedTower), message => showToast(message));
+  const supply = document.getElementById("deployAirSupply");
+  if (supply) supply.onclick = async () => {
+    supply.disabled = true;
+    try {
+      const result = await api.deployAirSupply(tower.slot.index);
+      applyFullGameData(result.state);
+      saveGame();
+      closeTowerInspect();
+      showToast("วางป้อมยิงเร็วและคืนป้อมเดิมเข้าคลังแล้ว");
+    } catch (err) {
+      showToast(err.message);
+      supply.disabled = false;
+    }
+  };
   document.getElementById("popupSellBtn").onclick = () => openSellConfirm(tower);
   document.getElementById("popupSkinBtn").onclick = openTowerSkinSelector;
   document.getElementById("popupCloseBtn").onclick = closeTowerInspect;
@@ -315,7 +312,7 @@ export function openSellConfirm(tower) {
     <div class="confirm-box">
       <div class="confirm-icon">🎒</div>
       <div class="confirm-title">คืนป้อมเข้ากระเป๋า?</div>
-      <div class="confirm-text">${tower.type.toUpperCase()} เลเวล ${tower.level} จะถูกถอดออกจากสนามและกลับเข้ากระเป๋า</div>
+      <div class="confirm-text">${tower.type.toUpperCase()} เลเวล ${tower.level} จะกลับเข้ากระเป๋าที่เลเวล 1 ค่าอัปที่ใช้ไป ${tower.totalInvest || 0} จะไม่คืน</div>
       <div class="confirm-actions">
         <button class="confirm-btn confirm-btn-cancel" id="sellConfirmCancel">ยกเลิก</button>
         <button class="confirm-btn confirm-btn-danger" id="sellConfirmOk">ยืนยันคืนป้อม</button>

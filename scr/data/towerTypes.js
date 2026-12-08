@@ -177,7 +177,11 @@ function buildTowerTypes() {
     result[key] = { ...cfg };
     const evo = EVOLVE_OVERRIDES[key];
     if (evo) {
-      result[`${key}_evo1`] = { ...cfg, ...evo };
+      result[`${key}_evo1`] = {
+        ...cfg, ...evo,
+        damage: Math.round(cfg.damage * 1.15 * 100) / 100,
+        hp: Math.round(cfg.hp * 1.15 * 100) / 100,
+      };
     }
   }
   return result;
@@ -207,3 +211,8 @@ export const TOWER_MUZZLE = {
   breacher: () => ({ x: 28, y: 0, r: 2.2 }),
   prism_cannon: () => ({ x: 0, y: 0, r: 3.0 }),
 };
+
+export function canAttackAir(type) {
+  const target = TOWER_TYPES[type]?.target;
+  return target === "both" || target === "air";
+}

@@ -22,13 +22,20 @@ export function getBestTowerInPool(poolKey) {
   return best;
 }
 
-export async function rollGacha(poolKey, amount = 1) {
+export async function rollGacha(poolKey, amount = 1, options) {
   try {
-    const result = await api.rollGacha(poolKey, amount);
+    const result = await api.rollGacha(poolKey, amount, options);
     applyFullGameData(result.state);
     saveGame();
     return { ok: true, results: result.results.map(r => r.toUpperCase()) };
   } catch (err) {
     return { ok: false, message: err.message };
   }
+}
+
+
+export async function exchangeTower(poolKey, type) {
+  const result = await api.exchangeTower(poolKey, type);
+  applyFullGameData(result.state);
+  saveGame();
 }
