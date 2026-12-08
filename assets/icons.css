@@ -1,0 +1,23 @@
+.ico { display:inline-block; width:1em; height:1em; flex:none; background:currentColor; mask-image:url(art/interface.png); mask-size:22em 1em; mask-repeat:no-repeat; image-rendering:pixelated; }
+.i-skull { mask-position: -0em 0; }
+.i-grid { mask-position: -1em 0; }
+.i-shield { mask-position: -2em 0; }
+.i-coin { mask-position: -3em 0; }
+.i-gem { mask-position: -4em 0; }
+.i-gear { mask-position: -5em 0; }
+.i-play { mask-position: -6em 0; }
+.i-book { mask-position: -7em 0; }
+.i-target { mask-position: -8em 0; }
+.i-pin { mask-position: -9em 0; }
+.i-gift { mask-position: -10em 0; }
+.i-arrow { mask-position: -11em 0; }
+.i-back { mask-position: -12em 0; }
+.i-trophy { mask-position: -13em 0; }
+.i-turret { mask-position: -14em 0; }
+.i-chart { mask-position: -15em 0; }
+.i-timer { mask-position: -16em 0; }
+.i-plus { mask-position: -17em 0; }
+.i-check { mask-position: -18em 0; }
+.i-rank { mask-position: -19em 0; }
+.i-home { mask-position: -20em 0; }
+.i-pause { mask-position: -21em 0; }

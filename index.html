@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d100e">
+  <meta name="description" content="ตั้งป้อมป้องกันฐานจากฝูงซอมบี้ สุ่มกำลังเสริม และเอาชีวิตรอดให้นานที่สุดใน Zombies vs Towers">
+  <title>Zombies vs Towers · Deadgrid Arcade</title>
+  <link rel="icon" type="image/png" href="assets/art/favicon.png">
+  <link rel="preload" as="image" href="assets/art/outpost.webp">
+  <link rel="preload" as="font" href="assets/fonts/barlow-condensed-900.woff" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="assets/theme.css">
+  <link rel="stylesheet" href="assets/style.css">
+  <link rel="stylesheet" href="assets/gacha.css">
+  <link rel="stylesheet" href="assets/evolve.css">
+  <link rel="stylesheet" href="assets/player.css">
+  <link rel="stylesheet" href="assets/zombieskins.css">
+  <link rel="stylesheet" href="assets/achievements.css">
+  <link rel="stylesheet" href="assets/leaderboard.css">
+  <link rel="stylesheet" href="assets/mechanictip.css">
+  <link rel="stylesheet" href="assets/dailyReward.css">
+  <link rel="stylesheet" href="assets/dailyQuest.css">
+  <link rel="stylesheet" href="assets/sound.css">
+  <link rel="stylesheet" href="assets/ux.css">
+  <link rel="stylesheet" href="assets/vfx.css">
+  <link rel="stylesheet" href="assets/icons.css">
+  <link rel="stylesheet" href="assets/command.css">
+</head>
+<body data-view="base">
+<div id="appShell">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="wordmark" data-action="base" aria-label="Deadgrid Arcade กลับศูนย์บัญชาการ">
+        <span class="brand-mark"><i class="ico i-skull"></i></span>
+        <span class="wordmark-type">DEADGRID<small>ARCADE</small></span>
+      </button>
+      <nav class="topnav" aria-label="เมนูหลัก">
+        <button id="baseNav" data-action="base" aria-current="page"><i class="ico i-grid"></i>ศูนย์บัญชาการ</button>
+        <button data-action="profile"><i class="ico i-shield"></i>โปรไฟล์</button>
+      </nav>
+      <div class="wallet">
+        <span class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="money">100</b></span>
+        <span class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="diamond">0</b></span>
+      </div>
+      <button class="icon-button" id="setBtn" data-action="settings" title="ตั้งค่า" aria-label="ตั้งค่า"><i class="ico i-gear"></i></button>
+    </div>
+  </header>
+
+  <main id="baseView" class="base-content">
+    <section class="hero" aria-labelledby="gameTitle">
+      <div class="hero-copy">
+        <span class="survival"><i class="ico i-target"></i> SURVIVAL MODE</span>
+        <h1 id="gameTitle"><span>ZOMBIES</span><span><em>VS</em> TOWERS</span></h1>
+        <p>ตั้งป้อมให้มั่น หยุดฝูงซอมบี้ ปกป้องฐานของคุณ</p>
+        <div class="hero-actions">
+          <button class="primary-action" id="deployBtn" data-action="battle" disabled><i class="ico i-play"></i><span id="deployLabel">เข้าสนามรบ</span></button>
+          <button class="ghost-action" id="helpBtn" data-action="guide"><i class="ico i-book"></i>วิธีเล่น</button>
+        </div>
+      </div>
+      <div class="map-location"><i class="ico i-pin"></i><span>ฐานป่าสน</span></div>
+    </section>
+
+    <div class="command-grid">
+      <section class="operations" aria-labelledby="operationsTitle">
+        <div class="section-heading"><i class="ico i-grid"></i><h2 id="operationsTitle">ปฏิบัติการฐาน</h2><span class="heading-rule"></span></div>
+        <div class="operation-list">
+          <button class="operation op-supply" id="gachaBtn" data-action="gacha">
+            <span class="op-art"><img src="assets/art/supply-crate.webp" width="220" height="215" alt=""></span>
+            <span class="op-body"><strong>คลังเสบียง</strong><small>สุ่มป้อมเสริมกำลัง</small><i class="ico i-arrow"></i></span>
+          </button>
+          <button class="operation op-quest" data-action="quests">
+            <span class="op-art"><img src="assets/art/field-radio.webp" width="220" height="215" alt=""></span>
+            <span class="op-body"><strong>ภารกิจประจำวัน</strong><small>ทำภารกิจเพื่อรับรางวัล</small><i class="ico i-arrow"></i></span>
+          </button>
+          <button class="operation op-evolve" id="evolveBtn" data-action="evolve">
+            <span class="op-art"><img src="assets/art/power-core.webp" width="220" height="215" alt=""></span>
+            <span class="op-body"><strong>วิวัฒนาการ</strong><small>รวมป้อมเพื่อปลดล็อกร่างใหม่</small><i class="ico i-arrow"></i></span>
+          </button>
+        </div>
+      </section>
+      <section aria-labelledby="statsTitle">
+        <div class="section-heading"><i class="ico i-chart"></i><h2 id="statsTitle">บันทึกการรบ</h2><span class="heading-rule"></span></div>
+        <div class="record-panel">
+          <dl class="record-list">
+            <div><dt><i class="ico i-trophy"></i>ด่านสูงสุด</dt><dd id="bestWave">01</dd></div>
+            <div><dt><i class="ico i-skull"></i>ซอมบี้ที่กำจัด</dt><dd id="statZombiesKilled">0</dd></div>
+            <div><dt><i class="ico i-turret"></i>ป้อมประจำการ</dt><dd><span id="statTowersPlaced">0</span><small> / 10</small></dd></div>
+          </dl>
+          <button id="dailyGift" class="gift-link" data-action="daily"><i class="ico i-gift"></i><span id="giftLabel">เสบียงรายวัน</span><i class="ico i-arrow"></i></button>
+        </div>
+      </section>
+    </div>
+    <footer class="base-footer"><span class="save-state"><i class="ico i-check"></i>บันทึกในเครื่องอัตโนมัติ</span><button data-action="profile"><i class="ico i-shield"></i>โปรไฟล์ผู้เล่น</button></footer>
+  </main>
+
+  <main id="battleView" class="field-content" hidden>
+    <div class="field-top"><button class="back-button" data-action="base"><i class="ico i-back"></i>กลับฐาน</button><h1>สนามรบ</h1><span class="field-funds"><i class="ico i-coin"></i><b id="fieldMoney" aria-label="เหรียญ">100</b><i class="ico i-gem"></i><b id="fieldDiamonds" aria-label="เพชร">0</b></span><span class="field-status" id="fieldStatus">เตรียมการ</span></div>
+    <div class="field-layout">
+      <aside class="field-intel">
+        <h2 class="rail-title"><i class="ico i-target"></i>สถานะการรบ</h2>
+        <div class="wave-metrics"><div><small>ด่าน</small><b id="wave">01</b></div><div><small><i class="ico i-timer"></i> เวลา</small><b><span id="time">60</span><small>s</small></b></div></div>
+        <div class="threat-line"><span>ศัตรูที่เหลือ</span><b id="zombieLeft">0 / 0</b></div><div class="threat-track"><i id="hudThreatProgress"></i></div>
+        <p id="mode"></p>
+        <div class="field-help"><h3>วิทยุสนาม</h3><p id="battleAdvisorText">เลือกช่องว่างแล้ววางป้อมแรก</p><button class="text-button" data-action="guide"><i class="ico i-book"></i>เปิดคู่มือ</button></div>
+      </aside>
+      <div id="gameStage">
+        <canvas id="game" width="400" height="775" aria-label="สนามป้องกันฐาน เลือกตำแหน่งป้อมได้ในแผงจัดแนวป้อม"></canvas>
+        <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none"><div class="wave-preview-title">กำลังข้าศึกเวฟถัดไป</div><div id="wavePreviewList" class="wave-preview-list"></div></div>
+        <div id="targetQuickCard" class="focus-card" hidden><strong id="targetQuickName"></strong><span id="targetQuickMeta"></span><div class="threat-track"><i id="targetQuickHp"></i></div><button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย">×</button></div>
+      </div>
+      <aside class="field-controls">
+        <h2 class="rail-title"><i class="ico i-turret"></i>จัดแนวป้อม</h2>
+        <div class="slot-buttons" id="slotButtons" aria-label="ตำแหน่งบนสนาม"></div>
+        <div class="field-actions">
+          <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i>วางป้อม</button>
+          <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
+          <button class="ghost-action" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
+          <button class="ghost-action field-evolve" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+<div id="uxToast" class="ux-toast" role="status"></div>
+<div id="towerPopup" aria-label="เลือกป้อม">
+  <div class="tower-popup-panel">
+    <h2>เลือกป้อมประจำการ</h2><p id="placementHelp"></p>
+    <div id="towerList" class="tower-list"></div>
+    <button class="popup-close" id="towerPopupCloseBtn">ยกเลิก</button>
+  </div>
+</div>
+<div id="towerInspectPopup" style="display:none">
+  <div class="tower-inspect-panel"><h2 id="inspectTitle">รายละเอียดป้อม</h2><div id="inspectStats"></div></div>
+</div>
+<div id="helpOverlay" class="help-overlay" style="display:none">
+  <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด">×</button></div>
+    <ol class="guide-steps">
+      <li><strong>สร้างแนวป้องกัน</strong><p>แตะช่องว่างบนสนามหรือปุ่มวางป้อม แล้วเลือกป้อมจากคลัง ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม</p></li>
+      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน</p></li>
+      <li><strong>เสริมกำลัง</strong><p>แตะป้อมเพื่ออัปเกรดหรือคืนคลัง ใช้เหรียญจากการกำจัดศัตรูเพื่อสุ่มป้อมเพิ่ม</p></li>
+    </ol><p class="guide-note"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>
+  </div>
+</div>
+<div id="gachaPage" class="gacha-overlay"><div id="gachaContainer" class="gacha-box"></div></div>
+<noscript>โปรดเปิด JavaScript เพื่อเล่น Zombies vs Towers</noscript>
+<script type="module" src="scr/boot.js"></script>
+</body>
+</html>

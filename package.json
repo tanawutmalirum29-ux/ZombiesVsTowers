@@ -1,0 +1,18 @@
+{
+  "name": "zombies-vs-towers",
+  "version": "2.0.0",
+  "description": "A Thai-language, local-save tower defense game.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node devtools/consistency_check.js && node --test --test-isolation=none tests/game.test.js",
+    "test:e2e": "playwright test",
+    "deploy": "npm run build && node scripts/deploy.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "wrangler": "4.171.1"
+  }
+}
