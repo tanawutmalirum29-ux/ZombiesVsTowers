@@ -64,3 +64,73 @@ test("a challenge starts at the base and can resume from the same button after r
   await expect(page.locator("#battleView")).toBeVisible();
   await expect(page.locator("#mode")).toContainText("One Tower");
 });
+
+
+test("deploy waits for the decoded battlefield and reveals a painted first frame", async ({ page }) => {
+  let releaseArtwork;
+  const artworkGate = new Promise(resolve => { releaseArtwork = resolve; });
+  let artworkRequested;
+  const requested = new Promise(resolve => { artworkRequested = resolve; });
+  await page.route("**/assets/art/battlefield.webp", async route => {
+    artworkRequested();
+    await artworkGate;
+    await route.continue();
+  });
+
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const deploy = page.locator("#deployBtn");
+    await expect(deploy).toBeEnabled();
+    // The request must start from the lobby, before the player clicks.
+    await requested;
+    await page.evaluate(() => {
+      const battle = document.getElementById("battleView");
+      const canvas = document.getElementById("game");
+      const observer = new MutationObserver(() => {
+        if (battle.hidden) return;
+        observer.disconnect();
+        window.firstBattlePixels = Array.from(canvas.getContext("2d").getImageData(0, 0, 400, 320).data);
+      });
+      observer.observe(battle, { attributes: true, attributeFilter: ["hidden"] });
+    });
+    await deploy.click();
+    await expect(deploy).toHaveAttribute("aria-busy", "true");
+    await expect(deploy).toContainText("กำลังโหลดสนามรบ");
+    await expect(page.locator("#baseView")).toBeVisible();
+    await expect(page.locator("#battleView")).toBeHidden();
+    releaseArtwork();
+    await expect(page.locator("#battleView")).toBeVisible();
+    const matches = await page.evaluate(async () => {
+      const image = new Image();
+      image.src = new URL("assets/art/battlefield.webp", document.baseURI).href;
+      await image.decode();
+      const reference = document.createElement("canvas");
+      reference.width = 400;
+      reference.height = 775;
+      const ctx = reference.getContext("2d");
+      ctx.drawImage(image, 0, 0, 400, 775);
+      const expected = ctx.getImageData(0, 0, 400, 320).data;
+      return expected.every((value, i) => value === window.firstBattlePixels?.[i]);
+    });
+    expect(matches).toBe(true);
+    await expect(page.locator("#game")).toBeVisible();
+    await expect(page.locator("#startWaveBtn")).toBeDisabled();
+  } finally {
+    releaseArtwork();
+  }
+});
+
+test("failed battlefield artwork still allows a playable fallback map", async ({ page }) => {
+  await page.route("**/assets/art/battlefield.webp", route => route.abort());
+  await page.goto("/");
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toBeVisible();
+  const hasLane = await page.locator("#game").evaluate(canvas => {
+    const ctx = canvas.getContext("2d");
+    const edge = ctx.getImageData(10, 100, 1, 1).data;
+    const lane = ctx.getImageData(150, 100, 1, 1).data;
+    return edge[3] === 255 && lane[3] === 255 && edge[0] !== lane[0];
+  });
+  expect(hasLane).toBe(true);
+  await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+});

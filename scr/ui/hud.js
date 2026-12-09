@@ -34,7 +34,7 @@ export function updateUI() {
   write(ui.statZombiesKilled, state.totalZombiesKilled.toLocaleString("en-US"));
   write(ui.statTowersPlaced, state.towers.length);
   write(ui.giftLabel, shouldShowDailyRewardPopup() ? "รับเสบียงรายวัน" : "ดูเสบียงรายวัน");
-  write(ui.deployLabel, state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
+  write(ui.deployLabel, state.battleLoading ? "กำลังโหลดสนามรบ..." : state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
   if (!state.inBattle) return;
   write(ui.fieldMoney, ui.money.textContent);
   write(ui.fieldDiamonds, ui.diamond.textContent);
