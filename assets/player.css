@@ -114,15 +114,14 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   background: linear-gradient(90deg, #172019 12%, #142015fa 32%, #0d150a25 90%),
     url("art/outpost.webp") center 54% / cover;
 }
-.profile-promotion {
+.profile-rank-button {
   --crest-size: clamp(56px, 7vw, 84px);
-  display: inline-flex; flex: none; align-items: center; gap: clamp(5px, 1vw, 14px);
+  display: inline-grid; flex: none; place-items: center;
   padding: 7px 10px; font-size: clamp(12px, 1.1vw, 15px);
   color: var(--phosphor); border: 1px solid #63724f; border-radius: var(--r-md);
   background: radial-gradient(ellipse at top, #2c3829, #121b17 80%);
 }
-.profile-promotion:hover, .profile-promotion:focus-visible { border-color: var(--phosphor); }
-.profile-promotion > .i-arrow { font-size: .9em; }
+.profile-rank-button:hover, .profile-rank-button:focus-visible { border-color: var(--phosphor); }
 .rank-badge { display: inline-grid; flex: none; justify-items: center; gap: 2px; }
 .rank-art { position: relative; display: block; width: var(--crest-size, 48px); aspect-ratio: 1; }
 .rank-art img { display: block; width: 100%; height: 100%; }
@@ -192,14 +191,6 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   .rank-catalog-card { gap: 6px; padding: 8px; }
   .rank-catalog-card { --crest-size: 40px; }
 }
-#profileProgress {
-  display: block; width: 100%; height: 5px; margin-block-start: 6px; appearance: none;
-  border: 0; background: #45533d; color: var(--phosphor); accent-color: var(--phosphor);
-}
-#profileProgress::-webkit-progress-bar { background: #45533d; }
-#profileProgress::-webkit-progress-value { background: var(--phosphor); }
-#profileProgress::-moz-progress-bar { background: var(--phosphor); }
-#profileProgress[hidden] { display: none; }
 .profile-section-title {
   display: flex; align-items: center; gap: 12px;
   margin: 0 0 10px; font-size: clamp(17px, 1.6vw, 23px); line-height: 1.4;
@@ -293,7 +284,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   .profile-heading h1 { font-size: 24px; }
   .profile-heading .back-button { min-height: 36px; }
   .profile-identity { gap: 8px; padding: 6px 10px; }
-  .profile-promotion { --crest-size: 40px; gap: 4px; padding: 3px 5px; font-size: 10px; }
+  .profile-rank-button { --crest-size: 40px; padding: 3px 5px; font-size: 10px; }
   .profile-name-row { flex-wrap: nowrap; gap: 6px; }
   .profile-name-row h2 { font-size: 18px; }
   #editNameBtn { flex: none; min-height: 30px; padding: 2px 6px; font-size: 12px; }

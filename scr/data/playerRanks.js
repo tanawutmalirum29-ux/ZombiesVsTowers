@@ -48,7 +48,7 @@ export function getPlayerRank(data) {
   const stage = stages[index];
   const next = stages[index + 1];
   return {
-    ...stage, totalExp, nextName: next?.label, nextStage: next ? { ...next } : null,
+    ...stage, totalExp, nextName: next?.label,
     progress: next ? (totalExp - stage.requiredExp) / (next.requiredExp - stage.requiredExp) : 1,
   };
 }

@@ -45,13 +45,12 @@ export function createProfilePage() {
         <button class="back-button" id="closeProfileBtn"><i class="ico i-back"></i><span>กลับฐาน</span></button>
       </header>
       <section class="profile-identity" aria-labelledby="profileNameDisplay">
-        <button type="button" id="openRankInsigniaBtn" class="profile-promotion" aria-label="ดูยศทั้งหมด" aria-haspopup="dialog" aria-controls="playerRankPage"></button>
+        <button type="button" id="openRankInsigniaBtn" class="profile-rank-button" aria-label="ดูยศทั้งหมด" aria-haspopup="dialog" aria-controls="playerRankPage"></button>
         <div class="profile-player">
           <div class="profile-name-row">
             <h2 id="profileNameDisplay"></h2>
             <button id="editNameBtn">แก้ไขชื่อ</button>
           </div>
-          <progress id="profileProgress" max="1"></progress>
         </div>
       </section>
       <section aria-labelledby="profileStatsTitle">
@@ -249,16 +248,10 @@ export function refreshProfileUI() {
   const name = document.getElementById("profileNameDisplay");
   name.textContent = name.title = playerData.name;
   const rank = getPlayerRank(playerData);
-  const next = rank.nextStage;
-  const promotion = document.getElementById("openRankInsigniaBtn");
-  promotion.innerHTML = rankBadge(rank) + (next ? icon("arrow") + rankBadge(next) : "");
-  promotion.title = next ? `${rank.label} → ${next.label}` : `${rank.label} · ยศสูงสุด`;
-  promotion.setAttribute("aria-label", `ดูยศทั้งหมด · ${promotion.title}`);
-  const progress = document.getElementById("profileProgress");
-  progress.hidden = !rank.nextName;
-  progress.value = rank.progress;
-  if (rank.nextName) progress.setAttribute("aria-label", `ความก้าวหน้าสู่${rank.nextName}`);
-  else progress.removeAttribute("aria-label");
+  const badge = document.getElementById("openRankInsigniaBtn");
+  badge.innerHTML = rankBadge(rank);
+  badge.title = rank.label;
+  badge.setAttribute("aria-label", `ดูยศทั้งหมด · ${rank.label}`);
   document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned.toLocaleString();
   document.getElementById("profileBestWave").textContent = playerData.bestWave;
   document.getElementById("profilePrestige").textContent = playerData.prestigeLevel || 0;

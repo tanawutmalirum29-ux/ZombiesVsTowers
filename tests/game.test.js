@@ -374,11 +374,7 @@ test("all 71 star thresholds promote and demote exactly at their EXP boundary", 
       assert.equal(rank.label, expected.label);
       assert.equal(rank.totalExp, total);
       assert.equal(catalog.find(entry => entry.status === "current").label, rank.label);
-      const next = catalog.find(entry => entry.next);
-      assert.equal(next?.label, rank.nextName);
-      assert.equal(rank.nextStage?.insignia, next?.insignia);
-      assert.equal(rank.nextStage?.tier, next?.tier);
-      assert.equal(rank.nextStage?.stars, next?.stars);
+      assert.equal(catalog.find(entry => entry.next)?.label, rank.nextName);
       assert.equal(rank.progress, rank.nextName ? (total - expected.requiredExp) /
         (catalog.find(entry => entry.next).requiredExp - expected.requiredExp) : 1);
     }
