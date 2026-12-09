@@ -46,6 +46,20 @@ function drawSlots(ctx) {
   ctx.restore();
 }
 
+// Synchronous initial paint: no wave timers, spawns, or simulation updates.
+export function drawInitialBattlefield() {
+  const { canvas, ctx } = canvasRef;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  try {
+    drawMapTheme();
+    drawSlots(ctx);
+    for (const tower of state.towers) tower.draw(ctx);
+  } finally {
+    ctx.restore();
+  }
+}
+
 function frame(time) {
   requestAnimationFrame(frame);
   const elapsed = Math.max(0, (time - state.lastTime) / 1000);

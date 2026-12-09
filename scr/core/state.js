@@ -17,6 +17,7 @@ export const WAVE_PREP_TIME = 3;
 // ถ้าต้องการค่าเดิมไว้ทดสอบ เปลี่ยนสองบรรทัดนี้ได้เลย หรือใช้ dev tool "เพิ่มเงิน/เพชร" แทน
 export const state = {
   inBattle: false,
+  battleLoading: false,
   planning: true,
   modalOpen: false,
   isGameOver: false,

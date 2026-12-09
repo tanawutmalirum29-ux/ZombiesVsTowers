@@ -2,7 +2,8 @@ import { state, buildSlotLayout } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
 import { loadTowerSprites, loadZombieSprites, loadResourceSprites } from "./render/outpostSprites.js";
-import { startGameLoop } from "./core/gameLoop.js";
+import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
+import { loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, updateUI } from "./ui/hud.js";
@@ -35,6 +36,7 @@ export async function init() {
 
   loadPlayerData();
   ensurePlayerDataShape();
+  loadBattlefield();
   loadTowerSprites();
   loadZombieSprites();
   loadResourceSprites();
@@ -68,9 +70,37 @@ export async function init() {
   startGameLoop();
 }
 
-function switchView(battle) {
+let battlefieldShown = false;
+
+async function switchView(battle) {
   closeProfilePage();
-  if (state.inBattle === battle) return;
+  if (state.inBattle === battle || state.battleLoading) return;
+  if (battle) {
+    const deploy = document.getElementById("deployBtn");
+    const challenge = document.getElementById("openChallengeBtn");
+    state.battleLoading = true;
+    deploy.disabled = true;
+    challenge.disabled = true;
+    deploy.setAttribute("aria-busy", "true");
+    updateUI();
+    try {
+      await loadBattlefield();
+      // Paint before removing hidden. This also works when the RAF is paused by a dialog.
+      // Retain the last complete frame when resuming a live battle.
+      if (!battlefieldShown || state.planning) drawInitialBattlefield();
+      battlefieldShown = true;
+    } catch (error) {
+      console.error("Battlefield rendering failed", error);
+      showToast("เปิดสนามรบไม่สำเร็จ ลองอีกครั้ง", "#ffc575");
+      return;
+    } finally {
+      state.battleLoading = false;
+      deploy.disabled = false;
+      challenge.disabled = false;
+      deploy.removeAttribute("aria-busy");
+      updateUI();
+    }
+  }
   state.inBattle = battle;
   state.lastTime = performance.now();
   if (!battle) flushPlayTime();
