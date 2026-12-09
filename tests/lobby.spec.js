@@ -53,7 +53,7 @@ test("rank name and insignia open the full rank catalog and restore profile focu
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({ level: 6, exp: 41 })));
   await page.reload();
-  await page.locator(".topnav [data-action=profile]").click();
+  await page.getByRole("button", { name: "โปรไฟล์ผู้เล่น", exact: true }).click();
   const profile = page.locator("#profilePage");
   const catalog = page.getByRole("dialog", { name: "ยศทั้งหมด" });
   for (const [width, height] of [[834, 1050], [390, 640], [280, 320], [568, 320]]) {
