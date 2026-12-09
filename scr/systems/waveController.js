@@ -2,7 +2,7 @@ import { state, WAVE_TIME_LIMIT } from "../core/state.js";
 import { flushPlayTime } from "../core/playTime.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
-import { buildSpawnSchedule } from "./waveGenerator.js";
+import { buildSpawnSchedule, LAST_SPAWN_TIME } from "./waveGenerator.js";
 import { calcRewardByWave } from "./waveScaling.js";
 import { Zombie } from "../entities/Zombie.js";
 import { updateUI } from "../ui/hud.js";
@@ -92,9 +92,13 @@ export async function spawnWave() {
   state.waveStarting = true;
   state.waveTimeLeft = WAVE_TIME_LIMIT;
   try {
+    flushPlayTime();
     const data = await api.startWave();
     if (field !== state || currentRun !== runId) return;
-    state.spawnQueue = buildSpawnSchedule(data.wave, data.enemies);
+    state.challengeSession = data.challengeSession || null;
+    const deadline = state.challengeSession?.timeLimitSeconds;
+    const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
+    state.spawnQueue = buildSpawnSchedule(data.wave, data.enemies, lastSpawn);
     state.spawnElapsed = 0;
     state.zombiesTotalThisWave = state.spawnQueue.length;
     state.zombiesPendingSpawn = state.spawnQueue.length;
@@ -138,9 +142,9 @@ export async function completeWaveOnServer(onDone) {
     applyFullGameData(result.state);
     state.nextWavePreview = result.nextWavePreview || [];
     saveGame();
-    showWaveRewards(result.state.wave - 1, result.waveLoot, result.firstClearDiamonds);
+    showWaveRewards(result.state.wave - 1, result.waveLoot, result.firstClearDiamonds, result.challengeCleared);
     if (result.airSupplyGranted) showToast("ได้รับป้อมยิงเร็ว 1 ตัว จัดป้อมยิงอากาศก่อนเริ่มเวฟ 12");
-    onDone?.();
+    await onDone?.();
     updateUI();
   } catch (error) {
     if (state !== field) return;
@@ -152,5 +156,5 @@ export async function completeWaveOnServer(onDone) {
 export async function clearWaveInstantFull() {
   if (state.isGameOver || state.waveCompleting) return;
   state.waveCompleting = true;
-  await completeWaveOnServer(() => { resetWave(); spawnWave(); });
+  await completeWaveOnServer(async () => { resetWave(); await spawnWave(); });
 }

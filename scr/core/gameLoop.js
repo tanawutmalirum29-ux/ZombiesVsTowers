@@ -73,14 +73,14 @@ function frame(time) {
   const dt = Math.min(elapsed, 0.1) * devState.GAME_SPEED;
   if (!state.planning) {
     recordPlayTime(Math.min(elapsed, 0.1));
-    const deadline = state.challengeSession?.timeLimitSeconds;
-    if (deadline && state.totalPlayTime >= deadline && !state.waveCompleting) {
+    const deadline = state.challengeSession?.waveDeadline;
+    if (deadline != null && state.totalPlayTime >= deadline && !state.waveCompleting) {
       failWave();
       return;
     }
     if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
-      const needsAir = state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+      const needsAir = !state.challengeSession && state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
       if (needsAir) {
         hideWavePreview(true);
         state.wavePrepping = false;

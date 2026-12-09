@@ -47,8 +47,9 @@ export function updateUI() {
   const session = state.challengeSession;
   const challenge = CHALLENGES[session?.id];
   const clock = session?.timeLimitSeconds;
-  const timer = clock ? ` · เหลือ ${Math.max(0, Math.ceil(clock - state.totalPlayTime))} วิ` : "";
-  write(ui.mode, challenge ? `${challenge.name} · ระดับ ${session.level} · ${session.wavesCompleted}/${session.waves} เวฟ${timer}` : "");
+  const remaining = session?.waveDeadline == null ? clock : session.waveDeadline - state.totalPlayTime;
+  const timer = clock ? ` · เหลือ ${Math.max(0, Math.ceil(remaining))} วิ` : "";
+  write(ui.mode, challenge ? `${challenge.name} · เลเวล ${session.level} · ผ่านรอบนี้ ${session.wavesCompleted}${timer}` : "");
   const lockedType = session?.allowedTowerType;
   ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length || Boolean(lockedType && !state.towerInventory[lockedType]);
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
