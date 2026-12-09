@@ -73,7 +73,7 @@ export function shuffleArray(arr) {
 
 export const LAST_SPAWN_TIME = 48;
 
-export function buildSpawnSchedule(wave, enemies) {
+export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIME) {
   const queue = [];
   for (const [groupIndex, enemy] of enemies.entries()) {
     for (let i = 0; i < enemy.count; i++) queue.push({ enemy, groupIndex, at: 0 });
@@ -93,8 +93,8 @@ export function buildSpawnSchedule(wave, enemies) {
     elapsed += spacing * (0.4 + Math.random() * 0.8);
     queue[i].at = elapsed;
   }
-  if (elapsed > LAST_SPAWN_TIME) {
-    for (const entry of queue) entry.at = entry.at / elapsed * LAST_SPAWN_TIME;
+  if (elapsed > lastSpawnTime) {
+    for (const entry of queue) entry.at = entry.at / elapsed * lastSpawnTime;
   }
   return queue;
 }

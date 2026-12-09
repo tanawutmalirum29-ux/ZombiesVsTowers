@@ -72,10 +72,10 @@ test("a challenge starts with its own kit, exits immediately and leaves a paused
   await start.click();
   await chooser.getByRole("button", { name: "ปิด" }).click();
   await start.click();
-  await chooser.getByRole("button", { name: "เล่น No Upgrade ระดับ 3" }).click();
+  await chooser.getByRole("button", { name: "เล่น No Upgrade เลเวล 25" }).click();
   await expect(chooser).toBeHidden();
-  await expect(page.locator("#mode")).toContainText("No Upgrade · ระดับ 3 · 0/11 เวฟ");
-  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(page.locator("#mode")).toContainText("No Upgrade · เลเวล 25 · ผ่านรอบนี้ 0");
+  await expect(page.locator("#wave")).toHaveText("25");
   await expect(page.locator("#slotCount")).toHaveText("0 / 10");
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
   await page.locator("#quickBuildBtn").click();
@@ -110,7 +110,7 @@ test("One Tower locks the first choice and reloading starts a fresh attempt", as
   await expect(page.locator("#wave")).toHaveText("01");
 });
 
-test("the final challenge wave returns to the mission board and pays exactly once", async ({ page }) => {
+test("challenge levels continue past ten, bank rewards and resume the checkpoint", async ({ page }) => {
   await page.goto("/");
   await page.locator("#openChallengeBtn").click();
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
@@ -120,19 +120,31 @@ test("the final challenge wave returns to the mission board and pays exactly onc
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
     const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
-    for (let n = 0; n < 10; n++) await clearWaveInstantFull();
+    for (let n = 0; n < 12; n++) await clearWaveInstantFull();
   });
-  await expect(chooser.locator(".mission-result")).toContainText("ผ่านภารกิจ · Speedrun");
-  await expect(chooser.locator(".mission-record").last()).toContainText("คะแนน");
-  await expect(chooser.getByRole("button", { name: "เล่น Speedrun ระดับ 2" })).toBeVisible();
-  await expect(chooser.getByRole("button", { name: "เล่น One Tower ระดับ 1" })).toBeVisible();
-  await chooser.getByRole("button", { name: "ปิด" }).click();
-  await expect(page.locator("#money")).toHaveText("1,900");
-  await expect(page.locator("#diamond")).toHaveText("10");
-  await page.locator("#deployBtn").click();
+  await expect(chooser).toBeHidden();
+  await expect(page.locator("#wave")).toHaveText("13");
+  await expect(page.locator("#mode")).toContainText("เลเวล 13");
+  await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
+  const bank = await page.evaluate(async () => {
+    const { getChallengeDefinition } = await import("/scr/data/challenges.js");
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    let money = 100, diamonds = 0;
+    for (let n = 1; n <= 12; n++) {
+      const definition = getChallengeDefinition("speedrun", n);
+      money += definition.rewardMoney;
+      diamonds += definition.rewardDiamonds;
+    }
+    return { actual: [row.money, row.diamonds, row.challenge_progress.speedrun], expected: [money, diamonds, 12] };
+  });
+  expect(bank.actual).toEqual(bank.expected);
+  await page.reload();
+  await page.locator("#openChallengeBtn").click();
+  await expect(chooser.locator(".mission-record").last()).toContainText("เลเวล 12");
+  await expect(chooser.getByRole("button", { name: "เล่น One Tower เลเวล 1" })).toBeVisible();
+  await chooser.getByRole("button", { name: "เล่น Speedrun เลเวล 13" }).click();
+  await expect(page.locator("#wave")).toHaveText("13");
   await expect(page.locator("#slotCount")).toHaveText("0 / 10");
-  await expect(page.locator("#startWaveBtn")).toBeDisabled();
-  await expect(page.locator("#wave")).toHaveText("01");
 });
 
 test("the arena timer ends Speedrun mid-wave without retreating the campaign", async ({ page }) => {
@@ -143,14 +155,14 @@ test("the arena timer ends Speedrun mid-wave without retreating the campaign", a
   await page.reload();
   await page.locator("#openChallengeBtn").click();
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
-  await chooser.getByRole("button", { name: "เล่น Speedrun ระดับ 3" }).click();
-  await expect(page.locator("#mode")).toContainText("195 วิ");
+  await chooser.getByRole("button", { name: "เล่น Speedrun เลเวล 25" }).click();
+  await expect(page.locator("#mode")).toContainText("45 วิ");
   await page.locator("#quickBuildBtn").click();
   await page.locator("#towerList button").first().click();
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
     const { recordPlayTime } = await import("/scr/core/playTime.js");
-    for (let n = 0; n < 13; n++) recordPlayTime(15);
+    for (let n = 0; n < 3; n++) recordPlayTime(15);
   });
   await expect(chooser.locator(".mission-result")).toContainText("หมดเวลาภารกิจ");
   await chooser.getByRole("button", { name: "ปิด" }).click();

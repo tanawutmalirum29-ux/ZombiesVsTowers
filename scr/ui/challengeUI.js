@@ -13,19 +13,18 @@ function missionCard(mission) {
   return `<article class="challenge-card" data-mission="${mission.id}">
     <div class="mission-art" aria-hidden="true"><i class="mission-emblem"></i></div>
     <div class="mission-body">
-      <div class="mission-heading"><h3 lang="en">${mission.name}</h3><span>ระดับ <b>${mission.level}</b></span></div>
+      <div class="mission-heading"><h3 lang="en">${mission.name}</h3><span>เลเวล <b>${mission.level}</b></span></div>
       <p class="mission-rule">${mission.description}</p>
       <div class="mission-kit">${icon("store")}<span>${kit}</span></div>
       <div class="mission-track">
-        ${mission.nextLevelAt ? `<label for="track-${mission.id}">เวฟสะสมสู่ระดับ ${mission.level + 1}<b>${mission.wavesCleared} / ${mission.nextLevelAt}</b></label>
-          <progress id="track-${mission.id}" max="${mission.nextLevelAt}" value="${mission.wavesCleared}"></progress>`
-          : `ระดับสูงสุด · ผ่านสะสม ${mission.wavesCleared} เวฟ`}
+        <label>ผ่านแล้ว <b>${mission.wavesCleared.toLocaleString("th-TH")} เลเวล</b></label>
+        <small>ผ่านเลเวลนี้เพื่อไปเลเวล ${mission.level + 1} · ไม่มีเพดาน${mission.boss ? " · เวฟบอส" : ""}</small>
       </div>
-      <details class="mission-notes"><summary>แผนสนาม · ${mission.waves} เวฟ</summary>
-        <p>เหรียญจากศัตรู ×${mission.rewardMultiplier} ใช้เฉพาะในรอบนี้ · คะแนนตั้งต้น ${mission.scoreBase.toLocaleString("th-TH")} ลดลง 20 คะแนนต่อวินาทีที่เล่น</p>
+      <details class="mission-notes"><summary>รายละเอียดเลเวล</summary>
+        <p>เหรียญจากศัตรู ×${mission.rewardMultiplier} ใช้เฉพาะสนามนี้ · บอสทุก 10 เลเวล · คะแนนตั้งต้น ${mission.scoreBase.toLocaleString("th-TH")} ลดลง 20 คะแนนต่อวินาทีที่เล่น</p>
       </details>
-      <div class="mission-loot"><span>รางวัลจบรอบ</span>${rewardAmounts(mission.rewardMoney, mission.rewardDiamonds)}</div>
-      <button type="button" class="mission-launch" data-play="${mission.id}" aria-label="เล่น ${mission.name} ระดับ ${mission.level}">${icon("play")} เข้าสนาม</button>
+      <div class="mission-loot"><span>รางวัลผ่านเลเวล</span>${rewardAmounts(mission.rewardMoney, mission.rewardDiamonds)}</div>
+      <button type="button" class="mission-launch" data-play="${mission.id}" aria-label="เล่น ${mission.name} เลเวล ${mission.level}">${icon("play")} เข้าสนาม</button>
     </div>
   </article>`;
 }
@@ -35,8 +34,8 @@ function resultBanner(result) {
   const mission = getChallengeDefinition(result.id, result.level);
   const detail = result.success ? `${recordLine(result)} · รับ ${rewardAmounts(result.rewardMoney, result.rewardDiamonds)}` : result.reason;
   return `<section class="mission-result" role="status">${icon(result.success ? "trophy" : "shield")}
-    <div><strong>${result.success ? "ผ่านภารกิจ" : "จบรอบ"} · ${mission.name} · ระดับ ${mission.level}</strong>
-    <p>${result.wavesCompleted}/${mission.waves} เวฟ · ${detail}</p></div></section>`;
+    <div><strong>${result.success ? "ผ่านเลเวล" : "จบรอบ"} · ${mission.name} · เลเวล ${mission.level}</strong>
+    <p>ผ่านรอบนี้ ${result.wavesCompleted} เลเวล · ${detail}</p></div></section>`;
 }
 
 export async function openChallengePage(enterBattle, result = null) {
@@ -48,9 +47,9 @@ export async function openChallengePage(enterBattle, result = null) {
   overlay.innerHTML = `<div class="panel challenge-panel menu-panel">
     ${dialogHeader("โหมดท้าทาย", "closeChallengeBtn")}
     ${resultBanner(result)}
-    <p id="challengeStatus" role="status">ทุกรอบเริ่มที่เวฟ 1 บนสนามว่าง เวฟที่ผ่านจะสะสมเพื่อเพิ่มระดับเฉพาะภารกิจนั้นในรอบถัดไป</p>
+    <p id="challengeStatus" role="status">แต่ละเวฟคือหนึ่งเลเวล เล่นต่อได้ไม่จำกัด เมื่อกลับมาเล่นจะเริ่มจากเลเวลล่าสุดที่ยังไม่ผ่านบนสนามว่าง ความคืบหน้าแยกตามภารกิจ</p>
     <div id="challengeList"></div>
-    <section class="mission-records"><h3>${icon("trophy")} สถิติระดับสูงสุดที่ผ่าน</h3><div id="challengeLeaderboard"></div></section>
+    <section class="mission-records"><h3>${icon("trophy")} สถิติเลเวลสูงสุดที่ผ่าน</h3><div id="challengeLeaderboard"></div></section>
   </div>`;
   document.body.append(overlay);
   let starting = false;
@@ -67,9 +66,9 @@ export async function openChallengePage(enterBattle, result = null) {
       list.innerHTML = challenges.map(missionCard).join("");
       const records = challenges.filter(mission => mission.best || mission.legacyBest);
       board.innerHTML = records.length ? records.map(mission => `<div class="mission-record">
-        <b>${mission.name}</b><span>${mission.best ? `ระดับ ${mission.best.challengeLevel} · ${recordLine(mission.best)}` : ""}</span>
-        ${mission.legacyBest ? `<small>ก่อนแยกระดับ · ${recordLine(mission.legacyBest)}</small>` : ""}
-      </div>`).join("") : "<p>ผ่านภารกิจครบทุกเวฟเพื่อบันทึกคะแนนแรก</p>";
+        <b>${mission.name}</b><span>${mission.best ? `เลเวล ${mission.best.challengeLevel} · ${recordLine(mission.best)}` : ""}</span>
+        ${mission.legacyBest ? `<small>สถิติระบบเดิม · ${recordLine(mission.legacyBest)}</small>` : ""}
+      </div>`).join("") : "<p>ผ่านเลเวลแรกเพื่อบันทึกคะแนน</p>";
     } catch (error) {
       status.textContent = error.message;
     }

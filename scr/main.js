@@ -111,7 +111,7 @@ async function switchView(battle, mission = null) {
       }
       const rewards = state.lastWaveRewards;
       hideWavePreview();
-      if (rewards) showWaveRewards(rewards.wave, rewards.loot, rewards.bonus);
+      if (rewards) showWaveRewards(rewards.wave, rewards.loot, rewards.bonus, rewards.challengeClear);
       if (state.wavePrepping) showWavePreview();
       // Paint before removing hidden. This also works when the RAF is paused by a dialog.
       // Retain the last complete frame when resuming a live battle.
