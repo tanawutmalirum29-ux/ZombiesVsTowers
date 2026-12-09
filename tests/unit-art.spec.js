@@ -136,6 +136,14 @@ test("the wardrobe lists every field portrait and equips a single zombie variant
   expect(roster.types).toEqual(roster.roster);
   expect(roster.pictures).toBe(roster.roster.length);
   await expect(page.locator("#zombieTabs .enemy-traits > i")).toHaveCount(2 * roster.roster.length);
+  const styles = await page.locator("#zombieTabs .enemy-traits").evaluateAll(pairs => pairs.map(pair => {
+    const [movement, attack] = pair.children;
+    return [getComputedStyle(movement).backgroundPositionX, getComputedStyle(attack).backgroundColor];
+  }));
+  expect(new Set(styles.map(([movement]) => movement)).size).toBe(6);
+  expect(new Set(styles.map(([, attack]) => attack)).size).toBe(3);
+  await expect(page.locator("#zombieTabs [data-type=armored_ground]")).toHaveAccessibleName(/เดินช้า · ประชิด ดาเมจแรง/);
+  await expect(page.locator("#zombieTabs [data-type=air_gunship]")).toHaveAccessibleName(/บินช้า · ระยะไกล ดาเมจปานกลาง/);
   await page.locator(".trait-guide summary").click();
   await expect(page.locator(".trait-guide")).toContainText("ระยะไกล");
   await page.locator(".trait-guide summary").click();
@@ -143,6 +151,7 @@ test("the wardrobe lists every field portrait and equips a single zombie variant
   const portrait = page.locator("#zombieTabs [data-type=air_swarm] canvas");
   const initial = await portrait.evaluate(canvas => canvas.toDataURL());
   await expect(page.locator("#zombieTypeName .i-air")).toBeVisible();
+  await expect(page.locator("#zombieTypeName .enemy-traits")).toHaveAccessibleName("บินเร็ว · ประชิด ดาเมจเบา");
   await expect(page.locator("#zombieTypeName .i-damage")).toBeVisible();
   await page.locator('.zombie-equip-btn[data-name="Songkran"]').click();
   await expect(page.locator('.zombie-card.equipped')).toHaveAttribute("data-name", "Songkran");

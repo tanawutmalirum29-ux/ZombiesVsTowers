@@ -4,7 +4,7 @@ import { ZOMBIE_TYPES, zombieSkinsFor } from "../render/zombieSkins/index.js";
 import { equipZombieSkin } from "../systems/unlockSystem.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { icon } from "./gameIcons.js";
-import { ATTACK_SYMBOL, attackLabel, movementLabel, zombieTraits } from "./zombieLabels.js";
+import { zombieTraitGuide, zombieTraits } from "./zombieLabels.js";
 import { animateZombiePreview, drawZombiePortrait } from "./zombiePreview.js";
 import { showToast } from "./toast.js";
 
@@ -40,8 +40,7 @@ export function openZombieSkinPage() {
       <div class="zombie-scroll-area">
         <div class="zombie-tabs" id="zombieTabs" role="group" aria-label="เลือกชนิดซอมบี้"></div>
         <details class="trait-guide"><summary>ความหมายสัญลักษณ์</summary>
-          <div>${Object.entries(movementLabel).map(([type, label]) => `<span>${icon(type)} ${label}</span>`).join("")}
-          ${Object.entries(attackLabel).map(([mode, label]) => `<span>${icon(ATTACK_SYMBOL[mode])} ${label}</span>`).join("")}</div>
+          ${zombieTraitGuide()}
         </details>
         <h3 id="zombieTypeName"></h3>
         <div class="zombie-grid" id="zombieGrid"></div>
@@ -68,10 +67,11 @@ function renderTabs(overlay) {
   const tabs = overlay.querySelector("#zombieTabs");
   tabs.innerHTML = ZOMBIE_TYPES.map((type) => {
     const cfg = ENEMY_BASE[type];
-    const label = `${cfg.name} · ${movementLabel[cfg.type]} · ${attackLabel[cfg.attackMode]}`;
+    const traits = zombieTraits(cfg);
+    const label = `${cfg.name} · ${traits.label}`;
     return `<button class="zombie-tab" data-type="${type}" aria-label="${label}" title="${label}" aria-pressed="${type === activeType}">
       <canvas width="68" height="60" aria-hidden="true"></canvas>
-      ${zombieTraits(cfg.type, cfg.attackMode)}
+      ${traits.html}
     </button>`;
   }).join("");
 
@@ -92,7 +92,7 @@ function renderGrid(overlay) {
   const grid = overlay.querySelector("#zombieGrid");
   const type = activeType;
   const cfg = ENEMY_BASE[type];
-  overlay.querySelector("#zombieTypeName").innerHTML = `${cfg.name} ${zombieTraits(cfg.type, cfg.attackMode)}`;
+  overlay.querySelector("#zombieTypeName").innerHTML = `${cfg.name} ${zombieTraits(cfg).html}`;
   const owned = playerData.zombieSkin.owned[type] || [];
   const equipped = playerData.zombieSkin.equipped[type] || "default";
 
