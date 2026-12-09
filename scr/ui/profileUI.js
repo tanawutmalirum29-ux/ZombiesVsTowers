@@ -45,17 +45,12 @@ export function createProfilePage() {
         <button class="back-button" id="closeProfileBtn"><i class="ico i-back"></i><span>กลับฐาน</span></button>
       </header>
       <section class="profile-identity" aria-labelledby="profileNameDisplay">
-        <button type="button" id="openRankInsigniaBtn" class="profile-emblem" aria-label="ดูยศทั้งหมดจากตราประจำยศ" aria-haspopup="dialog" aria-controls="playerRankPage" title="ดูยศทั้งหมด"><img id="profileInsignia" width="48" height="48" alt=""></button>
+        <button type="button" id="openRankInsigniaBtn" class="profile-rank-button" aria-label="ดูยศทั้งหมด" aria-haspopup="dialog" aria-controls="playerRankPage"></button>
         <div class="profile-player">
           <div class="profile-name-row">
             <h2 id="profileNameDisplay"></h2>
             <button id="editNameBtn">แก้ไขชื่อ</button>
           </div>
-          <button type="button" class="profile-rank" id="openRankListBtn" aria-haspopup="dialog" aria-controls="playerRankPage" title="แตะเพื่อดูยศทั้งหมด">
-            <span>ยศ <strong id="profileRankName"></strong> <span id="profileRankStars"></span> <i class="ico i-arrow" aria-hidden="true"></i></span>
-            <small id="profileRankNext"></small>
-          </button>
-          <progress id="profileProgress" max="1"></progress>
         </div>
       </section>
       <section aria-labelledby="profileStatsTitle">
@@ -134,7 +129,6 @@ export function createProfilePage() {
   document.body.appendChild(editOverlay);
 
   document.getElementById("openRankInsigniaBtn").addEventListener("click", openPlayerRankPage);
-  document.getElementById("openRankListBtn").addEventListener("click", openPlayerRankPage);
   document.getElementById("editNameBtn").addEventListener("click", openEditNamePopup);
   document.getElementById("saveProfileBtn").addEventListener("click", saveProfileName);
   document.getElementById("cancelEditNameBtn").addEventListener("click", closeEditNamePopup);
@@ -148,7 +142,15 @@ export function createProfilePage() {
 }
 
 function rankStars(rank) {
-  return `<span class="rank-stars rank-stars--${rank.tier}" role="img" aria-label="${rank.stars} ${rank.starName}">${"★".repeat(rank.stars)}</span>`;
+  const marks = rank.tier === "rainbow" ? "" : "★".repeat(rank.stars);
+  return `<span class="rank-stars rank-stars--${rank.tier}" data-stars="${rank.stars}" role="img" aria-label="${rank.stars} ${rank.starName}">${marks}</span>`;
+}
+
+function rankBadge(rank) {
+  return `<span class="rank-badge rank-badge--${rank.tier}" title="${rank.label}">
+    <span class="rank-art"><img src="assets/art/ranks/${rank.insignia}.png" width="48" height="48" alt="${rank.name}"></span>
+    ${rankStars(rank)}
+  </span>`;
 }
 
 function openPlayerRankPage() {
@@ -172,9 +174,9 @@ function openPlayerRankPage() {
       <p class="rank-catalog-next">${next ? `ขั้นถัดไป ${next.label} · ต้องการอีก ${format(next.remainingExp)} EXP` : "คุณได้รับยศสูงสุดแล้ว"}</p>
       <ol class="rank-catalog-list">
         ${ranks.map(rank => `<li class="rank-catalog-card" data-rank-status="${rank.status}" ${rank.status === "current" ? 'aria-current="true"' : ""}>
-          <img src="assets/art/ranks/${rank.insignia}.png" width="48" height="48" alt="">
+          ${rankBadge(rank)}
           <div class="rank-catalog-info">
-            <h3>${rank.name} ${rankStars(rank)}</h3>
+            <h3>${rank.name}</h3>
             <p>${format(rank.requiredExp)} EXP สะสม</p>
             <span class="rank-catalog-state">${rank.status === "locked" ? icon("lock") : icon("check")} ${labels[rank.status]}${rank.next ? " · ขั้นถัดไป" : ""}</span>
           </div>
@@ -246,17 +248,10 @@ export function refreshProfileUI() {
   const name = document.getElementById("profileNameDisplay");
   name.textContent = name.title = playerData.name;
   const rank = getPlayerRank(playerData);
-  document.getElementById("profileInsignia").src = `assets/art/ranks/${rank.insignia}.png`;
-  document.getElementById("profileRankName").textContent = rank.name;
-  document.getElementById("profileRankStars").innerHTML = rankStars(rank);
-  document.getElementById("openRankInsigniaBtn").setAttribute("aria-label", `ดูยศทั้งหมด · ${rank.label}`);
-  document.getElementById("openRankListBtn").setAttribute("aria-label", `ดูยศทั้งหมด · ยศปัจจุบัน ${rank.label}`);
-  document.getElementById("profileRankNext").textContent = rank.nextName ? `ขั้นถัดไป · ${rank.nextName}` : "ยศสูงสุด";
-  const progress = document.getElementById("profileProgress");
-  progress.hidden = !rank.nextName;
-  progress.value = rank.progress;
-  if (rank.nextName) progress.setAttribute("aria-label", `ความก้าวหน้าสู่${rank.nextName}`);
-  else progress.removeAttribute("aria-label");
+  const badge = document.getElementById("openRankInsigniaBtn");
+  badge.innerHTML = rankBadge(rank);
+  badge.title = rank.label;
+  badge.setAttribute("aria-label", `ดูยศทั้งหมด · ${rank.label}`);
   document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned.toLocaleString();
   document.getElementById("profileBestWave").textContent = playerData.bestWave;
   document.getElementById("profilePrestige").textContent = playerData.prestigeLevel || 0;
