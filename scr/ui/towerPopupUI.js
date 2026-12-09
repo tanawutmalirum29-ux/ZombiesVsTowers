@@ -13,6 +13,7 @@ import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
+import { isOperational, rebuildPulseForLevel, remainingRebuildAssist } from "../systems/survival.js";
 
 export function renderTowerPopup() {
   const list = document.getElementById("towerList");
@@ -70,6 +71,11 @@ export function renderTowerPopup() {
 }
 
 export function openTowerPopup() {
+  if (!state.planning) {
+    state.pendingSlot = null;
+    showToast("จัดวางป้อมได้ระหว่างเตรียมเวฟ · ถอนกำลังเพื่อจัดทีมใหม่ได้");
+    return;
+  }
   if (state.towers.length >= state.towerLimit) {
     state.pendingSlot = null;
     return;
@@ -119,6 +125,10 @@ export function refreshTowerInspectLive() {
   if (!tower || !fill || !text) return;
   fill.style.width = `${Math.max(0, Math.min(1, tower.hp / tower.maxHp)) * 100}%`;
   text.textContent = `${Math.max(0, Math.ceil(tower.hp))} / ${Math.ceil(tower.maxHp)}`;
+  const recovery = document.getElementById("popupRecoveryText");
+  if (recovery) recovery.textContent = isOperational(tower) ? "พร้อมรบ" :
+    tower.destroying ? "ป้อมแตก · ยังไม่นับเป็นป้อมพร้อมรบ" :
+    `กำลังฟื้น ${Math.floor(tower.respawnProgress * 100)}% · ฮีลช่วยได้อีก ${Math.round(remainingRebuildAssist(tower) * 100)}%`;
 }
 
 export function refreshTowerInspectAll() {
@@ -178,6 +188,7 @@ export function openTowerInspect(tower) {
       <div class="tower-health">
         <div><span>${icon("heart")} พลังชีวิต</span><b id="popupHpText"></b></div>
         <div class="popup-hp-bar"><div class="popup-hp-fill" id="popupHpFill"></div></div>
+        <p id="popupRecoveryText" class="tower-recovery-note"></p>
       </div>
       <dl class="tower-readings">
         <div><dt>${icon(tower.isHealer ? "heal" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
@@ -185,6 +196,7 @@ export function openTowerInspect(tower) {
         <div><dt>${icon("range")} ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
         <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetCoverage(tower.targetType)}</dd></div>
       </dl>
+      ${tower.isHealer ? `<p class="tower-recovery-note">เติมหลอดฟื้น +${Math.round(rebuildPulseForLevel(tower.level) * 100)}% ต่อครั้ง · ใช้ร่วมกับฮีลรวม ${tower.healCount} เป้าหมาย<br>รักษาป้อมเลือดต่ำกว่า 60% ก่อน · ป้อมหนึ่งรับการช่วยฟื้นได้รวม 50% ต่อการแตก</p>` : ""}
       ${credit ? `<p>เครดิตอัปเกรด ${credit.toLocaleString("en-US")} · ใช้ก่อนหักเหรียญ</p>` : ""}
       ${preview}
     </div>
@@ -222,7 +234,10 @@ export function openTowerInspect(tower) {
   const upgrade = document.getElementById("popupUpgradeBtn");
   const shortfall = document.getElementById("popupShortfall");
   shortfall.textContent = "";
-  if (upgradeLocked) {
+  if (!state.planning) {
+    upgrade.disabled = true;
+    upgrade.innerHTML = icon("lock") + " อัปเกรดได้ช่วงเตรียมเวฟ";
+  } else if (upgradeLocked) {
     upgrade.disabled = true;
     upgrade.innerHTML = icon("lock") + " จำกัดที่เลเวล 1";
   } else if (isMax) {

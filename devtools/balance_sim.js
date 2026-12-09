@@ -6,11 +6,14 @@
 //
 // รัน: node devtools/balance_sim.js
 //
+import "./headless_env.js";
 import { readFile } from "node:fs/promises";
 import { loadZombieAttackManifest } from "../scr/render/zombieAttacks.js";
-import { updateProjectiles, updateZombies } from "../scr/systems/combatStep.js";
-import { state, buildSlotLayout, WAVE_TIME_LIMIT, OVERTIME_SECONDS, canEnterOvertime } from "../scr/core/state.js";
-import { Tower, destroyTower } from "../scr/entities/Tower.js";
+import { advanceCombatStep } from "../scr/systems/combatStep.js";
+import { clearHealerPulses } from "../scr/systems/survival.js";
+import { api } from "../scr/systems/api.js";
+import { state, buildSlotLayout } from "../scr/core/state.js";
+import { Tower } from "../scr/entities/Tower.js";
 import { Zombie, setZombieMapConfig } from "../scr/entities/Zombie.js";
 import { applyTowerUpgrade } from "../scr/data/towerUpgrades.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
@@ -18,6 +21,7 @@ import { generateWave, buildSpawnSchedule } from "../scr/systems/waveGenerator.j
 import { getEnemyStats } from "../scr/systems/waveScaling.js";
 
 const DT = 1 / 60;
+export const DEFAULT_SIMULATION_HORIZON = 600;
 
 // Enemy hits are timed by the same animation manifest used by the browser.
 const originalFetch = globalThis.fetch;
@@ -44,6 +48,8 @@ function resetState() {
   state.zombieProjectiles.length = 0;
   state.focusedZombie = null;
   state.effects.damage.length = 0;
+  state.waveOutcome = null;
+  clearHealerPulses();
 }
 
 function placeTowers(typesList, { maxLevel = true } = {}) {
@@ -69,14 +75,14 @@ function enemySchedule(wave, only) {
     // เต็มรูปแบบ) ใช้ ENEMY_BASE + getEnemyStats() ตัวจริงเพื่อความถูกต้องของตัวเลข
     groups = only.map(o => {
       const stats = getEnemyStats(o.key, wave);
-      const moveType = (o.key.startsWith("air") || o.key === "boss_air") ? "air" : "ground";
+      const moveType = ENEMY_BASE[o.key].type;
       return {
         key: o.key, type: moveType,
-        attackMode: o.attackMode,
+        attackMode: o.attackMode || ENEMY_BASE[o.key].attackMode,
         count: o.count,
         hp: stats.hp, speed: stats.speed, damage: stats.damage, armor: stats.armor,
         regenPercent: stats.regenPercent,
-        isBoss: false,
+        isBoss: o.key.startsWith("boss_"),
       };
     });
   } else {
@@ -90,8 +96,8 @@ function buildEnemyQueue(wave, only) {
   return enemySchedule(wave, only).map(entry => entry.enemy);
 }
 
-// จำลอง 1 คลื่นศัตรู ให้ tower loadout ที่กำหนด แล้วดูว่า "เคลียร์ทันเวลา 60 วิ เหมือนเกมจริงไหม"
-// (เกมจริงแพ้ตอน waveTimeLeft<=0 ไม่ใช่ตอนป้อมตายหมด — ป้อมตายแล้วฟื้นเองได้ใน ~10.6 วิ ดู Tower.js
+// Campaign defeat is all towers down. The tool horizon only censors an
+// unresolved fight; it must never silently restore the removed battle timer.
 function runSimulation(towerTypesList, wave, options = {}) {
   resetState();
   placeTowers(towerTypesList, options);
@@ -99,48 +105,55 @@ function runSimulation(towerTypesList, wave, options = {}) {
 }
 
 // Keep existing towers, health, rebuilds and cooldowns for continuous campaign runs.
-export function simulateField(wave, { only = null, maxTime = null, spawnInterval = null } = {}) {
-  let deadline = maxTime ?? WAVE_TIME_LIMIT;
-  const queue = enemySchedule(wave, only);
+export function simulateField(wave, { only = null, enemies = null, maxTime = DEFAULT_SIMULATION_HORIZON, spawnInterval = null } = {}) {
+  const horizon = maxTime ?? DEFAULT_SIMULATION_HORIZON;
+  const queue = enemies ? buildSpawnSchedule(wave, enemies) : enemySchedule(wave, only);
   if (spawnInterval != null) queue.forEach((entry, index) => { entry.at = index * spawnInterval; });
   const total = queue.length;
   let spawned = 0;
   let atDeadline = null;
   state.waveTowerDeaths = 0;
+  state.wave = wave;
+  state.waveOutcome = "active";
+  state.zombiesTotalThisWave = total;
+  state.zombiesPendingSpawn = total;
+  clearHealerPulses();
   const kills = new Map();
-  for (let frame = 1; frame <= Math.round(deadline / DT); frame++) {
+  // Canonical kill cleanup still runs, but a synchronous research trial must
+  // leave crediting to its campaign caller rather than race async save writes.
+  const creditKill = api.killZombie;
+  api.killZombie = groupIndex => {
+    kills.set(groupIndex, (kills.get(groupIndex) || 0) + 1);
+    return new Promise(() => {});
+  };
+  try {
+  for (let frame = 1; frame <= Math.round(horizon / DT); frame++) {
     const time = frame * DT;
     while (spawned < total && queue[spawned].at <= time + 1e-9) {
       const { enemy: g, groupIndex } = queue[spawned++];
       state.zombies.push(new Zombie(g.type, g.hp, g.speed, g.damage, 0, Boolean(g.isBoss),
         g.attackMode, g.armor, groupIndex, g.regenPercent || 0, g.key));
+      state.zombiesPendingSpawn--;
     }
-    for (const t of state.towers) {
-      t.update(DT);
-      if (t.hp <= 0 && !t.destroying && !t.dead) destroyTower(t);
-    }
-    updateZombies(DT);
-    updateProjectiles(DT);
-    for (let i = state.zombies.length - 1; i >= 0; i--) {
-      const z = state.zombies[i];
-      if (z.hp > 0 && !z.dead) continue;
-      kills.set(z.groupIndex, (kills.get(z.groupIndex) || 0) + 1);
-      state.zombies.splice(i, 1);
-    }
+    const { status } = advanceCombatStep(DT);
     state.effects.damage.length = 0;
     state.effects.blood.length = 0;
     state.effects.stains.length = 0;
-    if (spawned === total && !state.zombies.length) {
-      return { cleared: true, clearTime: time, towerDeaths: state.waveTowerDeaths, timedOut: false, atDeadline, kills };
+    if (status !== "ongoing") {
+      return { status, cleared: status === "clear", clearTime: status === "clear" ? time : null,
+        elapsed: time, towerDeaths: state.waveTowerDeaths, timedOut: false, censored: false,
+        remaining: state.zombies.length, spawned, total, atDeadline, kills };
     }
-    if (frame === Math.round(WAVE_TIME_LIMIT / DT)) {
-      if (maxTime == null && canEnterOvertime(total - spawned, state.zombies)) deadline += OVERTIME_SECONDS;
+    if (frame === Math.round(60 / DT)) {
+      // Kept for old CSV readers: this is a diagnostic snapshot, not a deadline.
       const boss = state.zombies.find(z => z.isBoss);
       atDeadline = { enemies: state.zombies.length, bossFraction: boss ? boss.hp / boss.maxHp : null, towerDeaths: state.waveTowerDeaths };
     }
   }
-  return { cleared: false, clearTime: null, towerDeaths: state.waveTowerDeaths, timedOut: true,
+  return { status: "censored", cleared: false, clearTime: null, elapsed: horizon,
+    towerDeaths: state.waveTowerDeaths, timedOut: false, censored: true,
     remaining: state.zombies.length, spawned, total, atDeadline, kills };
+  } finally { api.killZombie = creditKill; clearHealerPulses(); }
 }
 
-export { applyTowerUpgrade, maxOutTower, placeTowers, resetState, runSimulation, buildEnemyQueue, WAVE_TIME_LIMIT };
+export { applyTowerUpgrade, maxOutTower, placeTowers, resetState, runSimulation, buildEnemyQueue };

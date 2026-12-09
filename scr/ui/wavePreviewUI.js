@@ -102,13 +102,14 @@ export function showWaveRewards(summary) {
 }
 
 export function showWaveDefeat(summary) {
-  const { wave, deaths, boss, rangedLeft } = summary;
+  const { wave, reason = "all_down", deaths, boss, rangedLeft } = summary;
   state.lastWaveDefeat = summary;
   if (!rewardsEl) return;
   rewardsEl.hidden = false;
   const bossHealth = boss == null ? "" : ` · บอสเหลือ ${Math.max(0, Math.ceil(boss.hp)).toLocaleString("en-US")} HP (${Math.max(0, Math.ceil(100 * boss.hp / boss.maxHp))}%)`;
-  const tip = rangedLeft ? "ลองย้ายป้อมระยะไกลมาแถวหน้า" : "จัดทีมแล้วลองอีกครั้ง";
-  rewardsEl.textContent = `หมดเวลาเวฟ ${wave} · ป้อมพัง ${deaths} ครั้ง${bossHealth} · ${tip}`;
+  const tip = rangedLeft ? "ลองใช้ป้อมถึกรับหน้าและฮีลช่วยฟื้น" : "จัดทีมแล้วลองเวฟเดิมอีกครั้ง";
+  const outcome = reason === "retreated" ? "ถอนกำลังจากเวฟ" : reason === "timeout" ? "หมดเวลาภารกิจ" : "ป้อมแตกครบ · แพ้เวฟ";
+  rewardsEl.textContent = `${outcome} ${wave} · ป้อมพัง ${deaths} ครั้ง${bossHealth} · ${tip}`;
 }
 
 export function showWavePreview() {

@@ -1,9 +1,11 @@
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { investmentAtLevel } from "../data/towerUpgrades.js";
+import { MODULES, MODULE_COST } from "../data/modules.js";
 
 export const ROW_KEY = "tvz_local_player";
 export const BACKUP_KEY = "tvz_before_econ_b";
-export const BALANCE_VERSION = 1;
+export const SURVIVAL_BACKUP_KEY = "tvz_before_survival_s2";
+export const BALANCE_VERSION = 2;
 
 function parseObject(raw) {
   try {
@@ -27,6 +29,9 @@ function rowFromMirror(data) {
     skins: p.skins, zombie_skin: p.zombieSkin, map_theme: p.mapTheme,
     login_streak: p.loginStreak, last_login_date: p.lastLoginDate,
     upgrade_credit: p.upgradeCredit, modules: p.modules,
+    claimed_first_clears: p.claimedFirstClears, first_clear_legacy_through: p.firstClearLegacyThrough,
+    healer_supply_claims: p.healerSupplyClaims,
+    achievements: p.achievementClaims,
   };
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
 }
@@ -45,8 +50,9 @@ export function readSavedRow() {
 }
 
 export function migrateBalance(row, raw) {
+  const previousVersion = Number(row.balance_version) || 0;
   if (localStorage.getItem(BACKUP_KEY) === null) localStorage.setItem(BACKUP_KEY, raw);
-  for (const tower of row.placed_towers) {
+  if (previousVersion < 1) for (const tower of row.placed_towers) {
     const cfg = TOWER_TYPES[tower?.type];
     if (!cfg) continue;
     tower.level = Math.max(1, Math.min(cfg.maxLevel || MAX_TOWER_LEVEL, Math.trunc(tower.level) || 1));
@@ -61,6 +67,31 @@ export function migrateBalance(row, raw) {
     } else {
       tower.totalInvest = Number(tower.totalInvest) || 0;
     }
+  }
+  if (previousVersion < 2) {
+    if (localStorage.getItem(SURVIVAL_BACKUP_KEY) === null) localStorage.setItem(SURVIVAL_BACKUP_KEY, raw);
+    // Older versions used lifetime bestWave to protect first-clear rewards. Keep
+    // that history as a watermark instead of allocating a potentially huge map.
+    row.claimed_first_clears ??= {};
+    row.first_clear_legacy_through = Math.max(Number(row.first_clear_legacy_through) || 0, (Number(row.best_wave) || 1) - 1);
+    row.healer_supply_claims ??= {};
+    row.modules = { parts: 0, stock: {}, offers: [], ...row.modules };
+    row.modules.stock ??= {};
+    let retired = Math.max(0, Number(row.modules.stock.repair) || 0);
+    delete row.modules.stock.repair;
+    for (const tower of row.placed_towers) {
+      for (const [slot, id] of Object.entries(tower.modules || {})) if (id === "repair") {
+        delete tower.modules[slot];
+        retired++;
+      }
+    }
+    // Refund the full crafting cost once, including equipped legacy copies.
+    row.modules.parts = (Number(row.modules.parts) || 0) + retired * MODULE_COST.craft;
+    row.modules.offers = (row.modules.offers || []).map(offer => {
+      const choices = [...new Set((offer.choices || []).filter(id => Object.hasOwn(MODULES, id)))];
+      for (const id of Object.keys(MODULES)) if (choices.length < 3 && !choices.includes(id)) choices.push(id);
+      return { ...offer, choices };
+    });
   }
   row.balance_version = BALANCE_VERSION;
 }

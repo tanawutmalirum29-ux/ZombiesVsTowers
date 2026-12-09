@@ -15,6 +15,7 @@ import { spawnDeathBurst } from "./vfxSystem.js";
 // ตามตัวเลขจริงที่ server ยืนยันกลับมา ไม่ใช่ preview ที่อาจไม่ตรงกับที่ได้จริงอีกต่อไป
 async function creditRealKill(z) {
   const field = state;
+  const run = field.waveRunId;
   let result;
   try {
     result = await api.killZombie(z.groupIndex);
@@ -24,7 +25,7 @@ async function creditRealKill(z) {
     return;
   }
 
-  if (state !== field) return;
+  if (state !== field || field.waveRunId !== run || ["all_down", "retreated", "timeout"].includes(field.waveOutcome)) return;
   state.money = result.state.money;
   state.confirmedMoney = result.state.money;
   state.diamonds = result.state.diamonds;

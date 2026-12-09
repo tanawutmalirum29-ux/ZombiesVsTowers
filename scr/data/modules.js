@@ -4,7 +4,6 @@ export const MODULES = {
   hunter: { slot: "attack", name: "ชุดล่าบอส", effect: "ดาเมจบอส +20% · ศัตรูทั่วไป −5%", damage: -.05, bossDamage: .20 },
   plating: { slot: "utility", name: "แผ่นเกราะ", effect: "HP +20%", hp: .20 },
   optics: { slot: "utility", name: "กล้องเล็ง", effect: "ระยะ +10%", range: .10 },
-  repair: { slot: "utility", name: "ชุดซ่อม", effect: "เวลาสร้างใหม่ −10%", rebuild: .10 },
 };
 
 export const MODULE_COST = { craft: 10, salvage: 2, firstBoss: 3, repeatBoss: 2 };
@@ -24,7 +23,8 @@ export function moduleBonuses(equipped = {}) {
     speed: 1 + Math.min(BONUS_CAP.speed, attack.speed ?? 0),
     hp: 1 + Math.min(BONUS_CAP.hp, utility.hp ?? 0),
     range: 1 + Math.min(BONUS_CAP.range, utility.range ?? 0),
-    rebuild: 1 - (utility.rebuild ?? 0),
+    // Revival's 50% assistance budget assumes the natural ten-second bar.
+    rebuild: 1,
   };
 }
 

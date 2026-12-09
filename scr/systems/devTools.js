@@ -201,7 +201,7 @@ function devJumpWave() {
   state.bullets.length = 0;
   state.zombieProjectiles.length = 0;
   state.wave = targetWave;
-  state.waveTimeLeft = 60;
+  state.waveTimeLeft = null;
 
   const data = generateWave(targetWave);
   const queue = [];

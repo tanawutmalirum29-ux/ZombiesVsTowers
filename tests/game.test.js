@@ -18,12 +18,14 @@ Object.defineProperty(globalThis, "localStorage", { value: {
 const { applyFullGameData } = await import("../scr/systems/saveSystem.js");
 const { flushPlayTime, recordPlayTime } = await import("../scr/core/playTime.js");
 
-beforeEach(() => {
+beforeEach(async () => {
   flushPlayTime();
+  await api.exitChallenge();
   saved.clear();
   state.towers = [];
   state.zombies = [];
   state.selectedTower = null;
+  state.waveOutcome = null;
   state.buildSlots = buildSlotLayout();
 });
 
@@ -136,6 +138,7 @@ test("daily rewards, commander names and play time survive reloading", async () 
 });
 
 test("restarting an interrupted wave keeps credited kills and clears unfinished spawns", async () => {
+  await api.placeTower("normal", 0);
   await api.startWave();
   const kill = await api.killZombie(0);
   const resume = await api.getState({ restartWave: true });
@@ -166,6 +169,10 @@ function seedRow(fields) {
   saved.set("tvz_local_player", JSON.stringify(fields));
 }
 
+async function deployStarter() {
+  await api.placeTower("normal", 0);
+}
+
 test("scout waves, the first boss and long queues use the live wave settings", async t => {
   const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME } = await import("../scr/systems/waveGenerator.js");
   const { advanceSpawns, spawnWave, resetWave } = await import("../scr/systems/waveController.js");
@@ -190,7 +197,7 @@ test("scout waves, the first boss and long queues use the live wave settings", a
     }
   }
   for (const step of [1 / 60, 0.2]) {
-    seedRow({ wave: 180 });
+    seedRow({ wave: 180, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
     resetWave();
     await spawnWave();
     for (let i = 0; i < Math.round(LAST_SPAWN_TIME / step); i++) advanceSpawns(step);
@@ -199,7 +206,7 @@ test("scout waves, the first boss and long queues use the live wave settings", a
   }
 });
 
-test("enemy stats grow across the Prestige curve and retain the peak adjustment beyond wave 100", async () => {
+test("enemy HP grows smoothly and late damage rises without restoring the old relief cliff", async () => {
   const { ENEMY_BASE } = await import("../scr/data/waveConfig.js");
   const { getEnemyStats } = await import("../scr/systems/waveScaling.js");
   for (const [key, cfg] of Object.entries(ENEMY_BASE)) {
@@ -207,11 +214,10 @@ test("enemy stats grow across the Prestige curve and retain the peak adjustment 
     for (let wave = 41; wave <= 151; wave++) {
       const stats = getEnemyStats(key, wave);
       assert.ok(stats.hp > previous.hp, key + " HP at " + wave);
-      assert.ok(stats.damage > previous.damage, key + " damage at " + wave);
-      if (wave >= 100) {
-        const boss = key.startsWith("boss_");
-        assert.ok(Math.abs(stats.hp / (cfg.baseHp * cfg.hpGrowth ** wave) - (boss ? .36 : .55)) < 1e-12);
-        assert.ok(Math.abs(stats.damage / (cfg.baseDmg * cfg.dmgGrowth ** wave) - (boss ? .60 : .75)) < 1e-12);
+      assert.ok(Number.isFinite(stats.damage) && stats.damage > 0, key + " damage at " + wave);
+      if (wave > 100) {
+        assert.ok(stats.hp / previous.hp <= 1.02 + 1e-12, key + " late HP cap");
+        assert.ok(stats.damage > previous.damage, key + " late damage at " + wave);
       }
       previous = stats;
     }
@@ -221,6 +227,7 @@ test("enemy stats grow across the Prestige curve and retain the peak adjustment 
 test("boss rewards and the wave recap survive partial credits and pay the bonus once", async t => {
   t.mock.method(Math, "random", () => 0.5);
   seedRow({ wave: 10, best_wave: 10, diamonds: 0 });
+  await deployStarter();
   const { enemies } = await api.startWave();
   const firstKill = await api.killZombie(0);
   const result = await api.completeWave();
@@ -250,6 +257,7 @@ test("boss rewards and the wave recap survive partial credits and pay the bonus 
 test("a defeat retries the same wave and retains credited loot", async () => {
   for (const wave of [1, 4, 6, 17]) {
     seedRow({ wave, best_wave: 30, challenge_session: { id: "one_tower", wavesCompleted: 1 } });
+    await deployStarter();
     await api.startWave();
     const kill = await api.killZombie(0);
     const defeat = await api.failWave();
@@ -323,6 +331,7 @@ test("field evolution preserves paid levels, live targets, damage and respawn st
   tower.hp = tower.maxHp / 4;
   tower.cooldown = 0.65;
   tower.respawnProgress = 0.25;
+  tower.rebuildAssistUsed = 0.31;
   tower.dead = true;
   await assert.rejects(api.evolve("normal", 7));
   const result = (await api.evolve("normal", 2)).state;
@@ -333,6 +342,7 @@ test("field evolution preserves paid levels, live targets, damage and respawn st
   assert.equal(tower.cooldown, 0.65);
   assert.equal(tower.dead, true);
   assert.equal(tower.respawnProgress, 0.25);
+  assert.equal(tower.rebuildAssistUsed, 0.31);
   assert.equal(tower.hp / tower.maxHp, 0.25);
   assert.equal(result.towerInventory.normal, 0);
   assert.equal(result.placedTowers[0].type, "normal_evo1");
@@ -361,6 +371,7 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   seedRow({ prestige_level: 1, wave: 2, best_wave: 120 });
   assert.equal((await api.getPrestige()).canPrestige, false);
   seedRow({ prestige_level: 1, wave: 99, run_best_wave: 99, best_wave: 120 });
+  await deployStarter();
   await api.startWave();
   await api.completeWave();
   assert.equal((await api.getPrestige()).canPrestige, true);
@@ -432,6 +443,7 @@ test("legacy saves keep their true EXP across repeated loads and earn stars thro
   }
   for (const stage of getPlayerRankCatalog({}).slice(1)) {
     seedRow(legacyExp(stage.requiredExp - 1));
+    await deployStarter();
     await api.startWave();
     const result = await api.killZombie(0);
     const rank = getPlayerRank((await api.getState()).playerData);
@@ -449,7 +461,7 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
     if (mode) {
       await api.startChallenge(mode);
       await api.placeTower("normal", 0);
-    }
+    } else await deployStarter();
     await api.startWave();
     assert.equal((await api.killZombie(0)).rewardMoney, gold);
     const result = await api.completeWave();
@@ -474,7 +486,7 @@ test("the arena borrows owned forms at level one and keeps the paused campaign i
   assert.equal(one.totalPlayTime, 0);
   assert.equal(one.money, 100);
   assert.deepEqual(one.placedTowers, []);
-  assert.deepEqual(one.towerInventory, { storm: 3, rapid_evo1: 2, normal: 1 });
+  assert.deepEqual(one.towerInventory, { storm: 3, rapid_evo1: 2, normal: 1, healer: 2 });
   await assert.rejects(api.startWave(), /วางป้อม/);
   await assert.rejects(api.placeTower("rapid", 1), /ไม่มีป้อม/);
   const first = await api.placeTower("rapid_evo1", 1);
@@ -669,6 +681,7 @@ test("ECON-B unlocks and renormalizes the same pool that issues rolls and exchan
   await assert.rejects(api.exchangeTower("diamond", "prism_cannon"));
   assert.equal((await api.exchangeTower("diamond", "healer")).state.playerData.supplyPoints.diamond, 0);
   saved.clear();
+  await deployStarter();
   const drawAt = [];
   let fifth;
   for (let wave = 1; wave <= 100; wave++) {
@@ -683,6 +696,7 @@ test("ECON-B unlocks and renormalizes the same pool that issues rolls and exchan
   assert.deepEqual(drawAt, [20, 40, 50, 70, 90, 100]);
   assert.ok(fifth.state.towerInventory.pomegranate_storm > 0);
   await api.prestige();
+  await deployStarter();
   for (let wave = 1; wave <= 20; wave++) {
     await api.startWave();
     const result = await api.completeWave();
@@ -700,8 +714,8 @@ test("old diamond levels transfer as upgrade credit and gold refunds retain thei
   assert.equal(api.getBalanceBackup(), original);
   assert.equal(investmentAtLevel("diamond_cannon", 5), 8000);
   assert.equal(investmentAtLevel("diamond_cannon_evo1", 5), 8000);
-  assert.equal(investmentAtLevel("diamond_cannon_evo1", 10), 12000);
-  for (const [type, level, budget] of [["healer",5,6000], ["prism_cannon",6,14000], ["pomegranate_storm",10,18000]]) {
+  assert.equal(investmentAtLevel("diamond_cannon_evo1", 10), 16000);
+  for (const [type, level, budget] of [["healer",5,6000], ["sentinel",15,6000], ["prism_cannon",6,14000], ["pomegranate_storm",10,18000]]) {
     assert.equal(investmentAtLevel(type, level), budget);
   }
   assert.equal(row.placedTowers[0].level, 5);
@@ -762,6 +776,7 @@ test("gold specialists, daily diamonds and arena bosses follow their displayed p
 
 test("boss module choices persist; revisits and Prestige pay parts without duplicating offers", async () => {
   seedRow({ wave: 100, best_wave: 100, money: 20, diamonds: 5 });
+  await deployStarter();
   await api.startWave();
   const clear = await api.completeWave();
   const [offer] = clear.state.playerData.modules.offers;
@@ -804,12 +819,13 @@ test("module stocks, two-slot effects, costs and health survive upgrades, unequi
   await assert.rejects(api.craftModule("loader"));
   await api.startWave();
   await assert.rejects(api.equipModule(0, "attack", "hunter"));
+  await assert.rejects(api.upgradeTower(0), /เตรียม|จบเวฟ|ต่อสู้|ระหว่าง/);
+  await api.failWave();
   const upgraded = (await api.upgradeTower(0)).state;
   assert.deepEqual([upgraded.money, upgraded.diamonds], [20000 - upgradePrice("diamond_cannon", 1), 17]);
   applyFullGameData(upgraded);
   assert.equal(tower.hp / tower.maxHp, .25);
   assert.equal(tower.cooldown, .85);
-  await api.failWave();
   const swapped = (await api.equipModule(0, "attack", "hunter")).state;
   applyFullGameData(swapped);
   assert.deepEqual(swapped.playerData.modules.stock, { payload: 1, plating: 0, hunter: 0 });
@@ -877,19 +893,137 @@ test("a legacy client snapshot can recover the roster when the primary slot is m
   assert.deepEqual(await api.getState(), row);
 });
 
-test("the wave 300 boss exceeds even an uninterrupted all-critical, all-execute, ten-tower upper bound", async () => {
-  const { OVERTIME_SECONDS, WAVE_TIME_LIMIT } = await import("../scr/core/state.js");
-  const { BONUS_CAP } = await import("../scr/data/modules.js");
-  const { generateWave } = await import("../scr/systems/waveGenerator.js");
-  const { Tower } = await import("../scr/entities/Tower.js");
-  const { setTowerStats } = await import("../scr/data/towerUpgrades.js");
-  const seconds = WAVE_TIME_LIMIT + OVERTIME_SECONDS;
-  const bounds = Object.keys(TOWER_TYPES).map(type => {
-    const tower = new Tower(0, 0, type);
-    setTowerStats(tower, tower.getMaxLevel());
-    const shots = 1 + Math.floor(seconds * (1 + BONUS_CAP.speed) / tower.cooldownMax);
-    return shots * tower.damage * (1 + BONUS_CAP.damage) * tower.critDamage * (1 + tower.executeBonus);
-  });
-  const boss = generateWave(300).enemies.find(z => z.isBoss);
-  assert.ok(10 * Math.max(...bounds) < boss.hp);
+// The former 90-second DPS upper-bound test belonged to the retired timed
+// candidate. Survival's sampled W300 gates now live in survival_regression.mjs.
+test("campaign combat remains active beyond 60 seconds without a challenge deadline", async () => {
+  await deployStarter();
+  const started = await api.startWave();
+  assert.equal(started.challengeSession, null);
+  await api.heartbeat(61);
+  assert.ok(JSON.parse(saved.get("tvz_local_player")).active_wave);
+  assert.ok((await api.killZombie(0)).rewardMoney > 0);
+});
+
+test("an empty campaign cannot start and active combat cannot replace or upgrade deployed towers", async () => {
+  await assert.rejects(api.startWave(), /วางป้อม/);
+  seedRow({ balance_version: 2, money: 10000, tower_inventory: { normal: 3, rapid: 2 },
+    placed_towers: [{ type: "normal", slotIndex: 0, level: 1, totalInvest: 0 }] });
+  await api.startWave();
+  const before = saved.get("tvz_local_player");
+  await assert.rejects(api.placeTower("rapid", 1), /เตรียมเวฟ/);
+  await assert.rejects(api.upgradeTower(0), /เตรียมเวฟ/);
+  await assert.rejects(api.evolve("normal", 0), /เตรียมเวฟ/);
+  assert.equal(saved.get("tvz_local_player"), before);
+  await api.failWave();
+  assert.equal((await api.upgradeTower(0)).state.placedTowers[0].level, 2);
+  assert.equal((await api.placeTower("rapid", 1)).state.placedTowers.length, 2);
+});
+
+test("wave 15 and 35 healer supplies are one-time grants through retries, practice, Prestige and mirror recovery", async () => {
+  await deployStarter();
+  let row;
+  for (let wave = 1; wave <= 35; wave++) {
+    if (wave === 15) {
+      await api.startWave();
+      row = (await api.failWave()).state;
+      assert.equal(row.towerInventory.healer || 0, 0);
+    }
+    await api.startWave();
+    const result = await api.completeWave(); row = result.state;
+    assert.equal(result.healerSupplyGranted, [15, 35].includes(wave) ? 1 : 0, `wave ${wave}`);
+    assert.equal(row.towerInventory.healer || 0, wave < 15 ? 0 : wave < 35 ? 1 : 2);
+  }
+  assert.deepEqual(row.playerData.healerSupplyClaims, { first: true, second: true });
+  await api.startWave({ practice: true });
+  assert.equal((await api.completeWave()).healerSupplyGranted, 0);
+  assert.equal((await api.getState()).towerInventory.healer, 2);
+  const savedRow = JSON.parse(saved.get("tvz_local_player"));
+  savedRow.best_wave = 101; savedRow.run_best_wave = 101; savedRow.wave = 101;
+  seedRow(savedRow);
+  row = (await api.prestige()).state;
+  assert.deepEqual(row.playerData.healerSupplyClaims, { first: true, second: true });
+  assert.equal(row.towerInventory.healer, 2);
+  saved.set("tvz_fullsave", JSON.stringify(row)); saved.delete("tvz_local_player");
+  const recovered = await api.getState();
+  assert.equal(recovered.towerInventory.healer, 2);
+  assert.deepEqual(recovered.playerData.healerSupplyClaims, { first: true, second: true });
+});
+
+test("legacy accounts receive missing healer milestones once and keep their first-clear watermark", async () => {
+  seedRow({ balance_version: 1, best_wave: 100, wave: 15, tower_inventory: { normal: 1 } });
+  let row = await api.getState();
+  assert.equal(row.towerInventory.healer, 2);
+  assert.equal(row.playerData.firstClearLegacyThrough, 99);
+  assert.equal((await api.getState()).towerInventory.healer, 2);
+  await deployStarter(); await api.startWave();
+  const result = await api.completeWave();
+  assert.equal(result.firstClearDiamonds, 0);
+  assert.equal(result.firstClearGold, 0);
+  assert.equal(result.healerSupplyGranted, 0);
+});
+
+test("first-clear ledgers prevent duplicate bonuses even if a later client lowers lifetime best", async () => {
+  seedRow({ balance_version: 2, wave: 10, best_wave: 10,
+    placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+  await api.startWave();
+  const first = await api.completeWave();
+  assert.equal(first.firstClearDiamonds, 20);
+  assert.equal(first.state.playerData.claimedFirstClears[10], true);
+  const row = JSON.parse(saved.get("tvz_local_player")); row.wave = 10; row.best_wave = 1; seedRow(row);
+  await api.startWave();
+  const replay = await api.completeWave();
+  assert.equal(replay.firstClearDiamonds, 0);
+  assert.equal(replay.firstClearGold, 0);
+  assert.equal(replay.state.playerData.modules.offers.length, first.state.playerData.modules.offers.length);
+});
+
+test("S2 migration preserves paid gold and refunds retired repair modules exactly once", async () => {
+  const { MODULES, moduleBonuses } = await import("../scr/data/modules.js");
+  seedRow({ balance_version: 1, money: 37, diamonds: 9, upgrade_credit: 0,
+    modules: { stock: { repair: 2, payload: 1 }, parts: 7, offers: [{ wave: 100, choices: ["repair", "payload", "plating"] }] },
+    placed_towers: [{ type: "diamond_cannon", slotIndex: 0, level: 5, totalInvest: 8000, creditInvest: 0, modules: { utility: "repair" } }] });
+  const original = saved.get("tvz_local_player");
+  const row = await api.getState();
+  assert.equal(row.placedTowers[0].totalInvest, 8000);
+  assert.equal(row.placedTowers[0].creditInvest, 0);
+  assert.equal(row.playerData.upgradeCredit, 0);
+  assert.equal(row.playerData.modules.parts, 37);
+  assert.equal(row.playerData.modules.stock.repair, undefined);
+  assert.equal(row.placedTowers[0].modules.utility, undefined);
+  assert.ok(row.playerData.modules.offers[0].choices.every(id => MODULES[id]));
+  assert.equal(new Set(row.playerData.modules.offers[0].choices).size, 3);
+  assert.equal((await api.getState()).playerData.modules.parts, 37);
+  assert.equal(saved.get("tvz_before_survival_s2"), original);
+  assert.equal(moduleBonuses({ utility: "repair" }).rebuild, 1);
+});
+
+test("the complete achievement catalog pays at most 20 gems and its claims survive Prestige and mirror recovery", async () => {
+  const { ACHIEVEMENTS } = await import("../scr/data/achievements.js");
+  assert.equal(ACHIEVEMENTS.reduce((sum, def) => sum + def.reward.diamonds, 0), 20);
+  assert.equal(ACHIEVEMENTS.reduce((sum, def) => sum + def.reward.money, 0), 53650);
+  assert.deepEqual(ACHIEVEMENTS.filter(def => def.reward.diamonds).map(def => [def.id, def.reward.diamonds]),
+    [["wave_10", 1], ["wave_30", 2], ["wave_60", 3], ["wave_100", 6], ["wave_150", 8]]);
+  seedRow({ balance_version: 2, best_wave: 150, run_best_wave: 150, wave: 150,
+    level: 100, total_zombies_killed: 100000, total_money_earned: 1000000, diamonds: 7 });
+  for (const def of ACHIEVEMENTS) {
+    await api.claimAchievement(def.id);
+    await assert.rejects(api.claimAchievement(def.id), /รับรางวัล.*แล้ว/);
+  }
+  assert.equal((await api.getState()).diamonds, 27);
+  const afterPrestige = (await api.prestige()).state;
+  assert.equal(afterPrestige.diamonds, 27);
+  saved.set("tvz_fullsave", JSON.stringify(afterPrestige)); saved.delete("tvz_local_player");
+  assert.equal((await api.getState()).diamonds, 27);
+  assert.ok((await api.getAchievements()).achievements.every(def => def.claimed));
+  await assert.rejects(api.claimAchievement("wave_150"), /รับรางวัล.*แล้ว/);
+});
+
+test("reducing future achievement rewards never claws back legacy wallets or reopens claimed rewards", async () => {
+  const { ACHIEVEMENTS } = await import("../scr/data/achievements.js");
+  seedRow({ balance_version: 1, diamonds: 458, best_wave: 150, wave: 150,
+    achievements: Object.fromEntries(ACHIEVEMENTS.map(def => [def.id, true])) });
+  assert.equal((await api.getState()).diamonds, 458);
+  assert.ok((await api.getAchievements()).achievements.every(def => def.claimed));
+  assert.equal((await api.prestige()).state.diamonds, 458);
+  await assert.rejects(api.claimAchievement("wave_100"), /รับรางวัล.*แล้ว/);
 });

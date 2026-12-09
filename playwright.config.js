@@ -16,7 +16,7 @@ export default defineConfig({
     { name: "mobile", use: { launchOptions: chromiumLaunch, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } },
     {
       name: "ipad",
-      testMatch: ["lobby.spec.js", "unit-art.spec.js", "zombie-attacks.spec.js"],
+      testMatch: ["lobby.spec.js", "play.spec.js", "unit-art.spec.js", "zombie-attacks.spec.js"],
       use: { ...devices["iPad Pro 11 landscape"], browserName: "webkit", launchOptions: { executablePath: process.env.WEBKIT_PATH } },
     },
   ],

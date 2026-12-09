@@ -121,7 +121,11 @@
           <span class="field-status" id="fieldStatus">เตรียมการ</span>
         </div>
         <div id="waveClock" class="field-metric" hidden>
-          <span><i class="ico i-timer"></i><span id="timeLabel">เวลาที่เหลือ</span></span><b><span id="time">60</span> <small>วิ</small></b>
+          <span><i class="ico i-timer"></i><span id="timeLabel">เวลาภารกิจ</span></span><b><span id="time">0</span> <small>วิ</small></b>
+        </div>
+        <div id="towerSurvival" class="field-metric" hidden title="แพ้ทันทีเมื่อไม่มีป้อมที่ทำงานอยู่ ป้อมที่กำลังฟื้นยังไม่นับ">
+          <span><i class="ico i-turret"></i>พร้อมรบ <b id="operationalTowers">0</b></span>
+          <span>กำลังฟื้น <b id="rebuildingTowers">0</b></span>
         </div>
         <div id="waveThreat" class="field-metric" hidden>
           <span><i class="ico i-skull"></i>ศัตรูที่เหลือ</span><b id="zombieLeft">0</b>
@@ -154,7 +158,10 @@
         <div class="field-actions">
           <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i><span id="buildLabel">วางป้อมแรก</span></button>
           <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
+          <button id="starterSquadBtn" class="ghost-action" hidden>วางป้อมเริ่มต้นให้ครบ 3</button>
           <button id="practiceWaveBtn" class="ghost-action" hidden>ฝึกเวฟที่ผ่านมา</button>
+          <button id="retreatWaveBtn" class="ghost-action" hidden>ถอนกำลัง · จัดทีมใหม่</button>
+          <button id="retryResultBtn" class="primary-action" hidden>ลองบันทึกผลอีกครั้ง</button>
           <button class="ghost-action campaign-only" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
           <button class="ghost-action campaign-only" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
         </div>
@@ -191,9 +198,10 @@
 <div id="helpOverlay" class="help-overlay" style="display:none">
   <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button></div>
     <ol class="guide-steps campaign-only">
-      <li><strong>สร้างแนวป้องกัน</strong><p>แตะช่องว่างบนสนามหรือปุ่มวางป้อม แล้วเลือกป้อมจากคลัง ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม</p></li>
-      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน แต่ละเวฟมี 60 วินาที ถ้าศัตรูออกมาครบและเหลือ 1–2 ตัว จะได้เวลาเก็บงานอีก 5 วินาที เมื่อแพ้ให้ลองเวฟเดิม หลังชนะบอสจัดทีมได้จนกว่าจะกดเริ่ม</p></li>
-      <li><strong>เสริมกำลัง</strong><p>ใช้เหรียญอัปป้อมทุกชนิดหรือเลือกซื้อป้อมเฉพาะทางในคลังเสบียง ย้ายป้อมช่วงพักโดยคงเลเวลและ HP หรือคืนคลังเพื่อรับค่าอัปคืน ผ่านเวฟ 5, 15, 25… ครั้งแรกได้ 4 เพชร บอสทุก 10 เวฟได้ 20 เพชรครั้งแรก</p></li>
+      <li><strong>สร้างแนวป้องกันให้ครบ</strong><p>ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม วางให้ครบก่อนเริ่มเวฟ ป้อมที่ยังอยู่ในคลังไม่ช่วยรักษาทีมไว้</p></li>
+      <li><strong>อยู่รอดด้วยป้อมที่พร้อมรบ</strong><p>แคมเปญไม่มีเวลาจำกัด แพ้ทันทีเมื่อป้อมที่วางอยู่แตกหมดพร้อมกัน แม้บางป้อมกำลังเติมหลอดฟื้น ป้อมฮีลที่ยังทำงานอยู่ก็นับเป็นผู้รอด ป้อมจะแตกและฟื้นต่อได้ตราบใดที่ยังมีเพื่อนพร้อมรบอย่างน้อยหนึ่งป้อม</p></li>
+      <li><strong>ใช้ฮีลรักษาและเร่งฟื้น</strong><p>ป้อมฮีลช่วยได้รวมครั้งละ 2 เป้าหมาย รักษาป้อมเลือดต่ำก่อน แล้วช่วยเติมหลอดฟื้น ป้อมหนึ่งรับการเร่งจากฮีลได้รวมไม่เกินครึ่งหลอดต่อการแตกหนึ่งครั้ง ผ่านเวฟ 15 และ 35 ได้ป้อมฮีลอย่างละ 1 ตัว</p></li>
+      <li><strong>จัดทีมเมื่อพร้อม</strong><p>ทุกเวฟจบจะซ่อมป้อมเต็มและรอให้กดเริ่ม ใช้เหรียญอัปทุกป้อม ย้ายพร้อมเลเวลและโมดูล หรือคืนคลังเพื่อรับค่าอัปคืน ระหว่างรบเปลี่ยนเป้าหมายได้และถอนกำลังมาจัดทีมใหม่ได้เสมอ แพ้แล้วลองเวฟเดิม</p></li>
     </ol>
     <ol class="guide-steps challenge-only">
       <li><strong>เลือกป้อมของคุณ</strong><p>ใช้ได้ทั้งป้อมในคลังและป้อมที่วางไว้ในสนามหลัก รวมถึงร่าง Evo ป้อมเริ่มที่เลเวล 1 ในแต่ละรอบ ใช้เหรียญท้าทายเมื่ออัปเกรด</p></li>

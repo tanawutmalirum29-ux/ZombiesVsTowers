@@ -5,20 +5,9 @@
 
 import { getTowerLimit } from "../data/challenges.js";
 
-export const WAVE_TIME_LIMIT = 60;
-export const OVERTIME_SECONDS = 5;
-
-export function canEnterOvertime(pending, enemies) {
-  if (pending > 0) return false;
-  const alive = enemies.filter(z => !z.dead && z.hp > 0).length;
-  return alive > 0 && alive <= 2;
-}
-
-// v3 หมายเหตุ: ของเดิมพอเวฟจบ (server ยืนยันแล้ว) จะเรียก spawnWave() เวฟถัดไปทันที ไม่มีช่วงพักเลย
-// แปลว่าเงิน/เพชรที่เพิ่งได้จากเวฟก่อนหน้า ผู้เล่นต้องรีบตัดสินใจอัพเกรด/สุ่ม gacha "ระหว่าง" ที่ซอมบี้เวฟใหม่
-// กำลังเดินเข้ามาแล้ว (เกมไม่ได้ pause ตอนเปิดเมนูใดๆ) — เพิ่มช่วงพักสั้นๆ ระหว่างเวฟ ให้มีเวลาหายใจ/จัดป้อม
-// ก่อนเวฟถัดไปเริ่ม ปรับความยาวได้ตรงนี้ (0 = กลับไปพฤติกรรมเดิม ต่อเนื่องไม่มีพัก)
-export const WAVE_PREP_TIME = 3;
+// Campaign waves have no deadline. Only an explicitly timed challenge owns a clock.
+// A fixed simulation step keeps combat/rebuilding cadence independent of render FPS and speed.
+export const SIMULATION_STEP = 1 / 60;
 
 // หมายเหตุ: ของเดิม money/diamonds เริ่มต้นที่ 9999999999999999999 (เกิน Number.MAX_SAFE_INTEGER
 // ของ JS ทำให้เลขคลาดเคลื่อนได้ทันที) ซึ่งดูเหมือนค่าทดสอบที่ลืมเอาออก — ดู AUDIT.md ข้อ 2
@@ -70,8 +59,15 @@ function createField() {
     waveTowerDeaths: 0,
     zombiesTotalThisWave: 0,
     zombiesPendingSpawn: 0,
-    waveTimeLeft: WAVE_TIME_LIMIT,
-    overtime: false,
+    waveTimeLeft: null,
+    waveElapsed: 0,
+    waveOutcome: null,
+    waveRunId: 0,
+    simulationAccumulator: 0,
+    combatProgress: null,
+    battleStalled: false,
+    settlementError: null,
+    pendingSettlement: null,
 
     selectingTower: false,
     selectedTowerType: "normal",

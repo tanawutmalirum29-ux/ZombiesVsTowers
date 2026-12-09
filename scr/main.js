@@ -22,7 +22,7 @@ import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
 import { openChallengePage } from "./ui/challengeUI.js";
 import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
-import { initWaveController, spawnWave } from "./systems/waveController.js";
+import { initWaveController, spawnWave, failWave, retryWaveResult } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
@@ -103,6 +103,10 @@ async function leaveChallenge() {
 async function switchView(battle, mission = null) {
   closeProfilePage();
   if (state.inBattle === battle || state.battleLoading) return;
+  if (mission && (state.waveStarting || state.waveCompleting || state.isGameOver || state.settlementError)) {
+    showToast(state.settlementError ? "กลับสนามเพื่อบันทึกผลเวฟให้สำเร็จก่อนเข้าสนามท้าทาย" : "รอจัดการผลเวฟก่อนเข้าสนามท้าทาย");
+    return false;
+  }
   const wasChallenge = Boolean(state.challengeSession);
   let summary;
   if (battle) {
@@ -224,6 +228,29 @@ function initControls() {
   };
   document.getElementById("practiceWaveBtn").onclick = () => {
     if (state.planning && state.towers.length) spawnWave({ practice: true });
+  };
+  document.getElementById("retreatWaveBtn").onclick = () => {
+    if (state.waveOutcome === "active") failWave(undefined, { reason: "retreated" });
+  };
+  document.getElementById("retryResultBtn").onclick = retryWaveResult;
+  document.getElementById("starterSquadBtn").onclick = async event => {
+    if (!state.planning || state.challengeSession || state.wave !== 1) return;
+    event.currentTarget.disabled = true;
+    try {
+      // Keep any chosen placement; fill the front line from the starting inventory.
+      for (const index of [1, 2, 3, 0, 4]) {
+        if (!state.planning || state.towers.length >= 3 || !state.towerInventory.normal) break;
+        if (state.buildSlots[index].occupied) continue;
+        const result = await api.placeTower("normal", index);
+        applyFullGameData(result.state);
+      }
+      saveGame();
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      document.getElementById("starterSquadBtn").disabled = false;
+      updateUI();
+    }
   };
   document.getElementById("startWaveBtn").onclick = () => {
     if (!state.planning || !state.towers.length) return;

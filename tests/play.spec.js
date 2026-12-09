@@ -33,10 +33,10 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
   await expect(page.locator("#waveThreat")).toBeVisible();
   await expect(page.locator("#startWaveBtn")).toBeHidden();
-  await expect(page.locator("#time")).not.toHaveText("60");
+  await expect(page.locator("#waveClock")).toBeHidden();
   const snapshot = () => page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
-    return [state.waveTimeLeft, state.zombies.length, state.zombies[0]?.y];
+    return [state.waveElapsed, state.zombies.length, state.zombies[0]?.y];
   });
   const fieldProfile = page.locator("#battleView [data-action=profile]");
   await fieldProfile.click();
@@ -56,7 +56,7 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   await page.waitForTimeout(1100);
   expect(await snapshot()).toEqual(paused);
   await page.locator("#deployBtn").click();
-  await expect.poll(async () => (await snapshot())[0]).toBeLessThan(paused[0]);
+  await expect.poll(async () => (await snapshot())[0]).toBeGreaterThan(paused[0]);
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectFirstSlot(page);
@@ -214,13 +214,18 @@ test("base and battlefield fit after rotation and only the dialog scrolls", asyn
 });
 
 test("a returning full board can deploy air support and evolve a chosen field tower", async ({ page }) => {
-  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    wave: 12, best_wave: 12, money: 100, tower_inventory: { normal: 1 },
-    placed_towers: Array.from({ length: 10 }, (_, slotIndex) => ({ slotIndex, type: "normal", level: 3, totalInvest: 20 })),
-  })));
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      wave: 12, best_wave: 12, money: 100, tower_inventory: { normal: 1 },
+      placed_towers: Array.from({ length: 10 }, (_, slotIndex) => ({ slotIndex, type: "normal", level: 3, totalInvest: 20 })),
+    }));
+  });
   await page.reload();
   await page.locator("#deployBtn").click();
   await expect(page.locator("#battleAdvisorText")).toContainText("สลับเสบียง");
+  await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
+  await page.locator("#mechanicTipCloseBtn").click();
   await selectSlot(page, 4);
   await page.locator("#deployAirSupply").click();
   await expect(page.locator("#fieldMoney")).toHaveText("120");
@@ -336,7 +341,7 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(panel).toBeHidden();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator("#wave")).toHaveText("11");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 60]]);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, null]]);
   await page.evaluate(() => window.resumeWaveStart());
   await expect(page.locator("#zombieLeft")).toHaveText(String(expectedTotal));
   await eliminateWave(true);
@@ -345,16 +350,12 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await eliminateWave();
   await expect(page.locator("#wave")).toHaveText("12");
   await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 60], [12, 3]]);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, null], [12, null]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
   await page.locator("#mechanicTipCloseBtn").click();
   await expect(page.locator("#mechanicTipOverlay")).toBeHidden();
-  await page.evaluate(async () => {
-    const { state } = await import("/scr/core/state.js");
-    state.waveTimeLeft = 0;
-  });
-  await expect(panel).toBeHidden();
+  await expect(panel).toBeVisible();
   await expect(page.locator("#battleAdvisorText")).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("#startWaveBtn")).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: 0.99 });
@@ -364,12 +365,12 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(page.locator("#waveThreat")).toBeVisible();
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
-    state.waveTimeLeft = 0;
+    state.towers.forEach(tower => { tower.hp = 0; });
   });
   await expect(page.locator("#wave")).toHaveText("12");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   await expect(panel).toBeHidden();
-  await expect(recap).toContainText("หมดเวลาเวฟ 12");
+  await expect(recap).toContainText("ป้อมแตกครบ · แพ้เวฟ 12");
 });
 
 test("a boss reward can be claimed, equipped, crafted and repurposed on a reloaded board", async ({ page }) => {
@@ -412,23 +413,151 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   await expect(page.locator('[data-module-slot="attack"]')).toBeDisabled();
 });
 
-test("a campaign wave with two survivors receives a single five-second finish", async ({ page }) => {
+test("campaign survival has no deadline and an all-down defeat retries the same wave", async ({ page }) => {
   await page.locator("#deployBtn").click();
-  await page.locator("#quickBuildBtn").click();
-  await page.locator("#towerList button").first().click();
+  await page.locator("#starterSquadBtn").click();
+  await expect(page.locator("#slotCount")).toHaveText("3 / 10");
   await page.locator("#startWaveBtn").click();
+  const result = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { devState } = await import("/scr/systems/devState.js");
+    const { advanceBattleSimulation } = await import("/scr/core/gameLoop.js");
+    const { advanceSpawns } = await import("/scr/systems/waveController.js");
+    devState.DEV_PAUSE = true;
+    advanceSpawns(60);
+    state.zombies.forEach(z => { z.update = () => {}; });
+    state.towers.forEach(t => { t.update = () => {}; });
+    for (let n = 0; n < 700; n++) advanceBattleSimulation(.1);
+    return { elapsed: state.waveElapsed, outcome: state.waveOutcome, deadline: state.waveTimeLeft };
+  });
+  expect(result.elapsed).toBeGreaterThan(69);
+  expect(result.outcome).toBe("active");
+  expect(result.deadline).toBeNull();
+  await expect(page.locator("#waveClock")).toBeHidden();
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
-    const { advanceSpawns } = await import("/scr/systems/waveController.js");
-    advanceSpawns(60);
-    state.zombies[0].hp = 0;
-    state.towers[0].cooldown = 60;
-    state.waveTimeLeft = .01;
+    const { advanceBattleSimulation } = await import("/scr/core/gameLoop.js");
+    state.towers.forEach(t => { t.hp = 0; });
+    advanceBattleSimulation(.1);
   });
-  await expect(page.locator("#timeLabel")).toHaveText("เวลาต่อพิเศษ");
-  await expect(page.locator("#zombieLeft")).toHaveText("2");
-  await page.evaluate(async () => { (await import("/scr/core/state.js")).state.waveTimeLeft = .01; });
-  await expect(page.locator("#waveRewards")).toContainText("หมดเวลาเวฟ 1 · ป้อมพัง 0 ครั้ง");
+  await expect(page.locator("#waveRewards")).toContainText("ป้อมแตกครบ · แพ้เวฟ 1 · ป้อมพัง 3 ครั้ง");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   await expect(page.locator("#wave")).toHaveText("01");
+  expect(await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return state.towers.every(t => t.hp === t.maxHp && !t.dead && t.respawnProgress === 1 && t.rebuildAssistUsed === 0);
+  })).toBe(true);
+});
+
+test("a healer shares its pulse between critical HP and reconstruction; rebuilding HP cannot prevent defeat", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 2, wave: 16, best_wave: 16,
+      placed_towers: [
+        { type: "normal", slotIndex: 1, level: 3 },
+        { type: "normal", slotIndex: 2, level: 3 },
+        { type: "healer", slotIndex: 7, level: 5 },
+      ],
+    }));
+  });
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await page.locator("#startWaveBtn").click();
+  const pulse = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { devState } = await import("/scr/systems/devState.js");
+    const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
+    const { updateUI } = await import("/scr/ui/hud.js");
+    devState.DEV_PAUSE = true;
+    state.zombies.forEach(z => { z.update = () => {}; });
+    const [fallen, injured, healer] = state.towers;
+    Object.assign(fallen, { hp: fallen.maxHp * .4, dead: true, destroying: false, waitingRespawn: false, respawnProgress: .4, rebuildAssistUsed: 0 });
+    injured.hp = injured.maxHp * .2;
+    injured.cooldown = 100;
+    healer.cooldown = 0;
+    advanceCombatStep(1 / 60);
+    updateUI();
+    return { hp: injured.hp / injured.maxHp, progress: fallen.respawnProgress, assisted: fallen.rebuildAssistUsed, healerHp: healer.maxHp };
+  });
+  expect(pulse.hp).toBeCloseTo(.295);
+  expect(pulse.progress).toBeCloseTo(.4 + .1 / 60 + .12);
+  expect(pulse.assisted).toBeCloseTo(.12);
+  expect(pulse.healerHp).toBe(700);
+  await expect(page.locator("#operationalTowers")).toHaveText("2/3");
+  await expect(page.locator("#rebuildingTowers")).toHaveText("1");
+  await expect(page.locator("#towerSurvival")).toBeInViewport({ ratio: .99 });
+  await expect(page.locator("#retreatWaveBtn")).toBeInViewport({ ratio: .99 });
+  await selectSlot(page, 7);
+  await expect(page.locator("#inspectStats")).toContainText("เติมหลอดฟื้น +12%");
+  await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
+  await page.locator("#popupCloseBtn").click();
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { advanceBattleSimulation } = await import("/scr/core/gameLoop.js");
+    state.towers[1].hp = 0;
+    state.towers[2].hp = 0;
+    advanceBattleSimulation(.1);
+  });
+  await expect(page.locator("#waveRewards")).toContainText("ป้อมแตกครบ · แพ้เวฟ 16");
+  await expect(page.locator("#wave")).toHaveText("16");
+});
+
+test("a support-only stalemate can retreat into repaired preparation without awarding a clear", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    balance_version: 2, wave: 1, best_wave: 1,
+    placed_towers: [{ type: "healer", slotIndex: 2, level: 1 }],
+  })));
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await page.locator("#startWaveBtn").click();
+  await expect(page.locator("#battleAdvisorText")).toContainText("ไม่มีป้อมโจมตี");
+  await expect(page.locator("#waveClock")).toBeHidden();
+  await expect(page.locator("#operationalTowers")).toHaveText("1/1");
+  await page.locator("#retreatWaveBtn").click();
+  await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect(saved.wave).toBe(1);
+  expect(saved.best_wave).toBe(1);
+  expect(saved.active_wave).toBeNull();
+  expect(saved.claimed_first_clears).toEqual({});
+});
+
+test("a failed result mirror exposes a retry button without paying the clear twice", async ({ page }) => {
+  await page.locator("#deployBtn").click();
+  await page.locator("#starterSquadBtn").click();
+  await page.locator("#startWaveBtn").click();
+  const committed = await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
+    const write = Storage.prototype.setItem;
+    let failMirror = true;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === "tvz_fullsave" && failMirror) {
+        failMirror = false;
+        throw new Error("Simulated mirror write failure");
+      }
+      return write.call(this, key, value);
+    };
+    const complete = api.completeWave;
+    window.settlementCalls = 0;
+    api.completeWave = async () => { window.settlementCalls++; return complete(); };
+    await clearWaveInstantFull();
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return { money: row.money, wave: row.wave };
+  });
+  await expect(page.locator("#fieldStatus")).toHaveText("รอบันทึกผล");
+  await expect(page.locator("#retryResultBtn")).toBeVisible();
+  await expect(page.locator("#startWaveBtn")).toBeHidden();
+  await page.locator("#retryResultBtn").click();
+  await expect(page.locator("#retryResultBtn")).toBeHidden();
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(page.locator("#waveRewards")).toContainText("เวฟ 1 · ฆ่าศัตรูได้");
+  const final = await page.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return { money: row.money, wave: row.wave, calls: window.settlementCalls };
+  });
+  expect(final).toEqual({ ...committed, calls: 1 });
 });

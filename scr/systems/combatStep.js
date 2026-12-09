@@ -1,4 +1,15 @@
 import { state } from "../core/state.js";
+import { destroyTower, resolveHealerPulses } from "../entities/Tower.js";
+import { allTowersDown, clearHealerPulses, normalizeLethalTowers } from "./survival.js";
+import { resolveZombieDeaths } from "./zombieRuntime.js";
+
+function stopIfAllDown() {
+  normalizeLethalTowers(state.towers, destroyTower);
+  if (state.waveOutcome !== "active" || !allTowersDown(state.towers)) return false;
+  state.waveOutcome = "all_down";
+  clearHealerPulses();
+  return true;
+}
 
 export function updateZombies(dt) {
   for (const z of state.zombies) {
@@ -17,7 +28,11 @@ export function updateZombies(dt) {
     }
 
     z.update(dt);
+    // Lightning can damage several towers in its constructor. Normalize the
+    // whole damage phase before another enemy or a later recovery can run.
+    if (stopIfAllDown()) return false;
   }
+  return true;
 }
 
 export function updateProjectiles(dt) {
@@ -30,6 +45,34 @@ export function updateProjectiles(dt) {
       delete projectile.spawnRemainder;
       projectile.update(step);
       if (projectile.hit) group.splice(i, 1);
+      if (stopIfAllDown()) return false;
     }
   }
+  return true;
+}
+
+// One fixed simulation tick; rendering and wall-clock speed live in gameLoop.
+// The terminal latch also protects against a second RAF tick while the save
+// request for a win/loss is pending.
+export function advanceCombatStep(dt) {
+  if (state.waveOutcome !== "active") return { status: state.waveOutcome || "ongoing" };
+  if (!(dt > 0) || !Number.isFinite(dt)) return { status: "ongoing" };
+
+  clearHealerPulses();
+  if (stopIfAllDown()) return { status: "all_down" };
+  for (const tower of state.towers) tower.update(dt);
+  if (stopIfAllDown()) return { status: "all_down" };
+  resolveHealerPulses();
+  if (!updateZombies(dt) || !updateProjectiles(dt)) return { status: "all_down" };
+  if (stopIfAllDown()) return { status: "all_down" };
+
+  // A last enemy and last tower dying together is a defeat. Only surviving
+  // frames resolve kills or request the wave-complete reward.
+  resolveZombieDeaths();
+  if (state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0) {
+    state.waveOutcome = "clear";
+    clearHealerPulses();
+    return { status: "clear" };
+  }
+  return { status: "ongoing" };
 }

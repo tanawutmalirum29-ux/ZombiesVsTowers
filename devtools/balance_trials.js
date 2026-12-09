@@ -22,7 +22,7 @@ function seeded(seed) {
 setVFXEnabled(false);
 const random = Math.random;
 try {
-  console.log("team,bonuses,wave,seed,clear_seconds,deaths,enemies_at_60,boss_fraction_at_60,deaths_at_60");
+  console.log("team,bonuses,wave,seed,outcome,elapsed_seconds,clear_seconds,deaths,enemies_at_60,boss_fraction_at_60,deaths_at_60");
   for (const wave of [120, 130, 135, 140, 150, 300]) {
     for (const [name, team] of Object.entries(teams)) {
       for (const ceiling of [false, true]) {
@@ -43,7 +43,7 @@ try {
           }
           const result = simulateField(wave, { maxTime: 75 });
           const d = result.atDeadline;
-          console.log([name, ceiling ? "ceiling" : "none", wave, seed, result.clearTime?.toFixed(2),
+          console.log([name, ceiling ? "ceiling" : "none", wave, seed, result.status, result.elapsed.toFixed(2), result.clearTime?.toFixed(2),
             result.towerDeaths, d?.enemies || 0, d?.bossFraction?.toFixed(4), d?.towerDeaths ?? result.towerDeaths].join(","));
         }
       }

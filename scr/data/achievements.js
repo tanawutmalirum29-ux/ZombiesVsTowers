@@ -12,44 +12,46 @@
 // สถานะปัจจุบันได้ตรงๆ ทุกครั้ง ไม่จำเป็นต้องเก็บ flag "unlocked" แยกไว้ใน DB (ต่างจากที่ร่างไว้ใน
 // ROADMAP.md เล็กน้อย) สิ่งเดียวที่ต้องจำจริงๆ คือ "กดรับรางวัลไปหรือยัง" กันเคลมซ้ำ (เก็บใน
 // players.achievements แค่ id ที่เคลมแล้วพอ ดู backend/routes/achievement.js)
+// ECON-B / S2: the entire optional achievement catalog grants at most 20 gems.
+// Existing claimed rewards and wallet balances remain untouched by this change.
 export const ACHIEVEMENTS = [
   // ----- ฆ่าซอมบี้สะสม -----
   { id: "kill_100", field: "total_zombies_killed", threshold: 100,
     name: "นักล่าซอมบี้ฝึกหัด", desc: "ฆ่าซอมบี้สะสม 100 ตัว", reward: { money: 200, diamonds: 0 } },
   { id: "kill_1000", field: "total_zombies_killed", threshold: 1000,
-    name: "นักล่าซอมบี้", desc: "ฆ่าซอมบี้สะสม 1,000 ตัว", reward: { money: 800, diamonds: 5 } },
+    name: "นักล่าซอมบี้", desc: "ฆ่าซอมบี้สะสม 1,000 ตัว", reward: { money: 800, diamonds: 0 } },
   { id: "kill_10000", field: "total_zombies_killed", threshold: 10000,
-    name: "ผู้กวาดล้างฝูงซอมบี้", desc: "ฆ่าซอมบี้สะสม 10,000 ตัว", reward: { money: 3000, diamonds: 20 } },
+    name: "ผู้กวาดล้างฝูงซอมบี้", desc: "ฆ่าซอมบี้สะสม 10,000 ตัว", reward: { money: 3000, diamonds: 0 } },
   { id: "kill_100000", field: "total_zombies_killed", threshold: 100000,
-    name: "ตำนานนักล่า", desc: "ฆ่าซอมบี้สะสม 100,000 ตัว", reward: { money: 15000, diamonds: 80 } },
+    name: "ตำนานนักล่า", desc: "ฆ่าซอมบี้สะสม 100,000 ตัว", reward: { money: 15000, diamonds: 0 } },
 
   // ----- เวฟสูงสุดที่เคยไปถึง -----
   { id: "wave_10", field: "best_wave", threshold: 10,
-    name: "ผ่านด่านแรก", desc: "ไปถึงเวฟ 10", reward: { money: 150, diamonds: 3 } },
+    name: "ผ่านด่านแรก", desc: "ไปถึงเวฟ 10", reward: { money: 150, diamonds: 1 } },
   { id: "wave_30", field: "best_wave", threshold: 30,
-    name: "แนวหน้าที่มั่นคง", desc: "ไปถึงเวฟ 30", reward: { money: 500, diamonds: 10 } },
+    name: "แนวหน้าที่มั่นคง", desc: "ไปถึงเวฟ 30", reward: { money: 500, diamonds: 2 } },
   { id: "wave_60", field: "best_wave", threshold: 60,
-    name: "กำแพงเหล็ก", desc: "ไปถึงเวฟ 60", reward: { money: 1500, diamonds: 25 } },
+    name: "กำแพงเหล็ก", desc: "ไปถึงเวฟ 60", reward: { money: 1500, diamonds: 3 } },
   { id: "wave_100", field: "best_wave", threshold: 100,
-    name: "ผู้พิทักษ์ร้อยเวฟ", desc: "ไปถึงเวฟ 100", reward: { money: 5000, diamonds: 60 } },
+    name: "ผู้พิทักษ์ร้อยเวฟ", desc: "ไปถึงเวฟ 100", reward: { money: 5000, diamonds: 6 } },
   { id: "wave_150", field: "best_wave", threshold: 150,
-    name: "ผู้ท้าทายกำแพง", desc: "ไปถึงเวฟ 150", reward: { money: 12000, diamonds: 120 } },
+    name: "ผู้ท้าทายกำแพง", desc: "ไปถึงเวฟ 150", reward: { money: 12000, diamonds: 8 } },
 
   // ----- เงินสะสมที่เคยหาได้ทั้งหมด (total_money_earned ไม่ลดตามการใช้จ่าย) -----
   { id: "money_10000", field: "total_money_earned", threshold: 10000,
-    name: "นักสะสมเงิน", desc: "หาเงินสะสมได้ 10,000", reward: { money: 300, diamonds: 5 } },
+    name: "นักสะสมเงิน", desc: "หาเงินสะสมได้ 10,000", reward: { money: 300, diamonds: 0 } },
   { id: "money_100000", field: "total_money_earned", threshold: 100000,
-    name: "เศรษฐีสนามรบ", desc: "หาเงินสะสมได้ 100,000", reward: { money: 2000, diamonds: 20 } },
+    name: "เศรษฐีสนามรบ", desc: "หาเงินสะสมได้ 100,000", reward: { money: 2000, diamonds: 0 } },
   { id: "money_1000000", field: "total_money_earned", threshold: 1000000,
-    name: "มหาเศรษฐี", desc: "หาเงินสะสมได้ 1,000,000", reward: { money: 8000, diamonds: 50 } },
+    name: "มหาเศรษฐี", desc: "หาเงินสะสมได้ 1,000,000", reward: { money: 8000, diamonds: 0 } },
 
   // ----- เลเวลผู้เล่น -----
   { id: "level_10", field: "level", threshold: 10,
-    name: "มือใหม่หัดยิง", desc: "เลเวล 10", reward: { money: 200, diamonds: 5 } },
+    name: "มือใหม่หัดยิง", desc: "เลเวล 10", reward: { money: 200, diamonds: 0 } },
   { id: "level_25", field: "level", threshold: 25,
-    name: "ผู้บัญชาการมือฉมัง", desc: "เลเวล 25", reward: { money: 1000, diamonds: 15 } },
+    name: "ผู้บัญชาการมือฉมัง", desc: "เลเวล 25", reward: { money: 1000, diamonds: 0 } },
   { id: "level_50", field: "level", threshold: 50,
-    name: "จอมทัพผู้เกรียงไกร", desc: "เลเวล 50", reward: { money: 4000, diamonds: 40 } },
+    name: "จอมทัพผู้เกรียงไกร", desc: "เลเวล 50", reward: { money: 4000, diamonds: 0 } },
 ];
 
 // ประเมินจาก player row ตรงๆ (row.<field> ต้องเป็นคอลัมน์ DB จริง — ดูหมายเหตุด้านบน)

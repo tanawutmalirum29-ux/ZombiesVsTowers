@@ -154,6 +154,16 @@ export const CORE_WAVE_CURVE = {
   boss: { hp: 0.36, damage: 0.60 },
 };
 
+// S2 survival pacing. These are wave-based curves, never elapsed-time enrage.
+export const SURVIVAL_WAVE_CURVE = {
+  hpGrowthStart: 100, hpGrowthCap: 1.02,
+  damageStart: 60, damageEnd: 100, damageMultiplier: 0.70,
+  countStart: 100, countEnd: 140, ordinaryCount: 0.85, bossEscortCount: 0.75,
+};
+
+// Once per account, including across retries and Prestige. Copies enter inventory at level 1.
+export const HEALER_SUPPLY_MILESTONES = [15, 35];
+
 
 // Early campaign encounters are calibrated against owned starter towers. Arena bosses use their own curve.
 export const TUTORIAL_BOSSES = {

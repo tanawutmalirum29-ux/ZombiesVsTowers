@@ -247,3 +247,4 @@ body[data-mode="challenge"] .tower-inspect-footer { grid-template-columns: repea
 .module-offer { padding: 10px; border: 1px solid var(--line-strong); }
 .module-offer button { width: 100%; margin-top: 5px; }
 .module-row { border-top: 1px solid var(--line); padding-block: 10px; }
+.tower-recovery-note { margin: 6px 0 0; color: var(--ink-1); font-size: 12px; line-height: 1.45; }

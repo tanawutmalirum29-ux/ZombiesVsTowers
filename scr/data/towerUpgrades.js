@@ -8,6 +8,7 @@ export function setTowerStats(tower, level, modules = {}) {
   const bonus = moduleBonuses(modules);
   let damage = cfg.damage, hp = cfg.hp, range = cfg.range, cooldown = cfg.cooldown;
   if (cfg.healPercent) {
+    hp += (cfg.hpPerLevel || 0) * (level - 1);
     tower.healPercent = cfg.healPercent + .0125 * (level - 1);
     cooldown = Math.max(1.5, cooldown - .15 * (level - 1));
   } else if (cfg.growth === "diamond") {
@@ -23,6 +24,8 @@ export function setTowerStats(tower, level, modules = {}) {
     range += 1.45 * early + 1.3 * late;
     cooldown *= .9925 ** (level - 1);
   }
+  // Support HP has its own curve; damage, range and cooldown keep their existing family.
+  if (cfg.hpGrowth) hp = cfg.hp * cfg.hpGrowth ** (level - 1);
   tower.level = level;
   tower.modules = { ...modules };
   tower.damage = damage * bonus.damage;

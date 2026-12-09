@@ -32,6 +32,12 @@ export function createSettingsPage() {
         <button class="settings-action" id="exportBalanceBackup">ดาวน์โหลดสำเนาเซฟเดิม</button>
         <button class="settings-action" id="restoreBalanceBackup">กลับไปเล่นจากสำเนานี้</button>
       </section>` : ""}
+      ${api.getSurvivalBackup() ? `<section class="settings-section">
+        <h3>เซฟก่อนกติกาเอาชีวิตรอด</h3>
+        <p>สำเนาก่อนปรับ S2 เก็บเลเวล คลังป้อม และความคืบหน้าเดิมไว้</p>
+        <button class="settings-action" id="exportSurvivalBackup">ดาวน์โหลดสำเนาก่อน S2</button>
+        <button class="settings-action" id="restoreSurvivalBackup">เริ่มจากสำเนาก่อน S2</button>
+      </section>` : ""}
       <button class="settings-action" id="replayTutorialBtn"><i class="ico i-book"></i><b>ดูบทเรียนอีกครั้ง</b><i class="ico i-arrow"></i></button>
     </div>
   `;
@@ -48,6 +54,19 @@ export function createSettingsPage() {
   document.getElementById("restoreBalanceBackup")?.addEventListener("click", () => {
     if (!window.confirm("แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อนปรับบาลานซ์ แล้วเล่นต่อด้วยกติกาปัจจุบัน?")) return;
     api.restoreBalanceBackup();
+    window.location.reload();
+  });
+  document.getElementById("exportSurvivalBackup")?.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([api.getSurvivalBackup()], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ZombiesVsTowers-before-S2.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  document.getElementById("restoreSurvivalBackup")?.addEventListener("click", () => {
+    if (!window.confirm("แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อน S2 แล้วเล่นต่อด้วยกติกาปัจจุบัน?")) return;
+    api.restoreSurvivalBackup();
     window.location.reload();
   });
   document.getElementById("closeSettingsBtn").onclick = closeSettings;

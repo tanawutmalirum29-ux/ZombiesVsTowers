@@ -21,11 +21,12 @@
 //     ใน wave ผสมทั่วไป — ลำดับที่ได้: pomegranate_storm > prism_cannon(เพชร) > vanguard > seismic > อื่นๆ
 //     ไม่มีป้อมใหม่แซงหน้าป้อมเดิมที่แพงกว่า/หายากกว่าตัวเอง
 
-import { runSimulation, WAVE_TIME_LIMIT } from "./balance_sim.js";
+import { runSimulation } from "./balance_sim.js";
 
 function fmt(result) {
   if (result.cleared) return `เคลียร์ ${result.clearTime.toFixed(1)}s (ป้อมตาย ${result.towerDeaths})`;
-  return `ไม่เคลียร์ใน ${WAVE_TIME_LIMIT}s เหลือ ${result.remaining}/${result.total} (ป้อมตาย ${result.towerDeaths})`;
+  if (result.status === "all_down") return `ป้อมแตกหมดที่ ${result.elapsed.toFixed(1)}s (ป้อมตาย ${result.towerDeaths})`;
+  return `ยังไม่จบที่ขอบเขตทดลอง ${result.elapsed}s เหลือ ${result.remaining}/${result.total} (ไม่ถือว่าแพ้)`;
 }
 
 function section(title) {
@@ -45,7 +46,7 @@ for (const type of ["artillery", "soldier", "crusher", "diamond_cannon", "vangua
 section("TEST 2: brute_ground (ฟื้น 2%/วิ) เดี่ยว 1 ตัว wave 90, ป้อมแค่ 2 ตัว (บังคับ engagement ยาว)");
 for (const type of ["seismic", "vanguard", "crusher", "gunner"]) {
   const r = runSimulation(new Array(2).fill(type), 90, { only: [{ key: "brute_ground", count: 1, attackMode: "melee" }], maxTime: 200 });
-  console.log(`  2x ${type.padEnd(16)} -> ${r.cleared ? r.clearTime.toFixed(1) + "s" : "ไม่เคลียร์ใน 200s (regen ตามทันดาเมจ)"}`);
+  console.log(`  2x ${type.padEnd(16)} -> ${fmt(r)}`);
 }
 
 // ===== TEST 3: air_gunship vs prism_cannon/executioner/sharpshooter2 vs flak =====

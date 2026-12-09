@@ -1,10 +1,12 @@
 // src/systems/waveGenerator.js
-import { ENEMY_BASE, SCOUT_WAVES, TUTORIAL_BOSSES, CAMPAIGN_BOSS } from "../data/waveConfig.js";
+import { ENEMY_BASE, SCOUT_WAVES, TUTORIAL_BOSSES, CAMPAIGN_BOSS, SURVIVAL_WAVE_CURVE } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
 
 export function generateWave(wave) {
   const enemies = [];
   const lateBoss = wave >= CAMPAIGN_BOSS.formationFromWave && wave % 10 === 0;
+  const { countStart, countEnd, ordinaryCount, bossEscortCount } = SURVIVAL_WAVE_CURVE;
+  const countBlend = Math.max(0, Math.min(1, (wave - countStart) / (countEnd - countStart)));
   const baseDelay = Math.max(0.75, 1.5 - Math.sqrt(wave) * 0.07);
 
   const scout = SCOUT_WAVES[wave];
@@ -16,7 +18,12 @@ export function generateWave(wave) {
     if (scout && key === "ground_melee") count--;
     if (key === scout?.key) count = 1;
     if (count <= 0) continue;
-    if (lateBoss) count = Math.max(1, Math.floor(count * CAMPAIGN_BOSS.minionCount));
+    if (lateBoss || countBlend > 0) {
+      const factor = lateBoss
+        ? CAMPAIGN_BOSS.minionCount + (bossEscortCount - CAMPAIGN_BOSS.minionCount) * countBlend
+        : 1 + (ordinaryCount - 1) * countBlend;
+      count = Math.max(1, Math.floor(count * factor));
+    }
 
     const stats = getEnemyStats(key, wave);
     if (key === scout?.key) Object.assign(stats, scout.stats);
@@ -78,10 +85,8 @@ export const LAST_SPAWN_TIME = 48;
 
 export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIME) {
   const queue = [];
-  const timed = [];
   for (const [groupIndex, enemy] of enemies.entries()) {
-    const entries = enemy.spawnAt == null ? queue : timed;
-    for (let i = 0; i < enemy.count; i++) entries.push({ enemy, groupIndex, at: enemy.spawnAt ?? 0 });
+    for (let i = 0; i < enemy.count; i++) queue.push({ enemy, groupIndex, at: 0 });
   }
   shuffleArray(queue);
   // Late bosses need time to reach the board. Keep variety within the middle third.
@@ -101,5 +106,12 @@ export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIM
   if (elapsed > lastSpawnTime) {
     for (const entry of queue) entry.at = entry.at / elapsed * lastSpawnTime;
   }
-  return timed.length ? [...queue, ...timed].sort((a, b) => a.at - b.at) : queue;
+  // Schedule the whole formation before fixing an explicit boss entry, matching
+  // the S2 experiment's shuffle/spacing and preserving its random sequence.
+  let hasTimedEntry = false;
+  for (const entry of queue) if (entry.enemy.spawnAt != null) {
+    entry.at = entry.enemy.spawnAt;
+    hasTimedEntry = true;
+  }
+  return hasTimedEntry ? queue.sort((a, b) => a.at - b.at) : queue;
 }

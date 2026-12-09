@@ -198,8 +198,11 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
-    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
-    for (let n = 0; n < 12; n++) await clearWaveInstantFull();
+    const { clearWaveInstantFull, spawnWave } = await import("/scr/systems/waveController.js");
+    for (let n = 0; n < 12; n++) {
+      await clearWaveInstantFull();
+      if (n < 11) await spawnWave();
+    }
   });
   await expect(chooser).toBeHidden();
   await expect(page.locator("#wave")).toHaveText("13");

@@ -7,6 +7,7 @@ import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
+import { SURVIVAL_RULES, queueHealerPulse, flushHealerPulses, resetRebuildAssist } from "../systems/survival.js";
 
 export function getTowerTarget(tower) {
   let candidates = state.zombies.filter(z => {
@@ -119,6 +120,7 @@ export class Tower {
     this.destroying = false;
     this.waitingRespawn = false;
     this.respawnProgress = 1;
+    resetRebuildAssist(this);
   }
 
   getMaxLevel() {
@@ -135,6 +137,9 @@ export class Tower {
   }
 
   update(dt) {
+    // HP-zero projectile victims cannot take one last shot before the normal
+    // damage-phase resolver runs. Destruction remains idempotent.
+    if (this.hp <= 0 && !this.destroying && !this.dead) destroyTower(this);
     if (this.destroying) {
       this.destroyAnim -= dt;
       this.shake = Math.max(0, this.destroyAnim) * 6;
@@ -159,7 +164,7 @@ export class Tower {
     }
 
     if (this.respawnProgress < 1) {
-      const speed = 0.1 / this.rebuildTimeFactor;
+      const speed = SURVIVAL_RULES.naturalRebuildProgressPerSecond;
       this.respawnProgress += dt * speed;
       if (this.respawnProgress > 1) this.respawnProgress = 1;
       this.spawnAnim = this.respawnProgress;
@@ -181,24 +186,8 @@ export class Tower {
 
     if (this.isHealer) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
-
-      const targets = state.towers
-        .filter(t => t !== this && !t.dead && t.hp < t.maxHp && Math.hypot(t.x - this.x, t.y - this.y) <= this.range)
-        .sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp))
-        .slice(0, this.healCount);
-
-      for (const t of targets) {
-        const heal = t.maxHp * this.healPercent;
-        t.hp = Math.min(t.maxHp, t.hp + heal);
-        spawnDamage(t.x, t.y - 10, `+${Math.floor(heal)}`, "heal");
-      }
-
-      if (targets.length) {
-        // ART_PLAN.md ข้อ 9 — เก็บตำแหน่งสัมพัทธ์ของเป้าหมายที่เพิ่งฮีล ให้สกินวาดเส้นแสงพุ่งไปหาได้
-        this.healFxTargets = targets.map(t => ({ dx: t.x - this.x, dy: t.y - this.y }));
-        this.healFx = 0.4;
-      }
-
+      queueHealerPulse(this);
+      // Keep the tested cadence, including pulses with no useful target.
       this.cooldown = this.cooldownMax;
       return;
     }
@@ -267,6 +256,14 @@ export class Tower {
     ctx.fillStyle = this.dead ? "#d79555" : "#b2d977";
     const health = Math.max(0, Math.min(1, this.hp / this.maxHp));
     ctx.fillRect(-20, 21, Math.round(40 * health), 3);
+    if (this.dead && this.rebuildAssistUsed > 0) {
+      // Green marks progress supplied by Healers; the orange segment is natural
+      // construction. A full bar never waits for a hidden minimum-time gate.
+      const assisted = Math.min(health, this.rebuildAssistUsed);
+      const naturalWidth = Math.round(40 * (health - assisted));
+      ctx.fillStyle = "#3cff9e";
+      ctx.fillRect(-20 + naturalWidth, 21, Math.round(40 * health) - naturalWidth, 3);
+    }
     ctx.font = "bold 9px monospace";
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
@@ -297,9 +294,12 @@ export class Tower {
 
 export function destroyTower(tower) {
   if (tower.destroying || tower.dead) return;
+  tower.hp = 0;
+  resetRebuildAssist(tower);
   tower.currentTarget = null;
   tower.fireAnim = 0;
   tower.healFx = 0;
+  tower.healFxTargets = [];
   tower.destroying = true;
   state.waveTowerDeaths++;
   tower.destroyAnim = 0.6;
@@ -308,6 +308,28 @@ export function destroyTower(tower) {
   spawnImpact(tower.x, tower.y, { color: tower.color, count: 14, speed: 55, gravity: 32 });
   spawnRing(tower.x, tower.y, 24, 0.35, tower.color);
   addScreenShake(1.2);
+}
+
+// Called once after all Tower updates, before Zombie attack events.
+export function resolveHealerPulses(towers = state.towers) {
+  const effects = flushHealerPulses(towers, {
+    onEffect: ({ target, kind, amount }) => {
+      const text = kind === "rebuild"
+        ? `ฟื้น +${Math.round(amount * 1000) / 10}%`
+        : `+${Math.floor(amount)}`;
+      spawnDamage(target.x, target.y - 10, text, "heal");
+    },
+  });
+  const byHealer = new Map();
+  for (const { healer, target } of effects) {
+    if (!byHealer.has(healer)) byHealer.set(healer, []);
+    byHealer.get(healer).push({ dx: target.x - healer.x, dy: target.y - healer.y });
+  }
+  for (const [healer, targets] of byHealer) {
+    healer.healFxTargets = targets;
+    healer.healFx = 0.4;
+  }
+  return effects;
 }
 
 // หมายเหตุ: ของเดิมมีฟังก์ชัน respawnTower(slot) ที่ไม่เคยถูกเรียกใช้จริงและจะพังทันทีถ้าเรียก

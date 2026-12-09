@@ -13,7 +13,7 @@ const BASE_TOWERS = {
     critChance: 0.12, critDamage: 1.8, color: "lime", target: "both", rarity: 40,
   },
   diamond_cannon: {
-    cost: 0, growth: "diamond", upgradeBudget: 8000, range: 160, cooldown: 2.0, damage: 89, hp: 750,
+    cost: 0, growth: "diamond", upgradeBudget: 8000, range: 160, cooldown: 1.8, damage: 80, hp: 750,
     color: "#4D9BFF", target: "both", maxLevel: 5, rarity: 30,
   },
   soldier: {
@@ -33,7 +33,7 @@ const BASE_TOWERS = {
     color: "#88f", target: "both", chainCount: 3, chainRange: 150, chainDecay: 0.75, rarity: 15,
   },
   healer: {
-    cost: 0, growth: "diamond", upgradeBudget: 6000, range: 220, cooldown: 2.2, damage: 0, hp: 900,
+    cost: 0, growth: "diamond", upgradeBudget: 6000, range: 220, cooldown: 2.2, damage: 0, hp: 500, hpPerLevel: 50,
     color: "#3cff9e", target: "tower", healPercent: 0.045, healCount: 2, maxLevel: 5, rarity: 40,
   },
   sharpshooter2: {
@@ -41,8 +41,8 @@ const BASE_TOWERS = {
     color: "orange", target: "air", rarity: 10,
   },
   crusher: {
-    cost: 2200, upgradeBudget: 9000, range: 120, cooldown: 1.1, damage: 180, hp: 900,
-    color: "#ff6b6b", target: "ground", rarity: 12,
+    cost: 2200, upgradeBudget: 9000, range: 170, cooldown: 1.1, damage: 180, hp: 900,
+    color: "#ff6b6b", target: "ground", armorPierce: true, rarity: 12,
   },
   storm: {
     cost: 5200, upgradeBudget: 12000, range: 210, cooldown: 0.8, damage: 70, hp: 900,
@@ -59,11 +59,12 @@ const BASE_TOWERS = {
   pomegranate_storm: {
     cost: 0, growth: "diamond", upgradeBudget: 18000, range: 180, cooldown: 2.4, damage: 90, hp: 500,
     color: "#FF0606", target: "both", maxLevel: 10,
-    chainCount: 3, chainRange: 180, chainDecay: 0.75, rarity: 3,
+    chainCount: 3, chainRange: 240, chainDecay: 0.75, rarity: 3,
   },
 
   sentinel: {
-    cost: 150, range: 110, cooldown: 1.1, damage: 9, hp: 1900,
+    // Keep the starting tank modest; level 15 reaches the tested 3,879.61 HP endpoint.
+    cost: 150, upgradeBudget: 6000, range: 110, cooldown: 1.1, damage: 9, hp: 650, hpGrowth: 1.1361081095703527,
     color: "#5b7fa6", target: "both", rarity: 36,
   },
   coil: {
@@ -91,7 +92,7 @@ const BASE_TOWERS = {
     color: "#d94040", target: "ground", executeBonus: 1.0, rarity: 6,
   },
   prism_cannon: {
-    cost: 0, growth: "diamond", upgradeBudget: 14000, range: 190, cooldown: 1.8, damage: 155, hp: 650,
+    cost: 0, growth: "diamond", upgradeBudget: 14000, range: 190, cooldown: 2.1, damage: 180, hp: 650,
     color: "#c9a6ff", target: "both", maxLevel: 6, armorPierce: true, rarity: 8,
   },
 };
@@ -102,7 +103,7 @@ const BASE_TOWERS = {
 const EVOLVE_OVERRIDES = {
   normal: { rarity: 25, maxLevel: 30 },
   rapid: { rarity: 20, maxLevel: 30 },
-  diamond_cannon: { maxLevel: 10, evolutionBudget: 4000 },
+  diamond_cannon: { maxLevel: 10, evolutionBudget: 8000 },
   soldier: { rarity: 15, maxLevel: 30 },
   sharpshooter1: { rarity: 20, maxLevel: 30 },
   gunner: { rarity: 18, maxLevel: 30 },
