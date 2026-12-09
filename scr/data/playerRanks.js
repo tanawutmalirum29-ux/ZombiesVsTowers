@@ -9,6 +9,10 @@ const ranks = [
   { level: 25, name: "ร้อยเอก", insignia: "captain" },
   { level: 35, name: "พันเอก", insignia: "colonel" },
   { level: 50, name: "ผู้บัญชาการฐาน", insignia: "commander" },
+  { level: 65, name: "พลตรี", insignia: "major-general" },
+  { level: 80, name: "พลโท", insignia: "lieutenant-general" },
+  { level: 100, name: "พลเอก", insignia: "general" },
+  { level: 125, name: "จอมพล", insignia: "field-marshal" },
 ];
 
 // Existing saves hold only their level and the EXP earned within it.
