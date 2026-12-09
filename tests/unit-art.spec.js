@@ -195,14 +195,17 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
     try { Math.random = () => .96; resolveZombieDeaths(); }
     finally { Math.random = random; }
     await Promise.resolve();
-    const card = document.querySelector(".field-pickup");
+    const popup = document.querySelector(".field-pickup-values");
+    const [coins, gems] = [...popup.children].map(el => el.getBoundingClientRect());
     const appearance = i => [getComputedStyle(i).backgroundImage, getComputedStyle(i).backgroundPositionX];
     return {
       credited: [state.money - before[0], state.diamonds - before[1]],
-      amounts: [...card.querySelectorAll(".currency-value")].map(v => Number(v.textContent.replaceAll(",", ""))),
-      colors: [...card.querySelectorAll(".currency-value")].map(v => getComputedStyle(v).color),
-      sprites: [...card.querySelectorAll(".ico")].map(appearance),
-      sizes: [...card.querySelectorAll(".ico")].map(i => i.getBoundingClientRect().width),
+      amounts: [...popup.querySelectorAll(".currency-value")].map(v => Number(v.textContent.replaceAll(",", ""))),
+      colors: [...popup.querySelectorAll(".currency-value")].map(v => getComputedStyle(v).color),
+      sprites: [...popup.querySelectorAll(".ico")].map(appearance),
+      sizes: [...popup.querySelectorAll(".ico")].map(i => i.getBoundingClientRect().width),
+      background: getComputedStyle(popup).backgroundColor,
+      separateRows: coins.bottom <= gems.top,
       wallet: [...document.querySelectorAll(".topbar .wallet .ico")].map(appearance),
       aligned: ["left", "top", "width", "height"].every(key => Math.abs(
         document.querySelector("#fieldLoot").getBoundingClientRect()[key] - document.querySelector("#game").getBoundingClientRect()[key]) < 1),
@@ -212,7 +215,9 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
   expect(drop.credited.every(n => n > 0)).toBe(true);
   expect(drop.colors).toEqual(colors);
   expect(drop.sprites).toEqual(drop.wallet);
-  expect(drop.sizes.every(width => width >= 20)).toBe(true);
+  expect(drop.sizes).toEqual([12, 12]);
+  expect(drop.background).toBe("rgba(0, 0, 0, 0)");
+  expect(drop.separateRows).toBe(true);
   expect(drop.aligned).toBe(true);
 });
 

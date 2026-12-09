@@ -13,11 +13,11 @@ export function showFieldLoot(x, y, money, diamonds) {
   marker.innerHTML = `<span class="field-pickup-values">${rewardAmounts(money, diamonds)}</span>`;
   layer.append(marker);
 
-  const rise = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "translateY(-10px)";
+  const rise = matchMedia("(prefers-reduced-motion: reduce)").matches ? "none" : "translateY(-7px)";
   const animation = marker.firstElementChild.animate([
     { opacity: 1, transform: "none" },
-    { opacity: 1, transform: rise, offset: .75 },
+    { opacity: .85, transform: rise, offset: .6 },
     { opacity: 0, transform: rise },
-  ], { duration: 1250, fill: "forwards" });
+  ], { duration: 850, fill: "forwards" });
   animation.onfinish = () => marker.remove();
 }
