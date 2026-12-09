@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node devtools/consistency_check.js && node --test --test-isolation=none tests/game.test.js tests/zombie-attacks.test.js",
+    "test": "node devtools/consistency_check.js && node --test --test-isolation=none tests/game.test.js tests/zombie-attacks.test.js tests/survival.test.js tests/controller-survival.test.js && node --experimental-vm-modules devtools/survival_regression.mjs",
     "test:e2e": "playwright test",
     "deploy": "npm run build && node scripts/deploy.mjs"
   },

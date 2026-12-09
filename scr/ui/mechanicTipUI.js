@@ -6,9 +6,8 @@
 // (scr/systems/devTools.js มีปุ่มตั้งเวฟตรงๆ ได้) ยังอยากให้เห็น tip อย่างน้อยครั้งแรกที่ไปถึง/เกิน ไม่ใช่พลาด
 // ไปเฉยๆ เพราะกระโดดข้ามจุดพอดี
 //
-// เกม "ไม่ pause" ตอนเปิดเมนู/ป๊อปอัพใดๆ อยู่แล้ว (ดูหมายเหตุใน scr/core/state.js เรื่อง WAVE_PREP_TIME) —
-// popup นี้เลยไม่ pause เกมเหมือนกัน แค่โผล่มาอธิบายสั้นๆ ครั้งเดียวต่อผู้เล่นแล้วปิดเองได้ ไม่บล็อก dock/เมนูอื่น
-// เหมือนเฟซ 1 (ตัวนี้เป็นแค่ข้อมูล ไม่ใช่การบังคับทำ action เหมือนวางป้อมแรก)
+// Tips also appear during untimed preparation. The dialog manager pauses combat
+// while a tip or any other modal is open.
 //
 import { icon } from "./gameIcons.js";
 import { state } from "../core/state.js";

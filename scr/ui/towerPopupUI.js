@@ -6,11 +6,14 @@ import { state } from "../core/state.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { SKIN_DATABASE, defaultTowerSkin } from "../render/towerSkins/index.js";
-import { applyTowerUpgrade, getUpgradeCost, upgradeTower as doUpgradeTower, sellTower as doSellTower, placeTower } from "../systems/towerSystem.js";
+import { applyTowerUpgrade, upgradePrice } from "../data/towerUpgrades.js";
+import { upgradeTower as doUpgradeTower, sellTower as doSellTower, moveTower, placeTower } from "../systems/towerSystem.js";
+import { towerModuleControls, bindTowerModules } from "./moduleUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
+import { isOperational, rebuildPulseForLevel, remainingRebuildAssist } from "../systems/survival.js";
 
 export function renderTowerPopup() {
   const list = document.getElementById("towerList");
@@ -68,6 +71,11 @@ export function renderTowerPopup() {
 }
 
 export function openTowerPopup() {
+  if (!state.planning) {
+    state.pendingSlot = null;
+    showToast("จัดวางป้อมได้ระหว่างเตรียมเวฟ · ถอนกำลังเพื่อจัดทีมใหม่ได้");
+    return;
+  }
   if (state.towers.length >= state.towerLimit) {
     state.pendingSlot = null;
     return;
@@ -88,16 +96,16 @@ export function closeTowerPopup() {
   document.getElementById("towerPopup").style.display = "none";
 }
 
-export function setTowerPriority(type) {
-  if (!state.selectedTower) return;
-  state.selectedTower.targetPriority = type;
-  refreshTargetButtons();
-}
-
-export function setTargetMode(mode) {
-  if (!state.selectedTower) return;
-  state.selectedTower.targetMode = mode;
-  refreshTargetButtons();
+async function setTargetPreference(setting, value) {
+  const tower = state.selectedTower;
+  if (!tower) return;
+  try {
+    await api.setTowerTarget(tower.slot.index, setting, value);
+    tower[setting] = value;
+    refreshTargetButtons();
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
 function refreshTargetButtons() {
@@ -117,6 +125,10 @@ export function refreshTowerInspectLive() {
   if (!tower || !fill || !text) return;
   fill.style.width = `${Math.max(0, Math.min(1, tower.hp / tower.maxHp)) * 100}%`;
   text.textContent = `${Math.max(0, Math.ceil(tower.hp))} / ${Math.ceil(tower.maxHp)}`;
+  const recovery = document.getElementById("popupRecoveryText");
+  if (recovery) recovery.textContent = isOperational(tower) ? "พร้อมรบ" :
+    tower.destroying ? "ป้อมแตก · ยังไม่นับเป็นป้อมพร้อมรบ" :
+    `กำลังฟื้น ${Math.floor(tower.respawnProgress * 100)}% · ฮีลช่วยได้อีก ${Math.round(remainingRebuildAssist(tower) * 100)}%`;
 }
 
 export function refreshTowerInspectAll() {
@@ -138,14 +150,15 @@ export function openTowerInspect(tower) {
   const cfg = TOWER_TYPES[tower.type];
   const maxLevel = cfg.maxLevel || MAX_TOWER_LEVEL;
   const isMax = tower.level >= maxLevel;
-  const price = getUpgradeCost(tower);
-  const balance = price.type === "money" ? state.confirmedMoney : state.confirmedDiamonds;
+  const price = upgradePrice(tower.type, tower.level);
+  const credit = state.challengeSession ? 0 : playerData.upgradeCredit || 0;
+  const balance = state.confirmedMoney + credit;
   document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}</small>`;
   animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
 
   const targetSettings = tower.isHealer ? "" : `
     ${tower.targetType === "both" ? `
-      <fieldset><legend>กลุ่มที่โจมตีก่อน</legend><div class="tower-modes">
+      <fieldset><legend>เมื่อเป้าเท่ากัน ให้เล็ง</legend><div class="tower-modes">
         <button class="mode-btn" data-priority="ground">${icon("ground")}พื้นดิน</button>
         <button class="mode-btn" data-priority="air">${icon("air")}อากาศ</button>
       </div></fieldset>` : ""}
@@ -153,6 +166,7 @@ export function openTowerInspect(tower) {
       <button class="mode-btn" data-mode="nearest">${icon("nearest")}ใกล้สุด</button>
       <button class="mode-btn" data-mode="hpPercentLow">${icon("low-hp")}เลือดต่ำ</button>
       <button class="mode-btn" data-mode="maxHpHigh">${icon("heavy")}ตัวถึก</button>
+      <button class="mode-btn" data-mode="bossFirst">${icon("boss")}บอสก่อน</button>
       <button class="mode-btn" data-mode="maxHpLow">${icon("light")}ตัวบาง</button>
     </div></fieldset>`;
 
@@ -162,7 +176,7 @@ export function openTowerInspect(tower) {
   const preview = isMax || upgradeLocked ? "" : `
     <div class="tower-upgrade-preview">
       <div class="upgrade-heading"><strong>อัปเป็น Lv.${next.level}</strong>
-        <span class="upgrade-price">ค่าอัป ${upgradeCostAmount(price.type, price.cost)}</span></div>
+        <span class="upgrade-price">ค่าอัป ${upgradeCostAmount("money", price)}</span></div>
       <div class="upgrade-gains">${tower.isHealer
         ? `<span>${icon("heal")} ฮีล +${((next.healPercent - tower.healPercent) * 100).toFixed(2)}%</span>`
         : `<span>${icon("damage")} ดาเมจ +${(next.damage - tower.damage).toFixed(1)}</span><span>${icon("range")} ระยะ +${(next.range - tower.range).toFixed(1)}</span>`}
@@ -174,6 +188,7 @@ export function openTowerInspect(tower) {
       <div class="tower-health">
         <div><span>${icon("heart")} พลังชีวิต</span><b id="popupHpText"></b></div>
         <div class="popup-hp-bar"><div class="popup-hp-fill" id="popupHpFill"></div></div>
+        <p id="popupRecoveryText" class="tower-recovery-note"></p>
       </div>
       <dl class="tower-readings">
         <div><dt>${icon(tower.isHealer ? "heal" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
@@ -181,35 +196,58 @@ export function openTowerInspect(tower) {
         <div><dt>${icon("range")} ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
         <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetCoverage(tower.targetType)}</dd></div>
       </dl>
+      ${tower.isHealer ? `<p class="tower-recovery-note">เติมหลอดฟื้น +${Math.round(rebuildPulseForLevel(tower.level) * 100)}% ต่อครั้ง · ใช้ร่วมกับฮีลรวม ${tower.healCount} เป้าหมาย<br>รักษาป้อมเลือดต่ำกว่า 60% ก่อน · ป้อมหนึ่งรับการช่วยฟื้นได้รวม 50% ต่อการแตก</p>` : ""}
+      ${credit ? `<p>เครดิตอัปเกรด ${credit.toLocaleString("en-US")} · ใช้ก่อนหักเหรียญ</p>` : ""}
       ${preview}
     </div>
     <div class="tower-inspect-settings">
       ${targetSettings}
+      ${state.planning || state.wavePrepping ? `<details class="formation-controls"><summary>ย้ายหรือสลับตำแหน่ง · ช่อง ${tower.slot.index + 1}</summary>
+        <label>ช่องปลายทาง<select data-move-to>${state.buildSlots.filter(slot => slot !== tower.slot).map(slot =>
+          `<option value="${slot.index}">${slot.index < 5 ? "แถวหน้า" : "แถวหลัง"} · ช่อง ${slot.index + 1} · ${slot.towerRef ? towerName(slot.towerRef.type) : "ว่าง"}</option>`).join("")}</select></label>
+        <button class="ghost-action" data-move-tower>ยืนยันย้ายป้อม</button></details>` : ""}
+      ${state.challengeSession ? "" : towerModuleControls(tower)}
       ${!state.challengeSession && playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
-        ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${currencyAmount(cfg.diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)}</button>` : ""}
+        ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${refundText(tower)}</button>` : ""}
     </div>`;
 
   popup.style.display = "grid";
   if (wasClosed) stats.scrollTop = 0;
   refreshTowerInspectLive();
   refreshTargetButtons();
-  stats.querySelectorAll("[data-priority]").forEach(b => b.onclick = () => setTowerPriority(b.dataset.priority));
-  stats.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setTargetMode(b.dataset.mode));
+  bindTowerModules(stats, tower, refreshTowerInspectAll);
+  const move = stats.querySelector("[data-move-tower]");
+  if (move) move.onclick = async () => {
+    move.disabled = true;
+    try {
+      await moveTower(tower.slot.index, Number(stats.querySelector("[data-move-to]").value));
+      refreshTowerInspectAll();
+      showToast(`ย้ายป้อมไปช่อง ${tower.slot.index + 1} แล้ว`);
+    } catch (error) {
+      move.disabled = false;
+      showToast(error.message);
+    }
+  };
+  stats.querySelectorAll("[data-priority]").forEach(b => b.onclick = () => setTargetPreference("targetPriority", b.dataset.priority));
+  stats.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setTargetPreference("targetMode", b.dataset.mode));
 
   const upgrade = document.getElementById("popupUpgradeBtn");
   const shortfall = document.getElementById("popupShortfall");
   shortfall.textContent = "";
-  if (upgradeLocked) {
+  if (!state.planning) {
+    upgrade.disabled = true;
+    upgrade.innerHTML = icon("lock") + " อัปเกรดได้ช่วงเตรียมเวฟ";
+  } else if (upgradeLocked) {
     upgrade.disabled = true;
     upgrade.innerHTML = icon("lock") + " จำกัดที่เลเวล 1";
   } else if (isMax) {
     upgrade.disabled = true;
     upgrade.innerHTML = `${icon("upgrade")}<span>เลเวลสูงสุด</span>`;
   } else {
-    const { type, cost } = price;
+    const cost = price;
     upgrade.disabled = balance < cost;
-    upgrade.innerHTML = `${icon("upgrade")}<span class="command-copy">อัปเกรด${upgradeCostAmount(type, cost)}</span>`;
-    if (balance < cost) shortfall.innerHTML = `ขาดอีก ${upgradeCostAmount(type, cost - balance)}`;
+    upgrade.innerHTML = `${icon("upgrade")}<span class="command-copy">อัปเกรด${upgradeCostAmount("money", cost)}</span>`;
+    if (balance < cost) shortfall.innerHTML = `ขาดอีก ${upgradeCostAmount("money", cost - balance)}`;
   }
   upgrade.onclick = () => doUpgradeTower(refreshTowerInspectAll);
   const supply = document.getElementById("deployAirSupply");
@@ -227,9 +265,19 @@ export function openTowerInspect(tower) {
       supply.disabled = false;
     }
   };
-  document.getElementById("popupSellBtn").onclick = () => openSellConfirm(tower);
+  const store = document.getElementById("popupSellBtn");
+  store.disabled = !state.planning && !state.wavePrepping;
+  store.querySelector("span").textContent = store.disabled ? "คืนป้อมได้ช่วงพัก" : "คืนป้อมเข้าคลัง";
+  store.onclick = () => openSellConfirm(tower);
   document.getElementById("popupSkinBtn").onclick = openTowerSkinSelector;
   document.getElementById("popupCloseBtn").onclick = closeTowerInspect;
+}
+
+function refundText(tower) {
+  const credit = tower.creditInvest || 0;
+  const money = (tower.totalInvest || 0) - credit;
+  return [money || !credit ? upgradeCostAmount("money", money) : "", credit ? `${credit.toLocaleString("en-US")} เครดิตอัปเกรด` : ""]
+    .filter(Boolean).join(" + ");
 }
 
 export function openSellConfirm(tower) {
@@ -242,7 +290,7 @@ export function openSellConfirm(tower) {
     <div class="confirm-box">
       <div class="confirm-icon">${icon("store")}</div>
       <h2 class="confirm-title">คืนป้อมเข้าคลัง?</h2>
-      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${upgradeCostAmount(TOWER_TYPES[tower.type].diamondCost ? "diamond" : "money", tower.totalInvest || 0)} จะไม่คืน</div>
+      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 และได้รับค่าอัปคืนเต็มจำนวน ${refundText(tower)}</div>
       <div class="confirm-actions">
         <button class="confirm-btn confirm-btn-cancel" id="sellConfirmCancel">ยกเลิก</button>
         <button class="confirm-btn confirm-btn-danger" id="sellConfirmOk">ยืนยันคืนป้อม</button>

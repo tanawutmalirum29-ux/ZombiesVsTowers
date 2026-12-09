@@ -489,3 +489,6 @@
   border: 1px solid var(--line);
   border-radius: .3rem;
 }
+
+.depot-recruits summary { cursor: pointer; padding-block: .55rem; }
+.depot-recruits button { width: 100%; margin-block: .2rem; }

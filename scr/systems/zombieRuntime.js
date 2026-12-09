@@ -5,7 +5,6 @@ import { playerData, savePlayerData } from "./playerData.js";
 import { updateUI } from "../ui/hud.js";
 import { spawnDamage, addExp } from "./damageSystem.js";
 import { calcExpFromReward } from "./waveScaling.js";
-import { rollDiamondDrop } from "./dropSystem.js";
 import { showFieldLoot } from "../ui/fieldLoot.js";
 import { api } from "./api.js";
 import { playSFX } from "./soundSystem.js";
@@ -16,6 +15,7 @@ import { spawnDeathBurst } from "./vfxSystem.js";
 // ตามตัวเลขจริงที่ server ยืนยันกลับมา ไม่ใช่ preview ที่อาจไม่ตรงกับที่ได้จริงอีกต่อไป
 async function creditRealKill(z) {
   const field = state;
+  const run = field.waveRunId;
   let result;
   try {
     result = await api.killZombie(z.groupIndex);
@@ -25,7 +25,7 @@ async function creditRealKill(z) {
     return;
   }
 
-  if (state !== field) return;
+  if (state !== field || field.waveRunId !== run || ["all_down", "retreated", "timeout"].includes(field.waveOutcome)) return;
   state.money = result.state.money;
   state.confirmedMoney = result.state.money;
   state.diamonds = result.state.diamonds;
@@ -52,13 +52,8 @@ function creditDevOnlyKill(z) {
 
   const expGain = calcExpFromReward(z.reward, z.isBoss);
   addExp(expGain);
-  const drop = rollDiamondDrop(z.isBoss);
-  showFieldLoot(z.x, z.y, z.reward, drop);
-  spawnDamage(z.x, z.y - (drop ? 43 : 22), `+${expGain} EXP`, "exp");
-  if (drop > 0) {
-    state.diamonds += drop;
-    state.confirmedDiamonds = state.diamonds;
-  }
+  showFieldLoot(z.x, z.y, z.reward, 0);
+  spawnDamage(z.x, z.y - 22, `+${expGain} EXP`, "exp");
 }
 
 export function drawZombiesLayer() {
@@ -70,26 +65,6 @@ export function drawZombiesLayer() {
   for (const z of sorted) {
     if (z.dead || z.hp <= 0) continue;
     z.draw(ctx);
-  }
-}
-
-export function updateZombies(dt) {
-  for (const z of state.zombies) {
-    if (z.dead || z.hp <= 0) continue;
-    if (z.isBoss) {
-      if (z.bossPhase === 1 && z.hp <= z.maxHp * 0.5) {
-        z.bossPhase = 2;
-        z.speedMult = 1.25;
-        z.updateSpeed();
-      } else if (z.bossPhase === 2 && z.hp <= z.maxHp * 0.2) {
-        z.bossPhase = 3;
-        z.speedMult = 1.5;
-        z.updateSpeed();
-        z.attackDamage *= 1.3;
-      }
-    }
-
-    z.update(dt);
   }
 }
 

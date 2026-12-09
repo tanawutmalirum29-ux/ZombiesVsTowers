@@ -14,13 +14,13 @@
 // วันแรกๆ รู้สึกมีความหมายแต่ไม่ทำให้ achievement/ตัวเกมหลักดูด้อยค่าไป และให้วันที่ 7 เป็นก้อนใหญ่จูงใจให้
 // เล่นครบสัปดาห์
 export const DAILY_LOGIN_REWARDS = [
-  { day: 1, money: 50, diamonds: 0 },
-  { day: 2, money: 80, diamonds: 0 },
-  { day: 3, money: 120, diamonds: 2 },
-  { day: 4, money: 160, diamonds: 2 },
-  { day: 5, money: 220, diamonds: 3 },
-  { day: 6, money: 300, diamonds: 3 },
-  { day: 7, money: 500, diamonds: 10 },
+  { day: 1, money: 50, diamonds: 1 },
+  { day: 2, money: 80, diamonds: 1 },
+  { day: 3, money: 120, diamonds: 1 },
+  { day: 4, money: 160, diamonds: 1 },
+  { day: 5, money: 220, diamonds: 1 },
+  { day: 6, money: 300, diamonds: 1 },
+  { day: 7, money: 500, diamonds: 1 },
 ];
 
 // streak คือจำนวนวันติดต่อกันสะสม (นับจาก 1 ขึ้นไปไม่จำกัด) แปลงเป็น "วันที่เท่าไหร่ในรอบ 7 วัน" ตรงนี้

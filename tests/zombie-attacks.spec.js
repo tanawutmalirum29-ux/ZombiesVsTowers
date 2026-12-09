@@ -259,6 +259,7 @@ test("opening a modal freezes the current attack and resuming releases its event
     zombie.update(.1);
     state.inBattle = true;
     state.planning = false;
+    state.waveOutcome = "active";
     state.modalOpen = true;
     return [zombie.attackAnimation.elapsed, zombie.attackTimer, tower.hp];
   });

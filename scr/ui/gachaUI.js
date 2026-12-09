@@ -4,9 +4,9 @@ import { dialogHeader, fieldSelect } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
 import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
 import { state } from "../core/state.js";
-import { GACHA_POOLS, poolWeight, poolChance } from "../data/gachaPools.js";
+import { GACHA_POOLS, availablePool, poolWeight, poolChance } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
-import { getBestTowerInPool, rollGacha, exchangeTower } from "../systems/gachaSystem.js";
+import { getBestTowerInPool, rollGacha, exchangeTower, recruitTower } from "../systems/gachaSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { getRarityTier, rarityStars } from "./rarityUtils.js";
 import { showToast } from "./toast.js";
@@ -47,9 +47,15 @@ function buildPoolTabs() {
 }
 
 function renderActivePool() {
-  const pool = GACHA_POOLS[activePoolKey];
+  const pool = availablePool(activePoolKey, playerData.bestWave);
   const meta = POOL_META[activePoolKey];
-  const type = getBestTowerInPool(activePoolKey);
+  const unlocks = pool.unlockAfter
+    ? Object.entries(pool.unlockAfter).filter(([type]) => !pool.towers.includes(type))
+        .map(([type, wave]) => `${towerName(type)} · ผ่านเวฟ ${wave}`).join(" / ")
+    : "";
+  if (!pool.towers.length) return `<section class="depot-pool"><h2>${meta.title}</h2>
+    <p>เปิดตู้ได้เมื่อผ่านเวฟ 20</p><p>${unlocks}</p></section>`;
+  const type = getBestTowerInPool(pool);
   const tower = TOWER_TYPES[type];
   const tier = getRarityTier(tower.rarity);
   const chance = poolChance(pool, type).toFixed(2);
@@ -66,11 +72,15 @@ function renderActivePool() {
     </div>
     <div class="depot-odds"><span>ป้อมในตู้ ${pool.towers.length} ชนิด</span>
       <button class="gacha-info-btn" data-info="${activePoolKey}">ดูอัตราสุ่ม <i class="ico i-arrow"></i></button></div>
+    ${unlocks ? `<p>${unlocks}</p>` : ""}
     ${firstDiamond ? `<label class="first-diamond-choice"><input type="checkbox" id="swapFirstHealer">
       ถ้าผลแรกเป็นผู้เยียวยา รับปืนใหญ่เพชรแทน (เฉพาะตัวแรก)</label>` : ""}
     <div class="depot-rolls">${[1,10].map(amount => `<button class="${amount === 1 ? "primary-action" : "ghost-action"}" data-pool="${activePoolKey}" data-amount="${amount}" ${canAfford(pool, amount) ? "" : "disabled"}>
       <b>สุ่ม ${amount} ครั้ง</b>${currencyAmount(pool.currency, pool.cost * amount)}</button>`).join("")}</div>
     ${!canAfford(pool,1) ? `<p class="depot-shortfall">ต้องการอีก ${currencyAmount(pool.currency, pool.cost - funds, true)} เพื่อสุ่ม 1 ครั้ง</p>` : ""}
+    ${pool.recruits ? `<details class="depot-recruits"><summary>เลือกซื้อป้อมด้วยเหรียญ</summary>
+      ${pool.recruits.map(type => `<button type="button" class="ghost-action" data-recruit="${type}" ${funds < TOWER_TYPES[type].cost ? "disabled" : ""}>
+        ${towerName(type)} · ${roleInfo(type)[1]} · ${currencyAmount("money", TOWER_TYPES[type].cost)}</button>`).join("")}</details>` : ""}
       ${pool.exchangeCost ? `<div class="depot-exchange">
       <span>แต้มตู้นี้ ${points} · เปิด 1 ครั้งได้ 1 แต้ม · แลกป้อมที่เลือกได้ทุก ${pool.exchangeCost} แต้ม</span>
       ${points >= pool.exchangeCost ? `${fieldSelect("ป้อมที่จะแลก", "exchangeTarget", pool.towers.map(type => ({ value: type, text: towerName(type) })))}
@@ -106,6 +116,23 @@ export function initGachaUI() {
 
     const infoBtn = e.target.closest("[data-info]") || e.target.closest(".gacha-inline-info");
     if (infoBtn && !rolling) { openGachaInfo(infoBtn.dataset.info); return; }
+
+    const recruit = e.target.closest("[data-recruit]");
+    if (recruit && !rolling) {
+      rolling = true;
+      recruit.disabled = true;
+      try {
+        await recruitTower(activePoolKey, recruit.dataset.recruit);
+        showToast(`รับ ${towerName(recruit.dataset.recruit)} เข้าคลังแล้ว`);
+      } catch (error) {
+        showToast(error.message);
+      } finally {
+        rolling = false;
+        renderGachaContent();
+        container.querySelector(".depot-recruits").open = true;
+      }
+      return;
+    }
 
     const exchange = e.target.closest("[data-exchange]");
     if (exchange && !rolling) {
@@ -164,7 +191,7 @@ function showGachaResultModal(results) {
 }
 
 export function openGachaInfo(poolKey) {
-  const pool=GACHA_POOLS[poolKey]; if(!pool) return;
+  const pool=availablePool(poolKey, playerData.bestWave); if(!pool?.towers.length) return;
   const sorted=[...pool.towers].sort((a,b)=>poolWeight(pool,b)-poolWeight(pool,a));
   const meta=POOL_META[poolKey];
   const overlay=document.createElement("div"); overlay.className="gacha-info-popup";

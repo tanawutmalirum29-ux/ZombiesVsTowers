@@ -6,7 +6,7 @@ import { TOWER_TYPES } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { Tower } from "../entities/Tower.js";
 import { Zombie } from "../entities/Zombie.js";
-import { applyTowerUpgrade } from "./towerSystem.js";
+import { applyTowerUpgrade } from "../data/towerUpgrades.js";
 import { getEnemyStats, calcSpeed, calcRewardByWave } from "./waveScaling.js";
 import { generateWave, shuffleArray } from "./waveGenerator.js";
 import { updateZombieUI, updateUI } from "../ui/hud.js";
@@ -201,7 +201,7 @@ function devJumpWave() {
   state.bullets.length = 0;
   state.zombieProjectiles.length = 0;
   state.wave = targetWave;
-  state.waveTimeLeft = 60;
+  state.waveTimeLeft = null;
 
   const data = generateWave(targetWave);
   const queue = [];

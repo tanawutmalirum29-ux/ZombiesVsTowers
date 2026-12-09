@@ -1,4 +1,4 @@
-import { state, WAVE_TIME_LIMIT } from "../core/state.js";
+import { state } from "../core/state.js";
 import { flushPlayTime } from "../core/playTime.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
@@ -6,9 +6,10 @@ import { buildSpawnSchedule, LAST_SPAWN_TIME } from "./waveGenerator.js";
 import { calcRewardByWave } from "./waveScaling.js";
 import { Zombie } from "../entities/Zombie.js";
 import { updateUI } from "../ui/hud.js";
-import { hideWavePreview, showWaveRewards } from "../ui/wavePreviewUI.js";
+import { hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "../ui/wavePreviewUI.js";
 import { playSFX } from "./soundSystem.js";
 import { showToast } from "../ui/toast.js";
+import { clearHealerPulses, resetRebuildAssist } from "./survival.js";
 
 let onChallengeEnd;
 export function initWaveController(handleChallengeEnd) {
@@ -16,25 +17,52 @@ export function initWaveController(handleChallengeEnd) {
 }
 let runId = 0;
 
-export async function failWave(onDone) {
-  if (state.isGameOver) return;
+export async function failWave(onDone, { reason = "all_down" } = {}) {
+  if (state.isGameOver || state.waveCompleting || state.waveOutcome === "clear") return;
+  if (state.waveOutcome !== "active" && state.waveOutcome !== reason) return;
   const field = state;
+  state.waveOutcome = reason;
   state.isGameOver = true;
-  playSFX("fail");
+  const boss = state.waveBoss;
+  const rangedLeft = state.zombies.some(z => z.hp > 0 && z.attackMode === "ranged");
+  const deaths = state.waveTowerDeaths;
+  const failedWave = state.wave;
+  const pending = state.pendingSettlement?.kind === "fail" ? state.pendingSettlement : {
+    kind: "fail", result: null,
+    summary: { wave: failedWave, reason, deaths, boss: boss && { hp: boss.hp, maxHp: boss.maxHp }, rangedLeft },
+  };
+  state.pendingSettlement = pending;
+  if (reason !== "retreated") playSFX("fail");
   flushPlayTime();
+  cancelWaveSpawns();
+  clearHealerPulses();
+  const currentRun = runId;
+  let settled = false;
+  state.settlementError = null;
   try {
-    const result = await api.failWave();
-    if (state !== field) return;
+    const result = pending.result
+      ? { ...pending.result, state: await api.getState() }
+      : await api.failWave();
+    if (state !== field || currentRun !== runId) return;
+    pending.result = result;
     if (result.challengeFailed) {
       await onChallengeEnd(result.challengeFailed);
       return;
     }
     applyFullGameData(result.state);
     saveGame();
-    showToast(`หมดเวลา · กลับไปจัดป้อมที่เวฟ ${result.state.wave}`, "#ffc575");
+    settled = true;
+  } catch (error) {
+    if (state === field && currentRun === runId) {
+      state.isGameOver = false;
+      state.settlementError = error.message;
+      showToast("ยังบันทึกผลไม่ได้ กดลองบันทึกผลอีกครั้ง");
+      updateUI();
+    }
   } finally {
-    if (state === field) {
+    if (settled && state === field && currentRun === runId) {
       resetWave();
+      if (!field.challengeSession) showWaveDefeat(pending.summary);
       onDone?.();
     }
   }
@@ -42,6 +70,7 @@ export async function failWave(onDone) {
 
 export function cancelWaveSpawns() {
   runId++;
+  state.waveRunId = runId;
   state.spawnQueue = [];
   clearTimeout(state.spawnTimer);
   state.spawnTimer = null;
@@ -60,7 +89,10 @@ export function resetWave() {
   state.zombies.length = 0;
   state.focusedZombie = null;
   state.zombiesTotalThisWave = 0;
+  state.waveBoss = null;
+  clearHealerPulses();
   for (const tower of state.towers) {
+    resetRebuildAssist(tower);
     tower.dead = false;
     tower.destroying = false;
     tower.destroyAnim = 0;
@@ -76,16 +108,27 @@ export function resetWave() {
     tower.cooldown = 0;
     tower.angle = tower.spawnAngle;
   }
-  state.waveTimeLeft = WAVE_TIME_LIMIT;
+  state.waveOutcome = null;
+  state.waveTimeLeft = state.challengeSession?.timeLimitSeconds ?? null;
+  state.waveElapsed = 0;
+  state.simulationAccumulator = 0;
+  state.combatProgress = null;
+  state.battleStalled = false;
+  state.settlementError = null;
+  state.pendingSettlement = null;
+  for (const key of ["particles", "rings", "blood", "stains", "damage"]) state.effects[key].length = 0;
+  state.effects.shake = 0;
   state.isGameOver = false;
   state.planning = true;
   state.lastTime = performance.now();
   updateUI();
 }
 
-export async function spawnWave() {
-  if ((!state.planning && !state.wavePrepping) || state.waveStarting) return;
+export async function spawnWave({ practice = false } = {}) {
+  if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
   cancelWaveSpawns();
+  state.waveBoss = null;
+  state.waveTowerDeaths = 0;
   const currentRun = runId;
   const field = state;
   state.zombiesTotalThisWave = 0;
@@ -93,11 +136,20 @@ export async function spawnWave() {
   state.planning = false;
   state.wavePrepping = false;
   state.waveStarting = true;
-  state.waveTimeLeft = WAVE_TIME_LIMIT;
+  state.waveOutcome = null;
+  state.waveElapsed = 0;
+  state.simulationAccumulator = 0;
+  state.combatProgress = null;
+  state.battleStalled = false;
+  state.settlementError = null;
+  state.pendingSettlement = null;
+  clearHealerPulses();
+  state.waveTimeLeft = state.challengeSession?.timeLimitSeconds ?? null;
   try {
     flushPlayTime();
-    const data = await api.startWave();
+    const data = await api.startWave({ practice });
     if (field !== state || currentRun !== runId) return;
+    state.wave = data.wave;
     state.challengeSession = data.challengeSession || null;
     const deadline = state.challengeSession?.timeLimitSeconds;
     const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
@@ -105,6 +157,8 @@ export async function spawnWave() {
     state.spawnElapsed = 0;
     state.zombiesTotalThisWave = state.spawnQueue.length;
     state.zombiesPendingSpawn = state.spawnQueue.length;
+    state.waveTimeLeft = deadline ?? null;
+    state.waveOutcome = "active";
     state.waveStarting = false;
     playSFX("button");
     updateUI();
@@ -115,7 +169,7 @@ export async function spawnWave() {
   }
 }
 
-// Spawning uses simulation time, just like movement and the wave deadline.
+// Spawning, movement and reconstruction all use the fixed simulation clock.
 export function advanceSpawns(dt) {
   const queue = state.spawnQueue;
   if (!queue.length) return;
@@ -125,39 +179,71 @@ export function advanceSpawns(dt) {
     const { enemy, groupIndex } = queue[nextSpawn++];
     if (enemy.isBoss) playSFX("boss");
     const reward = calcRewardByWave(enemy.rewardWave ?? state.wave, enemy.rewardIsBoss ?? false);
-    state.zombies.push(new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
-      enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null));
+    const zombie = new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
+      enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null);
+    if (enemy.isBoss) state.waveBoss = zombie;
+    state.zombies.push(zombie);
   }
   state.zombiesPendingSpawn = queue.length - nextSpawn;
   if (!state.zombiesPendingSpawn) state.spawnQueue = [];
 }
 
 export async function completeWaveOnServer(onDone) {
+  if (state.isGameOver || state.waveCompleting || !["active", "clear"].includes(state.waveOutcome)) return;
   const field = state;
+  const currentRun = runId;
+  state.waveOutcome = "clear";
+  state.waveCompleting = true;
+  state.settlementError = null;
+  clearHealerPulses();
+  const pending = state.pendingSettlement?.kind === "clear" ? state.pendingSettlement : { kind: "clear", result: null };
+  state.pendingSettlement = pending;
   try {
     flushPlayTime();
-    const result = await api.completeWave();
-    if (state !== field) return;
+    const result = pending.result
+      ? { ...pending.result, state: await api.getState() }
+      : await api.completeWave();
+    if (state !== field || currentRun !== runId || state.waveOutcome !== "clear") return;
+    pending.result = result;
     if (result.challengeCompleted) {
       await onChallengeEnd(result.challengeCompleted);
       return;
     }
     applyFullGameData(result.state);
-    state.nextWavePreview = result.nextWavePreview || [];
+    // Keep the authoritative result cached until the client mirror is saved.
+    // Retrying a failed mirror write must never award or settle this wave again.
     saveGame();
-    showWaveRewards(result.state.wave - 1, result.waveLoot, result.firstClearDiamonds, result.challengeCleared);
+    // Every clear enters a fully repaired, untimed preparation phase.
+    resetWave();
+    state.nextWavePreview = result.nextWavePreview || [];
+    showWaveRewards({
+      wave: result.completedWave, loot: result.waveLoot, bonus: result.firstClearDiamonds,
+      challengeClear: result.challengeCleared, moduleParts: result.moduleParts, firstClearGold: result.firstClearGold,
+    });
+    if (result.armorSupplyGranted) showToast("ได้รับป้อมทหาร 1 ตัว วางรับมือซอมบี้เกราะในเวฟ 8");
     if (result.airSupplyGranted) showToast("ได้รับป้อมยิงเร็ว 1 ตัว จัดป้อมยิงอากาศก่อนเริ่มเวฟ 12");
-    await onDone?.();
+    if (result.healerSupplyGranted) showToast(`ได้รับป้อมฮีล ${result.healerSupplyGranted} ตัว · รักษา HP และช่วยเติมหลอดฟื้นป้อม`);
+    showWavePreview();
+    await onDone?.(result);
     updateUI();
   } catch (error) {
-    if (state !== field) return;
-    resetWave();
-    showToast(error.message);
+    if (state !== field || currentRun !== runId) return;
+    state.waveCompleting = false;
+    state.settlementError = error.message;
+    showToast("ยังบันทึกผลไม่ได้ กดลองบันทึกผลอีกครั้ง");
+    updateUI();
   }
 }
 
+export function retryWaveResult() {
+  if (!state.settlementError) return;
+  return state.waveOutcome === "clear"
+    ? completeWaveOnServer()
+    : failWave(undefined, { reason: state.waveOutcome });
+}
+
 export async function clearWaveInstantFull() {
-  if (state.isGameOver || state.waveCompleting) return;
-  state.waveCompleting = true;
-  await completeWaveOnServer(async () => { resetWave(); await spawnWave(); });
+  if (state.isGameOver || state.waveCompleting || state.waveOutcome !== "active") return;
+  state.waveOutcome = "clear";
+  await completeWaveOnServer();
 }

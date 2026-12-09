@@ -9,6 +9,7 @@ import { icon, currencyAmount } from "./gameIcons.js";
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
+import { openModuleWorkshop } from "./moduleUI.js";
 import { animateZombiePreview } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 
@@ -76,14 +77,39 @@ export function renderWavePreview(preview) {
   }
 }
 
-export function showWaveRewards(wave, loot, bonus, challengeClear = null) {
-  state.lastWaveRewards = { wave, loot, bonus, challengeClear };
+export function showWaveRewards(summary) {
+  const { wave, loot, bonus, challengeClear, moduleParts, firstClearGold } = summary;
+  state.lastWaveRewards = summary;
   if (!rewardsEl) return;
   rewardsEl.hidden = false;
   const challenge = Boolean(challengeClear);
-  rewardsEl.innerHTML = `${challenge ? "เลเวล" : "เวฟ"} ${Number(wave)} · ฆ่าศัตรูได้ ${currencyAmount("money", loot.money, false, challenge)} · ${currencyAmount("diamond", loot.diamonds, false, challenge)}${loot.exp ? ` · ${Number(loot.exp)} EXP` : ""}`;
-  if (bonus) rewardsEl.insertAdjacentHTML("beforeend", ` · โบนัสบอสครั้งแรก +${currencyAmount("diamond", bonus)}`);
+  rewardsEl.innerHTML = `${challenge ? "เลเวล" : "เวฟ"} ${Number(wave)} · ฆ่าศัตรูได้ ${currencyAmount("money", loot.money, false, challenge)}${loot.exp ? ` · ${Number(loot.exp)} EXP` : ""}`;
+  if (bonus) rewardsEl.insertAdjacentHTML("beforeend", ` · รางวัลผ่านครั้งแรก +${currencyAmount("diamond", bonus)}`);
+  if (firstClearGold) rewardsEl.insertAdjacentHTML("beforeend", ` +${currencyAmount("money", firstClearGold, true)}`);
+  if (moduleParts) {
+    rewardsEl.insertAdjacentHTML("beforeend", ` · ${moduleParts} ชิ้นส่วน`);
+    if (playerData.modules.offers.length) {
+      const button = document.createElement("button");
+      button.className = "reward-choice";
+      button.textContent = "เลือกโมดูล";
+      button.onclick = () => {
+        openModuleWorkshop(() => showWaveRewards(summary));
+      };
+      rewardsEl.append(" ", button);
+    }
+  }
   if (challengeClear) rewardsEl.insertAdjacentHTML("beforeend", ` · ส่งกลับฐาน ${currencyAmount("money", challengeClear.rewardMoney)} · ${currencyAmount("diamond", challengeClear.rewardDiamonds)}`);
+}
+
+export function showWaveDefeat(summary) {
+  const { wave, reason = "all_down", deaths, boss, rangedLeft } = summary;
+  state.lastWaveDefeat = summary;
+  if (!rewardsEl) return;
+  rewardsEl.hidden = false;
+  const bossHealth = boss == null ? "" : ` · บอสเหลือ ${Math.max(0, Math.ceil(boss.hp)).toLocaleString("en-US")} HP (${Math.max(0, Math.ceil(100 * boss.hp / boss.maxHp))}%)`;
+  const tip = rangedLeft ? "ลองใช้ป้อมถึกรับหน้าและฮีลช่วยฟื้น" : "จัดทีมแล้วลองเวฟเดิมอีกครั้ง";
+  const outcome = reason === "retreated" ? "ถอนกำลังจากเวฟ" : reason === "timeout" ? "หมดเวลาภารกิจ" : "ป้อมแตกครบ · แพ้เวฟ";
+  rewardsEl.textContent = `${outcome} ${wave} · ป้อมพัง ${deaths} ครั้ง${bossHealth} · ${tip}`;
 }
 
 export function showWavePreview() {
@@ -98,7 +124,10 @@ export function showWavePreview() {
 }
 
 export function hideWavePreview(keepRewards = false) {
-  if (!keepRewards) state.lastWaveRewards = null;
+  if (!keepRewards) {
+    state.lastWaveRewards = null;
+    state.lastWaveDefeat = null;
+  }
   if (rewardsEl && !keepRewards) rewardsEl.hidden = true;
   if (!panelEl) return;
   panelEl.style.display = "none";

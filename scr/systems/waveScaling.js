@@ -1,5 +1,5 @@
 // src/systems/waveScaling.js
-import { ENEMY_BASE, REWARD_CONFIG, CORE_WAVE_CURVE } from "../data/waveConfig.js";
+import { ENEMY_BASE, REWARD_CONFIG, CORE_WAVE_CURVE, SURVIVAL_WAVE_CURVE } from "../data/waveConfig.js";
 
 // ไต่ความเร็วแบบเข้าใกล้เพดานเรื่อยๆ (asymptotic) แทนเส้นตรงที่พุ่งไม่หยุด — เกมยังเล่นได้จริงเวฟท้ายๆ
 export function calcSpeed(base, max, wave, sharpness = 0.02) {
@@ -14,15 +14,17 @@ export function countByWave(wave, cfg) {
 
 // Keep the existing campaign curve through wave 500. Beyond it, a smooth
 // quadratic continuation retains increasing stats without exponential overflow.
-function endlessGrowth(rate, wave) {
-  const transition = 500;
+function endlessGrowth(rate, wave, transition = 500) {
   if (wave <= transition) return Math.pow(rate, wave);
   return Math.pow(rate, transition) * (1 + Math.log(rate) * (wave - transition) / 2) ** 2;
 }
 
 export function getEnemyStats(key, wave) {
   const cfg = ENEMY_BASE[key];
-  const hp = cfg.baseHp * endlessGrowth(cfg.hpGrowth, wave);
+  const { hpGrowthStart, hpGrowthCap, damageStart, damageEnd, damageMultiplier } = SURVIVAL_WAVE_CURVE;
+  const hp = cfg.baseHp * (wave <= hpGrowthStart
+    ? endlessGrowth(cfg.hpGrowth, wave)
+    : cfg.hpGrowth ** hpGrowthStart * endlessGrowth(Math.min(cfg.hpGrowth, hpGrowthCap), wave - hpGrowthStart, 500 - hpGrowthStart));
   const damage = cfg.baseDmg * endlessGrowth(cfg.dmgGrowth, wave);
   const speed = calcSpeed(cfg.baseSpeed, cfg.speedMax, wave);
   const armor = cfg.armorBase + Math.floor(wave / 10) * cfg.armorPer10;
@@ -31,13 +33,15 @@ export function getEnemyStats(key, wave) {
   // ทำให้ regen ยังมีน้ำหนักสัมพัทธ์ใกล้เคียงเดิมไปเรื่อยๆ ไม่ต้องมีสูตรเพิ่มอีกชั้น
   const regenPercent = cfg.regenPercent || 0;
   const stats = { hp, damage, speed, armor, regenPercent };
-  const { start, peak, end } = CORE_WAVE_CURVE;
-  if (wave > start && wave < end) {
-    const weight = wave <= peak ? (wave - start) / (peak - start) : (end - wave) / (end - peak);
+  const { start, peak } = CORE_WAVE_CURVE;
+  if (wave > start) {
+    const weight = Math.min(1, (wave - start) / (peak - start));
     const target = key.startsWith("boss_") ? CORE_WAVE_CURVE.boss : CORE_WAVE_CURVE.enemy;
     stats.hp *= 1 + (target.hp - 1) * weight;
     stats.damage *= 1 + (target.damage - 1) * weight;
   }
+  const damageBlend = Math.max(0, Math.min(1, (wave - damageStart) / (damageEnd - damageStart)));
+  stats.damage *= 1 + (damageMultiplier - 1) * damageBlend;
   return wave === cfg.unlockWave ? { ...stats, ...cfg.firstEncounter } : stats;
 }
 

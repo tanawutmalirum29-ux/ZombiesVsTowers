@@ -23,21 +23,21 @@ export const DAILY_QUEST_POOL = [
   { id: "kill_30", type: "kill", target: 30,
     name: "นักล่าประจำวัน", desc: "ฆ่าซอมบี้ 30 ตัว (วันนี้)", reward: { money: 100, diamonds: 0 } },
   { id: "kill_80", type: "kill", target: 80,
-    name: "นักล่าตัวยง", desc: "ฆ่าซอมบี้ 80 ตัว (วันนี้)", reward: { money: 250, diamonds: 2 } },
+    name: "นักล่าตัวยง", desc: "ฆ่าซอมบี้ 80 ตัว (วันนี้)", reward: { money: 250, diamonds: 0 } },
   { id: "wave_3", type: "wave", target: 3,
     name: "นักบุกเบิก", desc: "ผ่านเวฟให้ได้ 3 เวฟ (วันนี้)", reward: { money: 150, diamonds: 0 } },
   { id: "wave_8", type: "wave", target: 8,
-    name: "สายลุยไม่หยุด", desc: "ผ่านเวฟให้ได้ 8 เวฟ (วันนี้)", reward: { money: 400, diamonds: 3 } },
+    name: "สายลุยไม่หยุด", desc: "ผ่านเวฟให้ได้ 8 เวฟ (วันนี้)", reward: { money: 400, diamonds: 0 } },
   { id: "gacha_3", type: "gacha", target: 3,
-    name: "นักลุ้นโชค", desc: "สุ่มกาชา 3 ครั้ง (วันนี้)", reward: { money: 100, diamonds: 1 } },
+    name: "นักลุ้นโชค", desc: "สุ่มกาชา 3 ครั้ง (วันนี้)", reward: { money: 100, diamonds: 0 } },
   { id: "gacha_8", type: "gacha", target: 8,
-    name: "จอมสุ่มกาชา", desc: "สุ่มกาชา 8 ครั้ง (วันนี้)", reward: { money: 300, diamonds: 3 } },
+    name: "จอมสุ่มกาชา", desc: "สุ่มกาชา 8 ครั้ง (วันนี้)", reward: { money: 300, diamonds: 0 } },
   { id: "money_500", type: "money", target: 500,
     name: "นักสะสมประจำวัน", desc: "หาเงินให้ได้ 500 (วันนี้)", reward: { money: 150, diamonds: 0 } },
   { id: "money_2000", type: "money", target: 2000,
-    name: "เศรษฐีขาลุย", desc: "หาเงินให้ได้ 2,000 (วันนี้)", reward: { money: 500, diamonds: 4 } },
+    name: "เศรษฐีขาลุย", desc: "หาเงินให้ได้ 2,000 (วันนี้)", reward: { money: 500, diamonds: 0 } },
   { id: "boss_1", type: "boss", target: 1,
-    name: "ผู้ล่าบอส", desc: "ฆ่าบอส 1 ตัว (วันนี้)", reward: { money: 300, diamonds: 4 } },
+    name: "ผู้ล่าบอส", desc: "ฆ่าบอส 1 ตัว (วันนี้)", reward: { money: 300, diamonds: 0 } },
 ];
 
 // mulberry32: PRNG แบบง่าย เดตเทอร์มินิสติกจาก seed ตัวเลขเดียว — ห้ามใช้ Math.random() ตรงนี้เพราะ
@@ -73,7 +73,10 @@ export function selectDailyQuests(playerId, dateStr, count = DAILY_QUEST_COUNT) 
     const j = Math.floor(rand() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  return pool.slice(0, count);
+  // The first daily objective carries the extra diamond, whichever three were drawn.
+  return pool.slice(0, count).map((quest, i) => i === 0
+    ? { ...quest, reward: { ...quest.reward, diamonds: 1 } }
+    : quest);
 }
 
 // โครง progress เปล่าของวันใหม่ — แยก "counts" (ตัวเลขสะสมของวันนี้ต่อ type) กับ "claimed" (id ที่กดรับ

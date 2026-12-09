@@ -69,6 +69,7 @@ describe("manifest-driven zombie attacks", () => {
     state.zombies = [];
     state.bullets = [];
     state.zombieProjectiles = [];
+    state.waveOutcome = null;
     state.effects.damage = [];
     state.effects.particles = [];
     state.effects.rings = [];

@@ -33,7 +33,7 @@ export function initInputHandler(canvas) {
     }
 
     for (const t of state.towers) {
-      if (!t.dead && Math.hypot(mx - t.x, my - t.y) <= TOWER_HIT_RADIUS) {
+      if (Math.hypot(mx - t.x, my - t.y) <= TOWER_HIT_RADIUS) {
         state.focusedZombie = null;
         openTowerInspect(t);
         return;

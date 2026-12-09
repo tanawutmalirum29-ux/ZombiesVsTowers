@@ -1,9 +1,12 @@
 // src/systems/waveGenerator.js
-import { ENEMY_BASE, SCOUT_WAVES } from "../data/waveConfig.js";
+import { ENEMY_BASE, SCOUT_WAVES, TUTORIAL_BOSSES, CAMPAIGN_BOSS, SURVIVAL_WAVE_CURVE } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
 
 export function generateWave(wave) {
   const enemies = [];
+  const lateBoss = wave >= CAMPAIGN_BOSS.formationFromWave && wave % 10 === 0;
+  const { countStart, countEnd, ordinaryCount, bossEscortCount } = SURVIVAL_WAVE_CURVE;
+  const countBlend = Math.max(0, Math.min(1, (wave - countStart) / (countEnd - countStart)));
   const baseDelay = Math.max(0.75, 1.5 - Math.sqrt(wave) * 0.07);
 
   const scout = SCOUT_WAVES[wave];
@@ -15,6 +18,12 @@ export function generateWave(wave) {
     if (scout && key === "ground_melee") count--;
     if (key === scout?.key) count = 1;
     if (count <= 0) continue;
+    if (lateBoss || countBlend > 0) {
+      const factor = lateBoss
+        ? CAMPAIGN_BOSS.minionCount + (bossEscortCount - CAMPAIGN_BOSS.minionCount) * countBlend
+        : 1 + (ordinaryCount - 1) * countBlend;
+      count = Math.max(1, Math.floor(count * factor));
+    }
 
     const stats = getEnemyStats(key, wave);
     if (key === scout?.key) Object.assign(stats, scout.stats);
@@ -40,16 +49,17 @@ export function generateWave(wave) {
       const cycle = Math.floor((wave - ENEMY_BASE.boss_air.unlockWave) / 10);
       bossKey = cycle % 2 === 0 ? "boss_air" : "boss_ground";
     }
-    const stats = getEnemyStats(bossKey, wave);
+    const stats = { ...getEnemyStats(bossKey, wave), ...TUTORIAL_BOSSES[wave] };
     enemies.push({
       key: bossKey,
       type: ENEMY_BASE[bossKey].type,
       attackMode: ENEMY_BASE[bossKey].attackMode,
       isBoss: true,
       count: 1,
-      hp: stats.hp,
+      ...(lateBoss ? { spawnAt: CAMPAIGN_BOSS.spawnAt } : {}),
+      hp: stats.hp * (wave >= CAMPAIGN_BOSS.statsFromWave ? CAMPAIGN_BOSS.hp : 1),
       speed: stats.speed,
-      damage: stats.damage,
+      damage: stats.damage * (wave >= CAMPAIGN_BOSS.statsFromWave ? CAMPAIGN_BOSS.damage : 1),
       armor: stats.armor,
       rewardWave: wave,
       rewardIsBoss: true,
@@ -96,5 +106,12 @@ export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIM
   if (elapsed > lastSpawnTime) {
     for (const entry of queue) entry.at = entry.at / elapsed * lastSpawnTime;
   }
-  return queue;
+  // Schedule the whole formation before fixing an explicit boss entry, matching
+  // the S2 experiment's shuffle/spacing and preserving its random sequence.
+  let hasTimedEntry = false;
+  for (const entry of queue) if (entry.enemy.spawnAt != null) {
+    entry.at = entry.enemy.spawnAt;
+    hasTimedEntry = true;
+  }
+  return hasTimedEntry ? queue.sort((a, b) => a.at - b.at) : queue;
 }

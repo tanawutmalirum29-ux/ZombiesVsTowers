@@ -8,23 +8,24 @@
 // เกือบทั้งหมด (คงเงื่อนไข/สูตรคำนวณไว้เหมือนเดิมทุกจุด ตัดออกแค่ส่วนที่เกี่ยวกับ SQL/session/anti-cheat
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
-import { GACHA_POOLS, poolWeight } from "../data/gachaPools.js";
+import { availablePool, poolWeight } from "../data/gachaPools.js";
 import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave, getTowerLimit } from "../data/challenges.js";
-import { ENEMY_BASE, REWARD_CONFIG } from "../data/waveConfig.js";
+import { ENEMY_BASE, REWARD_CONFIG, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
+import { MODULES, MODULE_COST, rollModuleOffer, hasSpareModule, moduleFits } from "../data/modules.js";
 import { EVOLVE_TREE } from "../data/evolveTree.js";
 import { ACHIEVEMENTS, evaluateAchievement } from "../data/achievements.js";
 import { DAILY_LOGIN_REWARDS, getDailyReward, getCycleDay } from "../data/dailyRewards.js";
 import { selectDailyQuests, evaluateDailyQuest, emptyQuestProgress } from "../data/dailyQuests.js";
 import { generateWave } from "./waveGenerator.js";
 import { calcRewardByWave, calcExpFromReward, expToNextLevel } from "./waveScaling.js";
-import { rollDiamondDrop } from "./dropSystem.js";
+import { BALANCE_VERSION, ROW_KEY, BACKUP_KEY, SURVIVAL_BACKUP_KEY, readSavedRow, migrateBalance } from "./balanceSave.js";
+import { upgradePrice } from "../data/towerUpgrades.js";
 import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
 import { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../render/zombieSkins/index.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
 
 export { getChallengeDefinition };
 
-const ROW_KEY = "tvz_local_player";
 const PLAYER_ID = 1; // ผู้เล่นในเครื่องคนเดียว ไม่มีระบบบัญชี/ล็อกอินอีกต่อไป
 
 const defaultZombieLoadout = zombieLoadout();
@@ -32,12 +33,19 @@ const defaultZombieLoadout = zombieLoadout();
 function createDefaultRow() {
   return {
     id: PLAYER_ID,
+    balance_version: BALANCE_VERSION,
+    upgrade_credit: 0,
+    modules: { parts: 0, stock: {}, offers: [] },
+    claimed_first_clears: {},
+    first_clear_legacy_through: 0,
+    healer_supply_claims: {},
     name: "Player",
     money: 100,
     diamonds: 0,
     wave: 1,
     best_wave: 1,
     run_best_wave: 1,
+    armor_supply_checked: false,
     air_supply_checked: false,
     air_supply_swap: false,
     supply_points: {},
@@ -70,50 +78,54 @@ function createDefaultRow() {
 let challengeRun = null;
 
 function loadCampaignRow() {
-  const raw = localStorage.getItem(ROW_KEY);
-  if (!raw) {
+  const existing = readSavedRow();
+  if (!existing) {
     const row = createDefaultRow();
     saveRow(row);
     return row;
   }
-  try {
-    // merge กับ default กันเคสเซฟเก่าขาดฟิลด์ใหม่ที่เพิ่งเพิ่มทีหลัง
-    const saved = JSON.parse(raw);
-    const row = { ...createDefaultRow(), ...saved };
-    row.tower_inventory ??= {};
-    row.placed_towers ??= [];
-    row.supply_points ??= {};
-    row.challenge_best ??= {};
-    row.challenge_progress ??= {};
-    if (ZOMBIE_TYPES.some(type => !row.zombie_skin?.equipped?.[type])) {
-      row.zombie_skin = { equipped: zombieLoadout(row.zombie_skin?.equipped || {}) };
-    }
-    // Older saves only recorded the lifetime best. A previous Prestige starts a new run.
-    row.run_best_wave = saved.run_best_wave ?? (row.prestige_level ? row.wave : Math.max(row.best_wave, row.wave));
-    if (row.prestige_level && saved.prestige_bonus?.moneyMultiplier == null) {
-      row.prestige_bonus = { moneyMultiplier: 1 + row.prestige_level * PRESTIGE_MONEY_BONUS_PER_LEVEL };
-    }
-    if (saved.first_diamond_used === undefined) {
-      const diamondType = type => Boolean(TOWER_TYPES[type]?.diamondCost);
-      row.first_diamond_used = Object.keys(row.tower_inventory).some(type => row.tower_inventory[type] > 0 && diamondType(type))
-        || row.placed_towers.some(tower => diamondType(tower.type));
-    }
-    // Old saves prove at least one ten-wave clear per record, plus any unfinished attempt.
-    if (!saved.challenge_progress) {
-      row.challenge_progress = {};
-      for (const id of Object.keys(CHALLENGES)) {
-        const partial = saved.challenge_session?.id === id ? Number(saved.challenge_session.wavesCompleted) || 0 : 0;
-        const waves = (row.challenge_best[id] ? 10 : 0) + Math.min(9, Math.max(0, Math.floor(partial)));
-        if (waves) row.challenge_progress[id] = waves;
-      }
-    }
-    row.challenge_session = null;
-    return row;
-  } catch {
-    const row = createDefaultRow();
-    saveRow(row);
-    return row;
+  const { saved, raw } = existing;
+  const row = { ...createDefaultRow(), ...saved };
+  row.tower_inventory ??= {};
+  row.placed_towers ??= [];
+  row.supply_points ??= {};
+  row.claimed_first_clears ??= {};
+  row.healer_supply_claims ??= {};
+  row.modules = { parts: 0, stock: {}, offers: [], ...row.modules };
+  row.modules.stock ??= {};
+  row.modules.offers ??= [];
+  row.challenge_best ??= {};
+  row.challenge_progress ??= {};
+  if (ZOMBIE_TYPES.some(type => !row.zombie_skin?.equipped?.[type])) {
+    row.zombie_skin = { equipped: zombieLoadout(row.zombie_skin?.equipped || {}) };
   }
+  // Older saves only recorded the lifetime best. A previous Prestige starts a new run.
+  row.run_best_wave = saved.run_best_wave ?? (row.prestige_level ? row.wave : Math.max(row.best_wave, row.wave));
+  if (row.prestige_level && saved.prestige_bonus?.moneyMultiplier == null) {
+    row.prestige_bonus = { moneyMultiplier: 1 + row.prestige_level * PRESTIGE_MONEY_BONUS_PER_LEVEL };
+  }
+  if (saved.first_diamond_used === undefined) {
+    const diamondType = type => TOWER_TYPES[type]?.growth === "diamond";
+    row.first_diamond_used = Object.keys(row.tower_inventory).some(type => row.tower_inventory[type] > 0 && diamondType(type))
+      || row.placed_towers.some(tower => diamondType(tower.type));
+  }
+  // Old saves prove at least one ten-wave clear per record, plus any unfinished attempt.
+  if (!saved.challenge_progress) {
+    row.challenge_progress = {};
+    for (const id of Object.keys(CHALLENGES)) {
+      const partial = saved.challenge_session?.id === id ? Number(saved.challenge_session.wavesCompleted) || 0 : 0;
+      const waves = (row.challenge_best[id] ? 10 : 0) + Math.min(9, Math.max(0, Math.floor(partial)));
+      if (waves) row.challenge_progress[id] = waves;
+    }
+  }
+  row.challenge_session = null;
+  row.best_wave = Math.max(row.wave, row.best_wave);
+  if ((saved.balance_version ?? 0) < BALANCE_VERSION) {
+    row.balance_version = Number(saved.balance_version) || 0;
+    migrateBalance(row, raw);
+    saveRow(row);
+  }
+  return row;
 }
 
 function loadRow() {
@@ -132,6 +144,10 @@ function saveRow(row) {
 
 function apiError(message) {
   return new Error(message);
+}
+
+function requirePlanning(row) {
+  if (row.active_wave) throw apiError("จัดป้อมและอัปเกรดได้ระหว่างเตรียมเวฟ");
 }
 
 function getTodayDateStr() {
@@ -197,13 +213,19 @@ function getMaxLevel(type) {
   if (!cfg) return null;
   return cfg.maxLevel || MAX_TOWER_LEVEL;
 }
-function getUpgradeCost(type, level) {
-  const cfg = TOWER_TYPES[type];
-  if (!cfg) return null;
-  if (cfg.diamondCost) {
-    return { currency: "diamond", cost: Math.ceil(cfg.diamondCost * Math.pow(level, 1 / 10)) };
-  }
-  return { currency: "money", cost: Math.floor((cfg.cost / 2) * Math.pow(level, 1 / 10)) };
+function storeModule(row, id) {
+  row.modules.stock[id] = (row.modules.stock[id] || 0) + 1;
+}
+
+function returnModules(row, tower) {
+  for (const id of Object.values(tower.modules || {})) storeModule(row, id);
+}
+
+function refundInvestment(row, tower) {
+  returnModules(row, tower);
+  const credit = Number(tower.creditInvest) || 0;
+  row.upgrade_credit += credit;
+  row.money = Number(row.money) + (Number(tower.totalInvest) || 0) - credit;
 }
 
 // ----- สูตรกาชา (ย้ายมาจาก backend/data/gachaFormulas.js) -----
@@ -217,6 +239,19 @@ function rollTower(pool) {
   return pool.towers.at(-1);
 }
 
+function issueArmorSupply(row) {
+  if (row.armor_supply_checked || row.wave < ARMOR_SCOUT_WAVE) return false;
+  row.armor_supply_checked = true;
+  const countersArmor = type => {
+    const t = TOWER_TYPES[type];
+    return t && (t.target === "both" || t.target === "ground") && t.damage >= TOWER_TYPES.soldier.damage;
+  };
+  if (row.placed_towers.some(t => countersArmor(t.type)) ||
+      Object.entries(row.tower_inventory).some(([type, count]) => count > 0 && countersArmor(type))) return false;
+  row.tower_inventory.soldier = (row.tower_inventory.soldier || 0) + 1;
+  return true;
+}
+
 function issueAirSupply(row) {
   if (row.air_supply_checked || row.wave < ENEMY_BASE.air_melee.unlockWave) return false;
   row.air_supply_checked = true;
@@ -226,6 +261,20 @@ function issueAirSupply(row) {
   row.tower_inventory.rapid = (row.tower_inventory.rapid || 0) + 1;
   row.air_supply_swap = true;
   return true;
+}
+
+function issueHealerSupply(row) {
+  if (row.challenge_session) return 0;
+  const clearedWave = Math.max(0, row.best_wave - 1);
+  let granted = 0;
+  HEALER_SUPPLY_MILESTONES.forEach((milestone, index) => {
+    const key = index === 0 ? "first" : "second";
+    if (clearedWave < milestone || row.healer_supply_claims[key]) return;
+    row.healer_supply_claims[key] = true;
+    row.tower_inventory.healer = (row.tower_inventory.healer || 0) + 1;
+    granted++;
+  });
+  return granted;
 }
 
 function battleEnemies(row, wave) {
@@ -298,7 +347,7 @@ function killIncome(row, group, wave) {
   const base = calcRewardByWave(group.rewardWave ?? wave, boss);
   const challenge = CHALLENGES[row.challenge_session?.id]?.rewardMultiplier ?? 1;
   const money = Math.max(1, Math.floor(base * getPrestigeMoneyMultiplier(row) * challenge));
-  return { money, diamonds: rollDiamondDrop(boss), exp: row.challenge_session ? 0 : calcExpFromReward(money, boss) };
+  return { money, diamonds: 0, exp: row.challenge_session ? 0 : calcExpFromReward(money, boss) };
 }
 
 // ----- แปลง row เป็นรูปแบบที่ applyFullGameData() ฝั่ง client ใช้ (ย้ายมาจาก backend/playerState.js) -----
@@ -306,7 +355,7 @@ function toClientState(row) {
   return {
     money: Number(row.money),
     diamonds: Number(row.diamonds),
-    wave: row.wave,
+    wave: row.active_wave?.wave ?? row.wave,
     totalPlayTime: row.total_play_time,
     totalZombiesKilled: Number(row.total_zombies_killed),
     towerInventory: row.tower_inventory,
@@ -317,6 +366,12 @@ function toClientState(row) {
       exp: Number(row.exp),
       totalMoneyEarned: Number(row.total_money_earned),
       bestWave: row.best_wave,
+      upgradeCredit: row.upgrade_credit,
+      modules: row.modules,
+      claimedFirstClears: row.claimed_first_clears,
+      firstClearLegacyThrough: row.first_clear_legacy_through,
+      healerSupplyClaims: row.healer_supply_claims,
+      achievementClaims: row.achievements || {},
       prestigeLevel: row.prestige_level || 0,
       prestigeBonus: row.prestige_bonus || { moneyMultiplier: 1 },
       challengeSession: row.challenge_session || null,
@@ -343,12 +398,28 @@ function toClientState(row) {
 }
 
 export const api = {
+  getSurvivalBackup: () => localStorage.getItem(SURVIVAL_BACKUP_KEY),
+  restoreSurvivalBackup: () => {
+    const raw = localStorage.getItem(SURVIVAL_BACKUP_KEY);
+    if (!raw) throw apiError("ไม่พบสำเนาเซฟก่อนปรับระบบเอาตัวรอด S2");
+    localStorage.setItem(ROW_KEY, raw);
+    challengeRun = null;
+  },
+  getBalanceBackup: () => localStorage.getItem(BACKUP_KEY),
+  restoreBalanceBackup: () => {
+    const raw = localStorage.getItem(BACKUP_KEY);
+    if (!raw) throw apiError("ไม่พบสำเนาเซฟก่อนปรับบาลานซ์");
+    localStorage.setItem(ROW_KEY, raw);
+  },
+
   getState: async ({ restartWave = false } = {}) => {
     if (restartWave) challengeRun = null;
     const row = loadRow();
     if (row.challenge_session) return toClientState(row);
     if (restartWave) row.active_wave = null;
+    issueArmorSupply(row);
     issueAirSupply(row);
+    issueHealerSupply(row);
     if (row.level === 1 && row.exp >= expToNextLevel(1)) addExpAndLevel(row, 0);
     saveRow(row);
     return toClientState(row);
@@ -371,13 +442,14 @@ export const api = {
     return { ok: true };
   },
 
-  startWave: async () => {
+  startWave: async ({ practice = false } = {}) => {
     const row = loadRow();
-    const waveNumber = row.wave;
+    const waveNumber = practice ? practiceWave(row.wave) : row.wave;
+    if (practice && (row.challenge_session || !waveNumber)) throw apiError("ยังไม่มีเวฟที่กลับไปฝึกได้");
+    if (row.active_wave) throw apiError("เวฟนี้เริ่มแล้ว");
+    if (!row.placed_towers.length) throw apiError("วางป้อมก่อนเริ่มเวฟ");
     if (row.challenge_session) {
       if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
-      if (row.active_wave) throw apiError("เวฟนี้เริ่มแล้ว");
-      if (!row.placed_towers.length) throw apiError("วางป้อมก่อนเริ่มเวฟ");
       const session = row.challenge_session;
       const mission = getChallengeDefinition(session.id, waveNumber);
       session.waveStartedAt = row.total_play_time;
@@ -385,7 +457,7 @@ export const api = {
       session.waveDeadline = mission.timeLimitSeconds ? row.total_play_time + mission.timeLimitSeconds : null;
     }
     const enemies = battleEnemies(row, waveNumber);
-    row.active_wave = { wave: waveNumber, enemies, issuedAt: Date.now(), earned: { money: 0, diamonds: 0, exp: 0 } };
+    row.active_wave = { wave: waveNumber, practice, enemies, issuedAt: Date.now(), earned: { money: 0, diamonds: 0, exp: 0 } };
     saveRow(row);
     return { wave: waveNumber, enemies, challengeSession: row.challenge_session };
   },
@@ -450,7 +522,7 @@ export const api = {
       e.killed = e.count;
     }
 
-    const newWave = activeWave.wave + 1;
+    const newWave = activeWave.practice ? row.wave : activeWave.wave + 1;
 
     const waveLoot = {
       money: (activeWave.earned?.money || 0) + leftoverMoney,
@@ -459,16 +531,27 @@ export const api = {
     };
     let challengeCleared = null;
     let firstClearDiamonds = 0;
+    let firstClearGold = 0;
     if (session) {
       challengeCleared = settleChallengeWave(row);
       if (!challengeCleared.success) {
         return { challengeCompleted: challengeCleared, nextWavePreview: [], state: toClientState(row) };
       }
-    } else if (activeWave.wave >= row.best_wave && activeWave.enemies.some(enemy => enemy.isBoss)) {
-      firstClearDiamonds = REWARD_CONFIG.firstBossDiamonds[activeWave.wave] ?? REWARD_CONFIG.laterBossDiamonds;
+    } else if (!activeWave.practice && activeWave.wave % 5 === 0 &&
+        activeWave.wave > row.first_clear_legacy_through && !row.claimed_first_clears[activeWave.wave]) {
+      row.claimed_first_clears[activeWave.wave] = true;
+      firstClearDiamonds = activeWave.wave % 10 === 0 ? REWARD_CONFIG.bossDiamonds : REWARD_CONFIG.milestoneDiamonds;
       leftoverDiamonds += firstClearDiamonds;
+      firstClearGold = REWARD_CONFIG.trainingGold[activeWave.wave] || 0;
+      leftoverMoney += firstClearGold;
     }
 
+    let moduleParts = 0;
+    if (!session && activeWave.wave % 10 === 0) {
+      moduleParts = firstClearDiamonds ? MODULE_COST.firstBoss : MODULE_COST.repeatBoss;
+      row.modules.parts += moduleParts;
+      if (firstClearDiamonds) row.modules.offers.push({ wave: activeWave.wave, choices: rollModuleOffer() });
+    }
     const nextEnemies = battleEnemies(row, newWave);
     const nextWavePreview = nextEnemies.map((e) => ({
       key: e.key, type: e.type, attackMode: e.attackMode, count: e.count, isBoss: e.isBoss, armored: e.armor > 0,
@@ -481,7 +564,9 @@ export const api = {
     row.wave = newWave;
     row.best_wave = Math.max(row.best_wave, newWave);
     row.run_best_wave = Math.max(row.run_best_wave, newWave);
+    const armorSupplyGranted = !session && issueArmorSupply(row);
     const airSupplyGranted = !session && issueAirSupply(row);
+    const healerSupplyGranted = !session ? issueHealerSupply(row) : 0;
     addExpAndLevel(row, leftoverExp);
     row.active_wave = null;
 
@@ -496,7 +581,12 @@ export const api = {
 
     saveRow(row);
 
-    return { rewardMoney: leftoverMoney, rewardDiamonds: leftoverDiamonds, rewardExp: leftoverExp, nextWavePreview, challengeCompleted: null, challengeCleared, firstClearDiamonds, airSupplyGranted, waveLoot, state: toClientState(row) };
+    return {
+      completedWave: activeWave.wave, practice: Boolean(activeWave.practice), nextWavePreview, waveLoot,
+      rewardMoney: leftoverMoney, rewardDiamonds: leftoverDiamonds, rewardExp: leftoverExp,
+      challengeCompleted: null, challengeCleared, firstClearDiamonds, firstClearGold, moduleParts,
+      armorSupplyGranted, airSupplyGranted, healerSupplyGranted, state: toClientState(row),
+    };
   },
 
   failWave: async () => {
@@ -508,8 +598,6 @@ export const api = {
       const challengeFailed = settleChallengeWave(row, expired ? "หมดเวลาภารกิจ" : "ป้องกันเวฟไม่สำเร็จ");
       return { state: toClientState(row), challengeFailed };
     }
-    const newWave = Math.max(1, row.wave - 5);
-    row.wave = newWave;
     row.active_wave = null;
     row.challenge_session = null;
     saveRow(row);
@@ -518,6 +606,7 @@ export const api = {
 
   placeTower: async (type, slotIndex) => {
     const row = loadRow();
+    requirePlanning(row);
     if (!Object.hasOwn(TOWER_TYPES, type)) throw apiError("ไม่รู้จักป้อมชนิดนี้");
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 10) throw apiError("ไม่พบช่องวางป้อม");
     const inventory = row.tower_inventory || {};
@@ -550,12 +639,10 @@ export const api = {
     if (row.active_wave) throw apiError("สลับป้อมเสบียงได้ระหว่างเตรียมเวฟ");
     const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
     if (!tower || canAttackAir(tower.type)) throw apiError("เลือกช่องป้อมที่ยังยิงอากาศไม่ได้");
-    // The one-time supply exchange returns both the tower and its original upgrade currency.
     row.tower_inventory[tower.type] = (row.tower_inventory[tower.type] || 0) + 1;
-    const wallet = TOWER_TYPES[tower.type].diamondCost ? "diamonds" : "money";
-    row[wallet] = Number(row[wallet]) + Number(tower.totalInvest || 0);
+    refundInvestment(row, tower);
     row.tower_inventory.rapid--;
-    Object.assign(tower, { type: "rapid", level: 1, totalInvest: 0 });
+    row.placed_towers[row.placed_towers.indexOf(tower)] = { slotIndex, type: "rapid", level: 1, totalInvest: 0 };
     row.air_supply_swap = false;
     saveRow(row);
     return { state: toClientState(row) };
@@ -563,30 +650,58 @@ export const api = {
 
   upgradeTower: async (slotIndex) => {
     const row = loadRow();
+    requirePlanning(row);
     if (row.challenge_session?.id === "no_upgrade") throw apiError("Challenge No Upgrade ห้ามอัปเกรดป้อม");
     const placedTowers = row.placed_towers || [];
     const tower = placedTowers.find(t => t.slotIndex === slotIndex);
     if (!tower) throw apiError("ไม่พบป้อมในช่องนี้");
     const maxLevel = getMaxLevel(tower.type);
     if (tower.level >= maxLevel) throw apiError("เลเวลสูงสุดแล้ว");
-    const costData = getUpgradeCost(tower.type, tower.level);
-    if (costData.currency === "money" && row.money < costData.cost) throw apiError("เงินไม่พอ");
-    if (costData.currency === "diamond" && row.diamonds < costData.cost) throw apiError("เพชรไม่พอ");
-
-    tower.level += 1;
-    tower.totalInvest += costData.cost;
-    if (costData.currency === "money") row.money -= costData.cost; else row.diamonds -= costData.cost;
+    const cost = upgradePrice(tower.type, tower.level);
+    const fromCredit = Math.min(row.upgrade_credit, cost);
+    if (row.money < cost - fromCredit) throw apiError("เหรียญไม่พอ");
+    row.upgrade_credit -= fromCredit;
+    row.money -= cost - fromCredit;
+    tower.level++;
+    tower.totalInvest = (tower.totalInvest || 0) + cost;
+    if (fromCredit) tower.creditInvest = (tower.creditInvest || 0) + fromCredit;
     row.placed_towers = placedTowers;
     saveRow(row);
     return { state: toClientState(row) };
   },
 
+  moveTower: async (from, to) => {
+    const row = loadRow();
+    if (row.active_wave) throw apiError("ย้ายป้อมได้ระหว่างเตรียมเวฟ");
+    if (!Number.isInteger(to) || to < 0 || to >= 10 || to === from) throw apiError("เลือกช่องปลายทางใหม่");
+    const source = row.placed_towers.find(t => t.slotIndex === from);
+    if (!source) throw apiError("ไม่พบป้อมที่จะย้าย");
+    const other = row.placed_towers.find(t => t.slotIndex === to);
+    source.slotIndex = to;
+    if (other) other.slotIndex = from;
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
+  setTowerTarget: async (slotIndex, setting, value) => {
+    const row = loadRow();
+    const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
+    if (!tower) throw apiError("ไม่พบป้อมในช่องนี้");
+    const modes = ["nearest", "maxHpLow", "maxHpHigh", "hpPercentLow", "bossFirst"];
+    if (!(setting === "targetMode" && modes.includes(value)) &&
+        !(setting === "targetPriority" && ["ground", "air"].includes(value))) throw apiError("ไม่พบโหมดเล็งนี้");
+    tower[setting] = value;
+    saveRow(row);
+  },
+
   sellTower: async (slotIndex) => {
     const row = loadRow();
+    if (row.active_wave) throw apiError("คืนป้อมได้ระหว่างเตรียมเวฟ");
     const placedTowers = row.placed_towers || [];
     const idx = placedTowers.findIndex(t => t.slotIndex === slotIndex);
     if (idx === -1) throw apiError("ไม่พบป้อมในช่องนี้");
     const [tower] = placedTowers.splice(idx, 1);
+    refundInvestment(row, tower);
     const inventory = row.tower_inventory || {};
     inventory[tower.type] = (inventory[tower.type] || 0) + 1;
     row.tower_inventory = inventory;
@@ -597,8 +712,9 @@ export const api = {
 
   rollGacha: async (poolKey, amount, { swapFirstHealer = false } = {}) => {
     const row = campaignInventoryRow();
-    const pool_ = GACHA_POOLS[poolKey];
-    if (!Object.hasOwn(GACHA_POOLS, poolKey)) throw apiError("ไม่พบตู้กาชานี้");
+    const pool_ = availablePool(poolKey, row.best_wave);
+    if (!pool_) throw apiError("ไม่พบตู้กาชานี้");
+    if (!pool_.towers.length) throw apiError("ผ่านเวฟ 20 เพื่อเปิดตู้เพชร");
     const rollAmount = Number(amount);
     if (![1, 10].includes(rollAmount)) throw apiError("สุ่มได้แค่ 1 หรือ 10 ครั้งเท่านั้น");
     const totalCost = pool_.cost * rollAmount;
@@ -629,9 +745,21 @@ export const api = {
     return { results, state: toClientState(row) };
   },
 
+  recruitTower: async (poolKey, type) => {
+    const row = campaignInventoryRow();
+    const pool = availablePool(poolKey, row.best_wave);
+    if (!pool?.recruits?.includes(type)) throw apiError("ป้อมนี้ไม่มีในรายการรับสมัคร");
+    const cost = TOWER_TYPES[type].cost;
+    if (row.money < cost) throw apiError("เหรียญไม่พอ");
+    row.money -= cost;
+    row.tower_inventory[type] = (row.tower_inventory[type] || 0) + 1;
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
   exchangeTower: async (poolKey, type) => {
     const row = campaignInventoryRow();
-    const pool = GACHA_POOLS[poolKey];
+    const pool = availablePool(poolKey, row.best_wave);
     if (!pool?.exchangeCost || !pool.towers.includes(type)) throw apiError("ป้อมนี้แลกจากตู้นี้ไม่ได้");
     if (!(row.supply_points[poolKey] >= pool.exchangeCost)) throw apiError("แต้มสะสมของตู้นี้ไม่พอ");
     row.supply_points[poolKey] -= pool.exchangeCost;
@@ -640,8 +768,59 @@ export const api = {
     return { state: toClientState(row) };
   },
 
+  claimBossModule: async (wave, id) => {
+    const row = campaignInventoryRow();
+    const index = row.modules.offers.findIndex(offer => offer.wave === wave);
+    if (!row.modules.offers[index]?.choices.includes(id)) throw apiError("ไม่มีโมดูลนี้ในรางวัลที่รอรับ");
+    row.modules.offers.splice(index, 1);
+    storeModule(row, id);
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
+  craftModule: async id => {
+    const row = campaignInventoryRow();
+    if (!Object.hasOwn(MODULES, id)) throw apiError("ไม่พบโมดูลนี้");
+    if (row.modules.parts < MODULE_COST.craft) throw apiError("ชิ้นส่วนไม่พอ");
+    row.modules.parts -= MODULE_COST.craft;
+    storeModule(row, id);
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
+  salvageModule: async id => {
+    const row = campaignInventoryRow();
+    if (!Object.hasOwn(MODULES, id) || !hasSpareModule(row.modules.stock, row.placed_towers, id)) {
+      throw apiError("ย่อยได้เฉพาะโมดูลสำรองที่ซ้ำกัน");
+    }
+    row.modules.stock[id]--;
+    row.modules.parts += MODULE_COST.salvage;
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
+  equipModule: async (slotIndex, slot, id) => {
+    const row = campaignInventoryRow();
+    if (row.active_wave) throw apiError("เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ");
+    const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
+    if (!tower || !["attack", "utility"].includes(slot)) throw apiError("ไม่พบช่องโมดูล");
+    const equipped = tower.modules ??= {};
+    if (id != null && !moduleFits(tower.type, slot, id)) throw apiError("โมดูลไม่เหมาะกับช่องนี้");
+    if (id === equipped[slot]) return { state: toClientState(row) };
+    if (id != null && !(row.modules.stock[id] > 0)) throw apiError("ไม่มีโมดูลนี้ในคลัง");
+    if (equipped[slot]) storeModule(row, equipped[slot]);
+    if (id == null) delete equipped[slot];
+    else {
+      row.modules.stock[id]--;
+      equipped[slot] = id;
+    }
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
   evolve: async (type, slotIndex = null) => {
     const row = campaignInventoryRow();
+    requirePlanning(row);
     const data = EVOLVE_TREE[type];
     if (!Object.hasOwn(EVOLVE_TREE, type)) throw apiError("ป้อมนี้อีโวไม่ได้");
     const inventory = row.tower_inventory || {};
@@ -791,6 +970,8 @@ export const api = {
     const moneyMultiplier = 1 + nextLevel * PRESTIGE_MONEY_BONUS_PER_LEVEL;
     for (const tower of row.placed_towers) {
       row.tower_inventory[tower.type] = (row.tower_inventory[tower.type] || 0) + 1;
+      returnModules(row, tower);
+      row.upgrade_credit += tower.creditInvest || 0;
     }
     row.run_best_wave = 1;
     row.challenge_session = null;

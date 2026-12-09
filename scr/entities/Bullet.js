@@ -134,7 +134,7 @@ export class Bullet {
 }
 
 export class LightningBullet {
-  constructor(x, y, target, damage, cfg, color, muzzlePosition = null) {
+  constructor(x, y, target, damage, cfg, color, muzzlePosition = null, bossDamageFactor = 1) {
     this.x = x; this.y = y;
     this.target = target;
     this.damage = damage;
@@ -142,6 +142,7 @@ export class LightningBullet {
     this.color = this.paint.color;
     this.life = 0.15;
     this.muzzlePosition = muzzlePosition;
+    this.bossDamageFactor = bossDamageFactor;
     this.chainLeft = cfg.chainCount;
     this.chainRange = cfg.chainRange;
     this.chainDecay = cfg.chainDecay;
@@ -157,7 +158,7 @@ export class LightningBullet {
 
     // chain lightning หักเกราะแค่ครึ่งเดียว (ไม่งั้นซอมบี้เกราะหนากลายเป็นด่านที่ป้อมสายชนโดนบล็อกสนิท
     // ทั้งที่จุดเด่นของสายชนคือกวาดหลายตัว ไม่ใช่เจาะเกราะ — งั้นก็ให้พอไหวแต่ไม่คุ้มสุด)
-    let dmg = this.damage;
+    let dmg = this.damage * (target.isBoss ? this.bossDamageFactor : 1);
     if (target.armor > 0) dmg = Math.max(1, dmg - target.armor * 0.5);
 
     target.hp -= dmg;

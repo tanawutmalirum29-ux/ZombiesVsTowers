@@ -2,20 +2,22 @@ import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
-import { ENEMY_BASE } from "../data/waveConfig.js";
+import { ENEMY_BASE, practiceWave } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 import { getCurrency } from "./gameIcons.js";
 import { getMapTheme, loadBattlefield } from "../render/mapThemes.js";
+import { countOperationalTowers } from "../systems/survival.js";
 
 let ui;
 let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "startWaveBtn","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "towerSurvival","operationalTowers","rebuildingTowers",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
@@ -65,14 +67,18 @@ export function updateUI() {
   write(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
   const session = state.challengeSession;
-  const planningLimit = state.planning && session?.timeLimitSeconds;
-  ui.waveClock.hidden = state.planning && !planningLimit;
+  const planningLimit = session?.timeLimitSeconds;
+  ui.waveClock.hidden = !planningLimit;
   ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
-  write(ui.timeLabel, planningLimit ? "เวลาต่อเวฟ" : state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
+  write(ui.timeLabel, state.planning ? "เวลาต่อเวฟ" : "เวลาภารกิจ");
   const deadline = session?.waveDeadline;
-  const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
-  write(ui.time, Math.ceil(Math.max(0, planningLimit || waveRemaining)));
-  write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
+  const waveRemaining = deadline == null ? planningLimit : deadline - state.totalPlayTime;
+  write(ui.time, Math.ceil(Math.max(0, (state.planning ? planningLimit : waveRemaining) || 0)));
+  write(ui.fieldStatus, state.settlementError ? "รอบันทึกผล" : state.planning ? "เตรียมการ" : state.waveStarting ? "กำลังเริ่มเวฟ" : "กำลังป้องกันฐาน");
+  const operational = countOperationalTowers(state.towers);
+  ui.towerSurvival.hidden = state.planning;
+  write(ui.operationalTowers, `${operational}/${state.towers.length}`);
+  write(ui.rebuildingTowers, state.towers.length - operational);
   const challenge = CHALLENGES[session?.id];
   write(ui.mode, challenge ? `#${session.wavesCompleted}` : "");
   const stackLabel = challenge ? `${challenge.name} · ผ่านรอบนี้ ${session.wavesCompleted} เลเวล` : "";
@@ -82,21 +88,40 @@ export function updateUI() {
   }
   const full = state.towers.length >= state.towerLimit;
   const lockedType = session?.allowedTowerType;
-  ui.quickBuildBtn.hidden = full || Boolean(lockedType && !state.towerInventory[lockedType]);
+  ui.quickBuildBtn.hidden = !state.planning || full || Boolean(lockedType && !state.towerInventory[lockedType]);
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
   write(ui.slotCount, state.towers.length + " / " + state.towerLimit);
   const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
-  ui.battleAdvisorText.hidden = !prepareAir;
-  write(ui.battleAdvisorText, prepareAir
+  const starter = !challenge && state.planning && state.wave === 1 && state.towers.length < 3 && state.towerInventory.normal > 0;
+  const attackers = state.towers.filter(t => t.damage > 0 && !t.isHealer);
+  let advice = prepareAir
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
-    : "");
+    : starter ? "วางป้อมเริ่มต้นให้ครบ 3 · ถ้าแตกหมดพร้อมกันจะแพ้ทันที" : "";
+  if (!state.planning && state.waveOutcome === "active") {
+    if (!attackers.length) advice = "ทีมนี้ไม่มีป้อมโจมตี · ถอนกำลังเพื่อเพิ่มป้อมยิงได้";
+    else if (state.zombies.some(z => z.moveType === "air" && z.hp > 0) && !attackers.some(t => canAttackAir(t.type))) advice = "ไม่มีป้อมยิงอากาศ · ถอนกำลังจัดทีมใหม่ได้";
+    else if (state.battleStalled) advice = "แนวรบยังไม่คืบหน้า · ลองโฟกัสเป้าหมาย หรือถอนกำลังจัดทีมใหม่";
+    else if (operational === 1) advice = "เหลือป้อมพร้อมรบ 1 ป้อม · รักษาไว้จนเพื่อนฟื้น";
+  }
+  ui.battleAdvisorText.hidden = !advice;
+  write(ui.battleAdvisorText, advice);
+  ui.starterSquadBtn.hidden = !starter;
+  ui.retreatWaveBtn.hidden = state.planning || Boolean(session) || state.waveStarting || state.waveOutcome !== "active";
+  ui.retreatWaveBtn.disabled = state.waveCompleting || state.isGameOver;
+  ui.retryResultBtn.hidden = !state.settlementError;
+  ui.retryResultBtn.disabled = state.waveCompleting || state.isGameOver;
+  for (const action of document.querySelectorAll(".field-actions [data-action]")) action.hidden = !state.planning;
+  const practice = practiceWave(state.wave);
+  ui.practiceWaveBtn.hidden = !state.planning || Boolean(session) || !practice;
+  ui.practiceWaveBtn.disabled = !state.towers.length;
+  write(ui.practiceWaveBtn, `ฝึกเวฟ ${practice} เพื่อเก็บเสบียง`);
   ui.startWaveBtn.hidden = !state.planning;
   ui.startWaveBtn.disabled = !state.towers.length;
   for (const slot of state.buildSlots) {
     const button = ui.slotButtons.children[slot.index];
     if (!button) continue;
     button.toggleAttribute("data-occupied", slot.occupied);
-    button.disabled = full && !slot.occupied;
+    button.disabled = (full || !state.planning) && !slot.occupied;
     const label = "ช่อง " + (slot.index + 1) + (slot.towerRef ? " " + towerName(slot.towerRef.type) : " วางป้อม");
     if (button.getAttribute("aria-label") !== label) {
       button.setAttribute("aria-label", label);

@@ -1,17 +1,15 @@
-import { state, WAVE_PREP_TIME, WAVE_TIME_LIMIT } from "./state.js";
-import { canAttackAir } from "../data/towerTypes.js";
-import { ENEMY_BASE } from "../data/waveConfig.js";
+import { state, SIMULATION_STEP } from "./state.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
 import { devState } from "../systems/devState.js";
-import { destroyTower } from "../entities/Tower.js";
-import { updateZombies, resolveZombieDeaths, drawZombiesLayer } from "../systems/zombieRuntime.js";
+import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
+export { updateProjectiles };
+import { drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
-import { spawnWave, advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
+import { advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
 import { updateUI } from "../ui/hud.js";
-import { hideWavePreview, showWavePreview } from "../ui/wavePreviewUI.js";
 import { refreshMechanicTips } from "../ui/mechanicTipUI.js";
 import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
 
@@ -20,20 +18,6 @@ let nextHudUpdate = 0;
 export function startGameLoop() {
   state.lastTime = performance.now();
   requestAnimationFrame(frame);
-}
-
-export function updateProjectiles(dt) {
-  for (const group of [state.zombieProjectiles, state.bullets]) {
-    for (let i = group.length - 1; i >= 0; i--) {
-      const projectile = group[i];
-      // An attack event may occur partway through this simulation step. Its new
-      // projectile has only existed for the remaining time, not the entire dt.
-      const step = projectile.spawnRemainder ?? dt;
-      delete projectile.spawnRemainder;
-      projectile.update(step);
-      if (projectile.hit) group.splice(i, 1);
-    }
-  }
 }
 
 function drawSlots(ctx) {
@@ -79,38 +63,62 @@ export function drawInitialBattlefield() {
   }
 }
 
+// This is a diagnostic only. No progress threshold can defeat the player.
+function trackCombatProgress() {
+  if (state.zombiesPendingSpawn || !state.zombies.length) {
+    state.combatProgress = null;
+    state.battleStalled = false;
+    return;
+  }
+  const hp = state.zombies.reduce((total, z) => total + Math.max(0, z.hp), 0);
+  const previous = state.combatProgress;
+  if (!previous || previous.count !== state.zombies.length || hp < previous.hp - 1) {
+    state.combatProgress = { count: state.zombies.length, hp, at: state.waveElapsed };
+    state.battleStalled = false;
+  } else {
+    state.battleStalled = state.waveElapsed - previous.at >= 20;
+  }
+}
+
+// Both normal and accelerated play execute exactly the same 1/60-second combat steps.
+export function advanceBattleSimulation(elapsed) {
+  if (state.planning || state.waveStarting || state.waveCompleting || state.isGameOver || state.waveOutcome !== "active") return 0;
+  const seconds = Math.max(0, Math.min(elapsed, .1));
+  recordPlayTime(seconds);
+  const deadline = state.challengeSession?.waveDeadline;
+  state.waveTimeLeft = deadline == null ? null : Math.max(0, deadline - state.totalPlayTime);
+  if (deadline != null && state.waveTimeLeft <= 0) {
+    failWave(undefined, { reason: "timeout" });
+    return 0;
+  }
+  state.simulationAccumulator += seconds * devState.GAME_SPEED;
+  let simulated = 0;
+  while (state.simulationAccumulator + 1e-9 >= SIMULATION_STEP) {
+    state.simulationAccumulator = Math.max(0, state.simulationAccumulator - SIMULATION_STEP);
+    state.waveElapsed += SIMULATION_STEP;
+    advanceSpawns(SIMULATION_STEP);
+    const { status } = advanceCombatStep(SIMULATION_STEP);
+    simulated += SIMULATION_STEP;
+    if (status === "all_down") {
+      failWave(undefined, { reason: "all_down" });
+      break;
+    }
+    if (status === "clear") {
+      completeWaveOnServer();
+      break;
+    }
+  }
+  trackCombatProgress();
+  return simulated;
+}
+
 function frame(time) {
   requestAnimationFrame(frame);
   const elapsed = Math.max(0, (time - state.lastTime) / 1000);
   state.lastTime = time;
   if (!state.inBattle || document.hidden || state.modalOpen || devState.DEV_PAUSE || state.isGameOver) return;
   const { canvas, ctx } = canvasRef;
-  const dt = Math.min(elapsed, 0.1) * devState.GAME_SPEED;
-  if (!state.planning) {
-    recordPlayTime(Math.min(elapsed, 0.1));
-    const deadline = state.challengeSession?.waveDeadline;
-    if (deadline != null && state.totalPlayTime >= deadline && !state.waveCompleting) {
-      failWave();
-      return;
-    }
-    if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
-    if (state.wavePrepping && state.waveTimeLeft <= 0) {
-      const needsAir = !state.challengeSession && state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
-      if (needsAir) {
-        hideWavePreview(true);
-        state.wavePrepping = false;
-        state.planning = true;
-        state.waveTimeLeft = WAVE_TIME_LIMIT;
-        updateUI();
-      } else {
-        spawnWave();
-      }
-    } else if (state.waveTimeLeft <= 0 && !state.waveCompleting) {
-      failWave();
-      return;
-    }
-    advanceSpawns(dt);
-  }
+  const dt = advanceBattleSimulation(elapsed);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   const shake = getScreenShake();
@@ -118,16 +126,11 @@ function frame(time) {
   drawMapTheme();
   drawSlots(ctx);
   for (const tower of state.towers) {
-    if (!state.planning) tower.update(dt);
     tower.draw(ctx);
-    if (tower.hp <= 0 && !tower.destroying && !tower.dead) destroyTower(tower);
   }
   if (!state.planning) {
     updateVFX(dt);
     updateBlood(dt, ctx);
-    updateZombies(dt);
-    updateProjectiles(dt);
-    resolveZombieDeaths();
     drawZombiesLayer();
     updateDamagePopups(dt);
     drawDamagePopups(ctx);
@@ -135,22 +138,11 @@ function frame(time) {
       for (const projectile of group) projectile.draw(ctx);
     }
     drawVFX(ctx);
-    if (!state.waveStarting && !state.wavePrepping && !state.waveCompleting &&
-        state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0) {
-      state.waveCompleting = true;
-      completeWaveOnServer(() => {
-        state.waveCompleting = false;
-        state.wavePrepping = true;
-        state.waveTimeLeft = WAVE_PREP_TIME;
-        showWavePreview();
-        updateUI();
-      });
-    }
   }
   ctx.restore();
   if (time >= nextHudUpdate) {
     nextHudUpdate = time + 120;
     updateUI();
-    if (!state.planning && !state.challengeSession) refreshMechanicTips();
+    if (!state.challengeSession) refreshMechanicTips();
   }
 }

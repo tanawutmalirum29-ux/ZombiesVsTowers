@@ -174,8 +174,8 @@ test("One Tower allows one owned tower, including a deployed Evo, and reload sta
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1 /");
   await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
   await expect(page.locator(".field-wallet .i-challenge-gem")).toBeVisible();
-  await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-gem")).toHaveCount(3);
-  await expect(page.locator("#popupShortfall")).toContainText("35 เพชรท้าทาย");
+  await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-coin")).toHaveCount(3);
+  await expect(page.locator("#popupShortfall")).toContainText("1,525 เหรียญท้าทาย");
   await page.reload();
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
@@ -198,8 +198,11 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
-    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
-    for (let n = 0; n < 12; n++) await clearWaveInstantFull();
+    const { clearWaveInstantFull, spawnWave } = await import("/scr/systems/waveController.js");
+    for (let n = 0; n < 12; n++) {
+      await clearWaveInstantFull();
+      if (n < 11) await spawnWave();
+    }
   });
   await expect(chooser).toBeHidden();
   await expect(page.locator("#wave")).toHaveText("13");

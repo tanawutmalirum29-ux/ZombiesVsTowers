@@ -134,8 +134,9 @@ export const REWARD_CONFIG = {
   rewardVariance: 0.25, // ±25% ต่อตัว กันรู้สึกจำเจ
   bossMultiplier: 3,
   expRatio: 0.35,
-  firstBossDiamonds: { 10: 5, 20: 8 },
-  laterBossDiamonds: 10,
+  milestoneDiamonds: 4,
+  bossDiamonds: 20,
+  trainingGold: { 10: 300, 20: 600, 30: 900 },
 };
 
 
@@ -146,9 +147,36 @@ export const SCOUT_WAVES = {
   [ARMOR_SCOUT_WAVE]: { key: "armored_ground", stats: { hp: 68, armor: 2, damage: 7 } },
 };
 
-// Calibrated against ten-slot teams at the first Prestige. Resume the endless curve at wave 150.
+// Calibrated against ten-slot teams at the first Prestige. Hold the peak adjustment as raw stats keep growing.
 export const CORE_WAVE_CURVE = {
-  start: 40, peak: 100, end: 150,
+  start: 40, peak: 100,
   enemy: { hp: 0.55, damage: 0.75 },
   boss: { hp: 0.36, damage: 0.60 },
 };
+
+// S2 survival pacing. These are wave-based curves, never elapsed-time enrage.
+export const SURVIVAL_WAVE_CURVE = {
+  hpGrowthStart: 100, hpGrowthCap: 1.02,
+  damageStart: 60, damageEnd: 100, damageMultiplier: 0.70,
+  countStart: 100, countEnd: 140, ordinaryCount: 0.85, bossEscortCount: 0.75,
+};
+
+// Once per account, including across retries and Prestige. Copies enter inventory at level 1.
+export const HEALER_SUPPLY_MILESTONES = [15, 35];
+
+
+// Early campaign encounters are calibrated against owned starter towers. Arena bosses use their own curve.
+export const TUTORIAL_BOSSES = {
+  10: { hp: 900, damage: 20, armor: 3 },
+  20: { hp: 1450, damage: 23, armor: 4 },
+};
+
+export const CAMPAIGN_BOSS = {
+  statsFromWave: 30, formationFromWave: 100, spawnAt: 10, hp: 0.65, damage: 0.85, minionCount: 0.7,
+};
+
+// Practice the most recent boss, or the last cleared wave before the first boss.
+export function practiceWave(currentWave) {
+  const cleared = currentWave - 1;
+  return cleared < 10 ? Math.max(0, cleared) : Math.floor(cleared / 10) * 10;
+}
