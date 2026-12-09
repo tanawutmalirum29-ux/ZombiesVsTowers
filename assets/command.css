@@ -98,7 +98,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 }
 .hero-copy p { color: #cbd2c4; font-size: clamp(14px, 1.15vw, 17px); }
 .hero-actions, .field-actions { display: flex; align-items: stretch; gap: 10px; }
-.hero-actions { margin-top: 21px; }
+.hero-actions { flex-wrap: wrap; margin-top: 21px; }
 .primary-action, .ghost-action, .build-action {
   display: inline-flex; gap: 10px; align-items: center; justify-content: center;
   min-height: 44px; padding: 8px 20px; border: 1px solid transparent; font-size: 15px; font-weight: 600; border-radius: 4px;
@@ -271,6 +271,10 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 @container hero (max-height: 145px) {
   .hero h1 { display: flex; align-items: baseline; gap: .15em; font-size: clamp(25px,9cqw,48px); }
   .hero h1 span + span { margin-top: 0; }
+}
+@container hero (max-width: 420px) {
+  #helpBtn { width: 38px; padding-inline: 0; }
+  #helpBtn span { display: none; }
 }
 @container hero (max-width: 300px) {
   .hero-copy { padding-inline: 10px; }

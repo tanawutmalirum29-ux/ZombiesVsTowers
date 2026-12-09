@@ -11,7 +11,6 @@ import { openDailyQuestPage } from "./dailyQuestUI.js";
 import { api } from "../systems/api.js";
 import { showToast } from "./toast.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
-import { createChallengePage, openChallengePage } from "./challengeUI.js";
 
 let profileOpener;
 
@@ -76,11 +75,10 @@ export function createProfilePage() {
             ${profileLink("openDailyQuestBtn", "gift", "ภารกิจประจำวัน")}
           </div>
         </section>
-        <section aria-labelledby="profileChallengesTitle">
-          <h2 class="profile-section-title" id="profileChallengesTitle">อันดับและโหมดพิเศษ</h2>
+        <section aria-labelledby="profileRanksTitle">
+          <h2 class="profile-section-title" id="profileRanksTitle">อันดับและความก้าวหน้า</h2>
           <div class="profile-links">
             ${profileLink("openLeaderboardBtn", "rank", "กระดานผู้นำ")}
-            ${profileLink("openChallengeBtn", "target", "โหมดท้าทาย")}
             ${profileLink("openPrestigeBtn", "shield", "Prestige", 'ระดับ <b id="profilePrestige"></b>')}
           </div>
         </section>
@@ -143,8 +141,6 @@ export function createProfilePage() {
   document.getElementById("openDailyQuestBtn").addEventListener("click", openDailyQuestPage);
   document.getElementById("openLeaderboardBtn").addEventListener("click", openLeaderboardPage);
   document.getElementById("openPrestigeBtn").addEventListener("click", openPrestigePopup);
-  document.getElementById("openChallengeBtn").addEventListener("click", openChallengePage);
-  createChallengePage();
 }
 
 export function openProfilePage(event) {

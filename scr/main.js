@@ -17,6 +17,7 @@ import { closeProfilePage, createProfilePage, openProfilePage, refreshProfileUI 
 import { openEvolvePage } from "./ui/evolveUI.js";
 import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
+import { openChallengePage } from "./ui/challengeUI.js";
 import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
 import { spawnWave } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
@@ -99,6 +100,7 @@ function initControls() {
   const actions = {
     base: () => switchView(false),
     battle: () => switchView(true),
+    challenge: () => openChallengePage(() => switchView(true)),
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
     profile: openProfilePage,
     settings: openSettings,

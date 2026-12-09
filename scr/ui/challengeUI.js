@@ -6,7 +6,7 @@ import { api } from "../systems/api.js";
 import { showToast } from "./toast.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 
-export function createChallengePage() {
+function createChallengePage() {
   if (document.getElementById("challengePage")) return;
   const overlay = document.createElement("div");
   overlay.id = "challengePage";
@@ -22,10 +22,14 @@ export function createChallengePage() {
   document.getElementById("closeChallengeBtn").addEventListener("click", () => overlay.style.display = "none");
 }
 
-export async function openChallengePage() {
+export async function openChallengePage(enterBattle) {
   createChallengePage();
   const overlay = document.getElementById("challengePage");
   overlay.style.display = "block";
+  const play = () => {
+    overlay.style.display = "none";
+    enterBattle();
+  };
   const list = document.getElementById("challengeList");
   const status = document.getElementById("challengeStatus");
   status.textContent = "กำลังโหลด Challenge...";
@@ -35,6 +39,11 @@ export async function openChallengePage() {
     if (data.active) {
       const d = data.active.definition;
       status.innerHTML = `กำลังเล่น <strong>${d.name}</strong> — ${data.active.wavesCompleted}/${d.waves} เวฟ`;
+      const resume = document.createElement("button");
+      resume.className = "btn-primary";
+      resume.textContent = "เล่นโหมดท้าทายต่อ";
+      resume.onclick = play;
+      list.append(resume);
       const abandon = document.createElement("button");
       abandon.className = "btn-secondary";
       abandon.textContent = "ยกเลิก Challenge";
@@ -44,12 +53,12 @@ export async function openChallengePage() {
           const result = await api.abandonChallenge();
           applyFullGameData(result.state);
           saveGame();
-          openChallengePage();
+          openChallengePage(enterBattle);
         } catch (e) { showToast(e.message, "#ffc575"); abandon.disabled = false; }
       };
       list.appendChild(abandon);
     } else {
-      status.textContent = "เลือก Challenge แล้วเริ่มเล่นในช่วงพักระหว่างเวฟ";
+      status.textContent = "เลือกโหมดท้าทายเพื่อเข้าสนามรบ";
     }
 
     for (const c of data.challenges) {
@@ -59,7 +68,7 @@ export async function openChallengePage() {
       card.innerHTML = `<strong>${c.name}</strong><div>${c.description}</div><small>${c.waves} เวฟ • ${rewardAmounts(c.rewardMoney, c.rewardDiamonds)} • คะแนนพื้นฐาน ${c.scoreBase} ${reward}</small>`;
       const btn = document.createElement("button");
       btn.className = "btn-primary";
-      btn.textContent = data.active ? "กำลังเล่น" : "เริ่ม Challenge";
+      btn.textContent = data.active?.id === c.id ? "กำลังเล่น" : "เริ่ม Challenge";
       btn.disabled = !!data.active;
       btn.onclick = async () => {
         btn.disabled = true;
@@ -68,7 +77,7 @@ export async function openChallengePage() {
           applyFullGameData(result.state);
           saveGame();
           showToast(`เริ่ม ${c.name} แล้ว`);
-          openChallengePage();
+          play();
         } catch (e) { showToast(e.message, "#ffc575"); btn.disabled = false; }
       };
       card.appendChild(btn);
