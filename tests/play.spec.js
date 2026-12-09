@@ -179,7 +179,7 @@ test("boot completes with late modules and damaged legacy preferences", async ({
   expect(overflow).toBe(false);
 });
 
-test("base and battlefield fit after rotation and only the dialog scrolls", async ({ page, isMobile }) => {
+test("base and battlefield fit after rotation and only the dialog scrolls", async ({ page, isMobile, browserName }) => {
   const sizes = isMobile ? [[320, 568], [568, 320]] : [[1366, 768], [768, 1024]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
@@ -205,8 +205,15 @@ test("base and battlefield fit after rotation and only the dialog scrolls", asyn
   await page.setViewportSize({ width: 568, height: 320 });
   await page.locator("#setBtn").click();
   const panel = page.locator("#settingsPage .panel");
-  await panel.hover();
-  await page.mouse.wheel(0, 450);
+  await expect(panel).toHaveCSS("overflow-y", /auto|scroll/);
+  if (browserName === "webkit" && isMobile) {
+    // Mobile WebKit has no wheel command in Playwright's automation transport.
+    // Exercise its actual scroll container and retain the body-lock assertion.
+    await panel.evaluate(el => el.scrollBy(0, 450));
+  } else {
+    await panel.hover();
+    await page.mouse.wheel(0, 450);
+  }
   await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await page.keyboard.press("Escape");
