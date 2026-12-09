@@ -35,13 +35,20 @@ const songkranBodies = {
   air_melee: songkran.drawAirMeleeSongkran,
 };
 
-export const DEFAULT_RENDERERS = Object.fromEntries(ZOMBIE_TYPES.map(key => [key, (ctx, z) => {
-  if (!drawOutpostZombie(ctx, z, key)) fallbackBodies[legacyGroup(key)](ctx, z);
-}]));
+function zombieRenderers(skin, fallbacks) {
+  return Object.fromEntries(ZOMBIE_TYPES.map(key => {
+    const group = legacyGroup(key);
+    const fallback = fallbacks[group] ?? fallbackBodies[group];
+    return [key, (ctx, z) => {
+      if (!drawOutpostZombie(ctx, z, key, skin)) fallback(ctx, z);
+    }];
+  }));
+}
+
+export const DEFAULT_RENDERERS = zombieRenderers("default", fallbackBodies);
 export const SKIN_RENDERERS = {
   default: DEFAULT_RENDERERS,
-  Songkran: Object.fromEntries(ZOMBIE_TYPES.filter(key => songkranBodies[legacyGroup(key)])
-    .map(key => [key, songkranBodies[legacyGroup(key)]])),
+  Songkran: zombieRenderers("Songkran", songkranBodies),
 };
 
 export const ZOMBIE_SKIN_AVAILABILITY = Object.fromEntries(
@@ -64,8 +71,11 @@ export function getZombieSkinDrawFn(skinName, type) {
   return SKIN_RENDERERS[skinName]?.[type] || DEFAULT_RENDERERS[type] || null;
 }
 
+export function equippedZombieSkin(type) {
+  return playerData.zombieSkin.equipped[type] || "default";
+}
+
 export function renderZombie(ctx, z) {
   const type = zombieTypeOf(z);
-  const skin = playerData.zombieSkin.equipped[type] || "default";
-  getZombieSkinDrawFn(skin, type)?.(ctx, z);
+  getZombieSkinDrawFn(equippedZombieSkin(type), type)?.(ctx, z);
 }

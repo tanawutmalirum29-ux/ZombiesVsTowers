@@ -75,7 +75,7 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .hero {
   isolation: isolate; position: relative; display: flex; align-items: center; overflow: hidden;
   min-height: 0; container: hero / size; border: 1px solid #63733d; border-radius: 7px;
-  background: #182619 url(art/outpost.webp) center 54% / cover no-repeat;
+  background: #182619 center 54% / cover no-repeat;
 }
 .hero::before {
   content: ""; position: absolute; z-index: -1; inset: 0;
@@ -283,7 +283,8 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .hero-actions { margin-top: 9px; }
 }
 @container hero (max-height: 185px) {
-  .hero-copy p, .map-location { display: none; }
+  .hero-copy p { display: none; }
+  .map-location { top: 8px; right: 9px; bottom: auto; }
 }
 @container hero (max-height: 145px) {
   .hero h1 { display: flex; align-items: baseline; gap: .15em; font-size: clamp(25px,9cqw,48px); }
@@ -295,7 +296,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 }
 @container hero (max-width: 300px) {
   .hero-copy { padding-inline: 10px; }
-  .hero-copy p, .map-location { display: none; }
+  .hero-copy p { display: none; }
   .hero-actions { flex-wrap: wrap; gap: 5px; }
   .hero-actions button { min-height: 36px; padding: 4px 8px; font-size: 13px; gap: 5px; }
 }
@@ -333,6 +334,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .wallet b { font-size: 12px; }
   .icon-button { width: 34px; height: 34px; }
   .hero { align-items: flex-end; background-position: 62% center; }
+  .hero[data-theme="Songkran"] { background-position: 78% center; }
   .hero::before { background: linear-gradient(0deg,#080f0bf5,#091009a8 47%,#080f0b19 88%); }
   .hero-copy { width: 100%; }
   .hero-copy p { font-size: 13px; }

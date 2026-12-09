@@ -2,29 +2,51 @@
 import { playerData } from "../systems/playerData.js";
 import { canvasRef } from "../core/canvasRef.js";
 
-let battlefield;
-let battlefieldReady;
+function operationArt(suffix) {
+  return Object.fromEntries(["supply-crate", "field-radio", "power-core"].map(item =>
+    [item, new URL(`../../assets/art/${item}${suffix}.webp`, import.meta.url).href]
+  ));
+}
+const baseOperations = operationArt("");
+
+function theme(name, suffix, fallback, operations = baseOperations) {
+  return {
+    name,
+    cover: new URL(`../../assets/art/outpost${suffix}.webp`, import.meta.url).href,
+    field: new URL(`../../assets/art/battlefield${suffix}.webp`, import.meta.url).href,
+    operations,
+    fallback,
+  };
+}
+
+const catalog = {
+  default: theme("ฐานป่าสน", "", drawDefaultTheme),
+  Songkran: theme("ท่าน้ำสงกรานต์", "-songkran", drawSongkranTheme, operationArt("-songkran")),
+  lava: theme("ฐานปล่องลาวา", "-lava", drawLavaTheme),
+  forest: theme("ฐานป่าดิบชื้น", "-forest", drawForestTheme),
+};
+export const MAP_THEMES = Object.keys(catalog);
+
+export function getMapTheme(id = playerData.mapTheme?.equipped) {
+  return Object.hasOwn(catalog, id) ? catalog[id] : catalog.default;
+}
 
 // Start during lobby initialization, not inside the first visible canvas frame.
-export function loadBattlefield() {
-  if (!battlefieldReady) {
+export function loadBattlefield(map = getMapTheme()) {
+  if (!map.ready) {
     const image = new Image();
-    image.src = new URL("../../assets/art/battlefield.webp", import.meta.url).href;
-    battlefieldReady = image.decode().then(() => {
-      battlefield = image;
+    image.src = map.field;
+    map.ready = image.decode().then(() => {
+      map.image = image;
     }).catch(error => {
       // A failed asset must not prevent offline play.
       console.warn("Battlefield artwork unavailable; using the fallback map.", error);
     });
   }
-  return battlefieldReady;
+  return map.ready;
 }
 
 function drawDefaultTheme(ctx, canvas) {
-  if (battlefield) {
-    ctx.drawImage(battlefield, 0, 0, canvas.width, canvas.height);
-    return;
-  }
   // Only used if the artwork fails: a readable lane and defense area, not a flat green screen.
   const { width, height } = canvas;
   ctx.fillStyle = "#293826";
@@ -127,15 +149,9 @@ function drawForestTheme(ctx, canvas) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 }
 
-export const MAP_THEMES = ["default", "Songkran", "lava", "forest"];
-
 export function drawMapTheme() {
   const { ctx, canvas } = canvasRef;
-  const theme = playerData?.mapTheme?.equipped || "default";
-  switch (theme) {
-    case "Songkran": return drawSongkranTheme(ctx, canvas);
-    case "lava": return drawLavaTheme(ctx, canvas);
-    case "forest": return drawForestTheme(ctx, canvas);
-    default: return drawDefaultTheme(ctx, canvas);
-  }
+  const map = getMapTheme();
+  if (map.image) ctx.drawImage(map.image, 0, 0, canvas.width, canvas.height);
+  else map.fallback(ctx, canvas);
 }

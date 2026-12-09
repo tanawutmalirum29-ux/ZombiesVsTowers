@@ -4,6 +4,8 @@ import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
+import { TOWER_TYPES } from "../scr/data/towerTypes.js";
+import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { getPlayerRank, getPlayerRankCatalog } from "../scr/data/playerRanks.js";
 import { Bullet, LightningBullet } from "../scr/entities/Bullet.js";
 
@@ -56,8 +58,8 @@ test("gacha debits once and rejects an unaffordable ten-roll without changing th
 test("a new player can equip every catalog cosmetic before playing a wave", async () => {
   const { playerData, money, diamonds } = await api.getState();
   assert.ok(playerData.skins.unlocked.normal.includes("obsidian"));
-  assert.ok(playerData.skins.unlocked.rapid.includes("Songkran"));
-  assert.ok(playerData.zombieSkin.owned.ground_melee.includes("Songkran"));
+  for (const type of Object.keys(TOWER_TYPES)) assert.ok(playerData.skins.unlocked[type].includes("Songkran"), type);
+  for (const type of Object.keys(ENEMY_BASE)) assert.ok(playerData.zombieSkin.owned[type].includes("Songkran"), type);
   assert.deepEqual(playerData.mapTheme.owned, ["default", "Songkran", "lava", "forest"]);
   for (const [type, skins] of Object.entries(playerData.skins.unlocked)) {
     for (const skin of skins) await api.equipTowerSkin(type, skin);
@@ -67,7 +69,7 @@ test("a new player can equip every catalog cosmetic before playing a wave", asyn
   }
   for (const theme of playerData.mapTheme.owned) await api.equipMapTheme(theme);
 
-  await assert.rejects(api.equipZombieSkin("air_lightning", "Songkran"));
+  await assert.rejects(api.equipZombieSkin("air_lightning", "missing"));
   await assert.rejects(api.equipTowerSkin("rapid", "obsidian"));
   await assert.rejects(api.equipMapTheme("missing"));
   const reloaded = await api.getState();
@@ -76,6 +78,26 @@ test("a new player can equip every catalog cosmetic before playing a wave", asyn
   assert.equal(reloaded.playerData.mapTheme.equipped, "forest");
   assert.equal(reloaded.money, money);
   assert.equal(reloaded.diamonds, diamonds);
+});
+
+test("cosmetics equipped during a challenge persist on returning to base", async () => {
+  await api.equipTowerSkin("soldier_evo1", "Songkran");
+  const { state: challenge } = await api.startChallenge("one_tower");
+  try {
+    assert.equal(challenge.playerData.skins.equipped.soldier_evo1, "Songkran");
+    await api.equipMapTheme("Songkran");
+    await api.equipTowerSkin("lightning_evo1", "Songkran");
+    const { state: updated } = await api.equipZombieSkin("boss_air", "Songkran");
+    assert.equal(updated.playerData.challengeSession.id, challenge.playerData.challengeSession.id);
+    assert.equal(updated.money, challenge.money);
+  } finally {
+    await api.exitChallenge();
+  }
+  const { playerData, money } = await api.getState();
+  assert.equal(playerData.mapTheme.equipped, "Songkran");
+  assert.equal(playerData.skins.equipped.lightning_evo1, "Songkran");
+  assert.equal(playerData.zombieSkin.equipped.boss_air, "Songkran");
+  assert.equal(money, 100);
 });
 
 test("older saves get free cosmetics and keep their equipped choices", async () => {

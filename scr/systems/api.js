@@ -184,6 +184,13 @@ function towerSkinIds(type) {
   return (SKIN_DATABASE[type] || [defaultTowerSkin]).map(skin => skin.id);
 }
 
+function saveCosmetic(campaign, key, equipped) {
+  campaign[key] = { ...campaign[key], equipped };
+  saveRow(campaign);
+  if (challengeRun) challengeRun[key] = campaign[key];
+  return { state: toClientState(challengeRun ?? campaign) };
+}
+
 // ----- สูตรป้อม (ย้ายมาจาก backend/data/towerFormulas.js) -----
 function getMaxLevel(type) {
   const cfg = TOWER_TYPES[type];
@@ -323,7 +330,7 @@ function toClientState(row) {
         unlocked: Object.fromEntries(Object.keys(TOWER_TYPES).map(type => [type, towerSkinIds(type)])),
         equipped: row.skins?.equipped || {},
       },
-      mapTheme: { owned: [...MAP_THEMES], equipped: row.map_theme?.equipped || "default" },
+      mapTheme: { owned: [...MAP_THEMES], equipped: MAP_THEMES.includes(row.map_theme?.equipped) ? row.map_theme.equipped : "default" },
       zombieSkin: {
         owned: Object.fromEntries(ZOMBIE_TYPES.map(type => [type, zombieSkinsFor(type)])),
         equipped: row.zombie_skin?.equipped || {},
@@ -655,30 +662,23 @@ export const api = {
   },
 
   equipTowerSkin: async (type, skinId) => {
-    const row = loadRow();
     if (!Object.hasOwn(TOWER_TYPES, type)) throw apiError("ไม่รู้จักป้อมชนิดนี้");
     if (!towerSkinIds(type).includes(skinId)) throw apiError("ไม่มีสกินนี้สำหรับป้อมชนิดนี้");
-    row.skins = { ...row.skins, equipped: { ...row.skins?.equipped, [type]: skinId } };
-    saveRow(row);
-    return { state: toClientState(row) };
+    const campaign = loadCampaignRow();
+    return saveCosmetic(campaign, "skins", { ...campaign.skins?.equipped, [type]: skinId });
   },
 
   equipMapTheme: async (theme) => {
-    const row = loadRow();
     if (!MAP_THEMES.includes(theme)) throw apiError("ไม่รู้จักธีมนี้");
-    row.map_theme = { ...row.map_theme, equipped: theme };
-    saveRow(row);
-    return { state: toClientState(row) };
+    return saveCosmetic(loadCampaignRow(), "map_theme", theme);
   },
 
   equipZombieSkin: async (type, skinName) => {
-    const row = loadRow();
     if (type === "boss_ground_melee" || type === "boss_air_melee") type = type.replace("_melee", "");
     if (!ZOMBIE_TYPES.includes(type)) throw apiError("ไม่รู้จักซอมบี้ชนิดนี้");
     if (!zombieSkinsFor(type).includes(skinName)) throw apiError("ไม่มีสกินนี้สำหรับซอมบี้ชนิดนี้");
-    row.zombie_skin = { ...row.zombie_skin, equipped: { ...row.zombie_skin?.equipped, [type]: skinName } };
-    saveRow(row);
-    return { state: toClientState(row) };
+    const campaign = loadCampaignRow();
+    return saveCosmetic(campaign, "zombie_skin", { ...campaign.zombie_skin?.equipped, [type]: skinName });
   },
 
   getAchievements: async () => {
@@ -831,6 +831,7 @@ export const api = {
       inventory[tower.type] = (inventory[tower.type] || 0) + 1;
     }
     challengeRun = { ...createDefaultRow(), wave: level, best_wave: level, run_best_wave: level,
+      skins: campaign.skins, zombie_skin: campaign.zombie_skin, map_theme: campaign.map_theme,
       money: mission.startingMoney, tower_inventory: inventory, challenge_session: session };
     return { state: toClientState(challengeRun) };
   },

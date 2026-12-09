@@ -8,14 +8,17 @@ import { zombieTraits } from "./zombieLabels.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 import { getCurrency } from "./gameIcons.js";
+import { getMapTheme, loadBattlefield } from "../render/mapThemes.js";
 
 let ui;
+let coverMap;
 export function initHud() {
-  const ids = ["money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
+  const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
     "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+  ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
 }
 export function setFieldWalletMode(challenge) {
   for (const [amount, type] of [[ui.fieldMoney, "money"], [ui.fieldDiamonds, "diamond"]]) {
@@ -41,6 +44,15 @@ export function updateZombieUI() {
 }
 export function updateUI() {
   if (!ui) return;
+  const map = getMapTheme();
+  if (coverMap !== map) {
+    coverMap = map;
+    ui.baseHero.dataset.theme = playerData.mapTheme.equipped;
+    ui.baseHero.style.backgroundImage = `url("${map.cover}")`;
+    write(ui.mapLocation, map.name);
+    for (const img of ui.operationImages) img.src = map.operations[img.dataset.operationArt];
+    loadBattlefield(map);
+  }
   write(ui.money, state.money.toLocaleString("en-US"));
   write(ui.diamond, state.diamonds.toLocaleString("en-US"));
   write(ui.bestWave, String(playerData.bestWave || 1).padStart(2, "0"));

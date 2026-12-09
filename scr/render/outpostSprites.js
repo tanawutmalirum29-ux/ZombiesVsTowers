@@ -14,10 +14,8 @@ const zombieFrames = new Map([
   ["air_lightning", 49, .34], ["boss_air", 65, .41],
 ].map(([type, size, halfHeight], frame) => [type, { frame, size, halfHeight }]));
 
-let towerAtlas;
-let zombieAtlas;
-let towerReady;
-let zombieReady;
+const towerSheets = { default: { file: "outpost-towers.webp" }, Songkran: { file: "songkran-towers.webp" } };
+const zombieSheets = { default: { file: "outpost-zombies.webp" }, Songkran: { file: "songkran-zombies.webp" } };
 
 async function loadAtlas(filename) {
   const image = new Image();
@@ -31,14 +29,18 @@ async function loadAtlas(filename) {
   }
 }
 
-export function loadTowerSprites() {
-  towerReady ??= loadAtlas("outpost-towers.webp").then(image => { towerAtlas = image; });
-  return towerReady;
+function spriteSheet(sheets, skin) {
+  const sheet = skin === "Songkran" ? sheets.Songkran : sheets.default;
+  sheet.ready ??= loadAtlas(sheet.file).then(image => { sheet.image = image; });
+  return sheet;
 }
 
-export function loadZombieSprites() {
-  zombieReady ??= loadAtlas("outpost-zombies.webp").then(image => { zombieAtlas = image; });
-  return zombieReady;
+export function loadTowerSprites(skin) {
+  return spriteSheet(towerSheets, skin).ready;
+}
+
+export function loadZombieSprites(skin) {
+  return spriteSheet(zombieSheets, skin).ready;
 }
 
 function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
@@ -46,30 +48,32 @@ function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
     tile, tile, x, y, width, height);
 }
 
-export function drawOutpostTower(ctx, tower) {
+export function drawOutpostTower(ctx, tower, skin) {
   const frame = towerFrames.get(tower.type);
-  if (!towerAtlas || frame === undefined) return false;
+  const atlas = spriteSheet(towerSheets, skin).image;
+  if (!atlas || frame === undefined) return false;
   const recoil = Math.min(1, Math.max(0, tower.fireAnim || 0) / .08) * 2;
-  drawTile(ctx, towerAtlas, frame, 8, 128, -32 - recoil, -32, 64, 64);
+  drawTile(ctx, atlas, frame, 8, 128, -32 - recoil, -32, 64, 64);
   return true;
 }
 
-export function drawEmplacement(ctx, tower) {
+export function drawEmplacement(ctx, tower, skin) {
   // A stationary steel collar with four bolted feet keeps the rotation readable.
+  const festival = skin === "Songkran";
   ctx.fillStyle = "#172018";
   ctx.fillRect(-14, -13, 28, 30);
   ctx.fillRect(-16, -8, 32, 19);
-  ctx.fillStyle = "#515e44";
+  ctx.fillStyle = festival ? "#387d80" : "#515e44";
   ctx.fillRect(-13, -12, 26, 25);
-  ctx.fillStyle = "#303e30";
+  ctx.fillStyle = festival ? "#1c535a" : "#303e30";
   ctx.fillRect(-14, -8, 28, 17);
-  ctx.fillStyle = "#91977a";
+  ctx.fillStyle = festival ? "#e4ba68" : "#91977a";
   ctx.fillRect(-10, -13, 20, 2);
   for (const x of [-14, 9]) {
     for (const y of [-12, 8]) {
       ctx.fillStyle = "#19231c";
       ctx.fillRect(x, y, 6, 6);
-      ctx.fillStyle = "#819074";
+      ctx.fillStyle = festival ? "#e4ba68" : "#819074";
       ctx.fillRect(x + 1, y + 1, 3, 2);
     }
   }
@@ -81,9 +85,10 @@ export function drawEmplacement(ctx, tower) {
   }
 }
 
-export function drawOutpostZombie(ctx, z, family) {
+export function drawOutpostZombie(ctx, z, family, skin) {
   const art = zombieFrames.get(z.subtype) ?? zombieFrames.get(family);
-  if (!zombieAtlas || !art) return false;
+  const atlas = spriteSheet(zombieSheets, skin).image;
+  if (!atlas || !art) return false;
 
   const preview = z.preview === true;
   const air = z.moveType === "air";
@@ -111,7 +116,7 @@ export function drawOutpostZombie(ctx, z, family) {
   const facing = !preview && Math.cos(angle) < -.18 ? -1 : 1;
   ctx.scale(facing * (air ? 1 + stride * .025 : 1), air ? 1 - stride * .04 : 1);
   if (!air && moving) ctx.rotate(stride * .024);
-  drawTile(ctx, zombieAtlas, art.frame, 4, 96, -size / 2, -size / 2, size, size);
+  drawTile(ctx, atlas, art.frame, 4, 96, -size / 2, -size / 2, size, size);
   ctx.restore();
 
   if (!preview) {

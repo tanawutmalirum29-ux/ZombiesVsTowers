@@ -89,7 +89,6 @@
 .daily-quest-sub, .daily-reward-sub { margin: 0 0 14px; text-align: start; }
 .daily-reward-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .daily-reward-streak { margin-bottom: 8px; }
-.map-theme-grid { grid-template-columns: repeat(auto-fit, minmax(min(42%, 9rem), 1fr)); }
 .map-theme-grid button { padding: 0; margin: 0; }
 
 .evolve-box { display: block; }

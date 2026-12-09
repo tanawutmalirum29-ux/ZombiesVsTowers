@@ -2,7 +2,7 @@
 import { state, makeMapConfig } from "../core/state.js";
 import { devState } from "../systems/devState.js";
 import { spawnDamage } from "../systems/damageSystem.js";
-import { renderZombie } from "../render/zombieSkins/index.js";
+import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
 import { destroyTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
 
@@ -207,11 +207,13 @@ export class Zombie {
         const shootAngle = this.aimAngle;
         const muzzleX = this.x + Math.cos(shootAngle) * muzzleLength - Math.sin(sway) * gunBaseY;
         const muzzleY = this.y + Math.sin(shootAngle) * muzzleLength + Math.cos(sway) * gunBaseY;
-        state.zombieProjectiles.push(new ZombieBullet(muzzleX, muzzleY, this.targetTower, this.attackDamage, shootAngle));
+        const skin = equippedZombieSkin(zombieTypeOf(this));
+        state.zombieProjectiles.push(new ZombieBullet(muzzleX, muzzleY, this.targetTower, this.attackDamage, shootAngle, skin));
         break;
       }
       case "lightning": {
-        state.zombieProjectiles.push(new ZombieLightning(this.x, this.y, this.targetTower, this.attackDamage));
+        const skin = equippedZombieSkin(zombieTypeOf(this));
+        state.zombieProjectiles.push(new ZombieLightning(this.x, this.y, this.targetTower, this.attackDamage, skin));
         break;
       }
     }

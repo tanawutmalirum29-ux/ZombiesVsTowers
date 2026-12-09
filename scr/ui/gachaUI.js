@@ -11,6 +11,7 @@ import { animateTowerPreview } from "./towerPreview.js";
 import { getRarityTier, rarityStars } from "./rarityUtils.js";
 import { showToast } from "./toast.js";
 import { playSFX } from "../systems/soundSystem.js";
+import { getMapTheme } from "../render/mapThemes.js";
 
 const POOL_META = {
   money_basic: { title: "ตู้เริ่มต้น", subtitle: "ป้อมพื้นฐาน · เหมาะสำหรับเริ่มทีม" },
@@ -81,7 +82,7 @@ function renderActivePool() {
 function renderGachaContent() {
   const container = document.getElementById("gachaContainer");
   container.innerHTML = `
-    <header class="depot-head"><img src="assets/art/supply-crate.webp" alt="" width="50" height="44">
+    <header class="depot-head"><img src="${getMapTheme().operations["supply-crate"]}" alt="" width="50" height="44">
       <h2>คลังเสบียง</h2>
       <button class="menu-close" id="closeGachaBtn" aria-label="ปิดคลังเสบียง">${icon("close")}</button></header>
     <div class="depot-wallet"><span>ทรัพยากรที่มี</span><strong class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>

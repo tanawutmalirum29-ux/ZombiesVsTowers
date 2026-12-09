@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { selectFirstSlot, selectSlot } from "./slotPicker.js";
 
-test("the default art covers every tower and enemy, including individual wave variants", async ({ page }) => {
+test("both skins draw distinct art for every tower, evolution and enemy in the field and previews", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
   const result = await page.evaluate(async () => {
@@ -9,7 +9,8 @@ test("the default art covers every tower and enemy, including individual wave va
     const { ENEMY_BASE } = await import("/scr/data/waveConfig.js");
     const { generateWave } = await import("/scr/systems/waveGenerator.js");
     const { loadTowerSprites, loadZombieSprites, drawOutpostTower, drawOutpostZombie } = await import("/scr/render/outpostSprites.js");
-    await Promise.all([loadTowerSprites(), loadZombieSprites()]);
+    const { playerData } = await import("/scr/systems/playerData.js");
+    const { TOWER_DRAW_REGISTRY } = await import("/scr/render/towerSkins/index.js");
     const { renderWavePreview } = await import("/scr/ui/wavePreviewUI.js");
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 52;
@@ -24,30 +25,42 @@ test("the default art covers every tower and enemy, including individual wave va
       if (!drawn || !pixels.some((byte, i) => i % 4 === 3 && byte > 128)) missing.push(type);
       return canvas.toDataURL();
     }
-    const towers = Object.keys(TOWER_TYPES).map(type => sample(type, () => {
-      ctx.translate(23, 26);
-      ctx.scale(.8, .8);
-      return drawOutpostTower(ctx, { type, fireAnim: 0 });
-    }));
     const waves = [generateWave(100), generateWave(110)];
     const groups = new Map(waves.flatMap(wave => wave.enemies).map(group => [group.key, group]));
-    const enemies = [];
-    for (const group of groups.values()) {
-      const expected = sample(group.key, () => drawOutpostZombie(ctx, {
-        preview: true, subtype: group.key, moveType: group.type, attackMode: group.attackMode,
-        aimAngle: Math.PI, animTime: Math.PI / 2,
-      }));
-      renderWavePreview([group]);
-      const actual = document.querySelector("#wavePreviewList canvas").toDataURL();
-      if (actual !== expected) missing.push(group.key);
-      enemies.push(expected);
+    const towers = [], enemies = [];
+    for (const skin of ["default", "Songkran"]) {
+      await Promise.all([loadTowerSprites(skin), loadZombieSprites(skin)]);
+      for (const type of Object.keys(TOWER_TYPES)) {
+        const tower = { type, fireAnim: 0 };
+        const towerSample = draw => sample(type, () => {
+          ctx.translate(23, 26);
+          ctx.scale(.8, .8);
+          return draw();
+        });
+        const expected = towerSample(() => drawOutpostTower(ctx, tower, skin));
+        playerData.skins.equipped[type] = skin;
+        const actual = towerSample(() => { TOWER_DRAW_REGISTRY[type](ctx, tower); return true; });
+        if (actual !== expected) missing.push(`${type}/${skin}`);
+        towers.push(expected);
+      }
+      for (const group of groups.values()) {
+        playerData.zombieSkin.equipped[group.key] = skin;
+        const expected = sample(group.key, () => drawOutpostZombie(ctx, {
+          preview: true, subtype: group.key, moveType: group.type, attackMode: group.attackMode,
+          aimAngle: Math.PI, animTime: Math.PI / 2,
+        }, group.key, skin));
+        renderWavePreview([group]);
+        const actual = document.querySelector("#wavePreviewList canvas").toDataURL();
+        if (actual !== expected) missing.push(`${group.key}/${skin}`);
+        enemies.push(expected);
+      }
     }
     return { missing, towerCount: Object.keys(TOWER_TYPES).length, uniqueTowers: new Set(towers).size,
       enemyCount: Object.keys(ENEMY_BASE).length, uniqueEnemies: new Set(enemies).size };
   });
   expect(result.missing).toEqual([]);
-  expect(result.uniqueTowers).toBe(result.towerCount);
-  expect(result.uniqueEnemies).toBe(result.enemyCount);
+  expect(result.uniqueTowers).toBe(2 * result.towerCount);
+  expect(result.uniqueEnemies).toBe(2 * result.enemyCount);
 });
 
 test("a new player can preview and equip skins from a placed starter tower", async ({ page, isMobile }) => {

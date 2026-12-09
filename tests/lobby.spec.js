@@ -308,6 +308,54 @@ test("deploy waits for the decoded battlefield and reveals a painted first frame
   }
 });
 
+test("the selected map matches the picker, lobby artwork and playable field after switching and reloading", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  const hero = page.locator("#baseHero");
+  const location = page.locator("#mapLocation");
+  await expect(location).toHaveText("ฐานป่าสน");
+  for (const [id, suffix, name] of [
+    ["lava", "-lava", "ฐานปล่องลาวา"], ["forest", "-forest", "ฐานป่าดิบชื้น"],
+    ["Songkran", "-songkran", "ท่าน้ำสงกรานต์"], ["default", "", "ฐานป่าสน"],
+  ]) {
+    await page.locator(".base-footer [data-action=profile]").click();
+    await page.locator("#openMapThemeBtn").click();
+    const card = page.locator(`#mapThemeList [data-theme="${id}"]`);
+    await expect(card.locator(".map-theme-name")).toHaveText(name);
+    const cover = await card.locator("img").evaluate(async img => { await img.decode(); return img.src; });
+    expect(cover.endsWith(`/outpost${suffix}.webp`)).toBe(true);
+    await card.click();
+    await expect(card).toHaveAttribute("aria-pressed", "true");
+    await page.locator("#closeMapThemeBtn").click();
+    await page.locator("#closeProfileBtn").click();
+    if (id === "Songkran") await page.reload();
+    await expect(location).toBeVisible();
+    await expect(location).toHaveText(name);
+    await expect(hero).toHaveCSS("background-image", `url("${cover}")`);
+    const operationArt = await page.locator(".op-art img").evaluateAll(async images =>
+      Promise.all(images.map(async img => { await img.decode(); return img.src.split("/").pop(); })));
+    const gearSuffix = id === "Songkran" ? "-songkran" : "";
+    expect(operationArt).toEqual(["supply-crate", "field-radio", "power-core"].map(item => item + gearSuffix + ".webp"));
+    await page.locator("#deployBtn").click();
+    await expect(page.locator("#battleView")).toBeVisible();
+    const matches = await page.locator("#game").evaluate(async (field, suffix) => {
+      const reference = document.createElement("canvas");
+      reference.width = field.width;
+      reference.height = field.height;
+      const img = new Image();
+      img.src = `/assets/art/battlefield${suffix}.webp`;
+      await img.decode();
+      const ctx = reference.getContext("2d");
+      ctx.drawImage(img, 0, 0, field.width, field.height);
+      const expected = ctx.getImageData(0, 0, field.width, 32).data;
+      const actual = field.getContext("2d").getImageData(0, 0, field.width, 32).data;
+      return expected.every((byte, i) => byte === actual[i]);
+    }, suffix);
+    expect(matches, name).toBe(true);
+    await page.locator("#fieldReturn").click();
+  }
+});
+
 test("failed battlefield artwork still allows a playable fallback map", async ({ page }) => {
   await page.route("**/assets/art/battlefield.webp", route => route.abort());
   await page.goto("/");
