@@ -2,6 +2,7 @@ import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
 import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
+import { loadZombieAttackManifest, loadZombieAttackSprites } from "./render/zombieAttacks.js";
 import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
 import { getMapTheme, loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
@@ -40,8 +41,12 @@ export async function init() {
     data = await api.renamePlayer(playerData.name);
   }
   applyFullGameData(data);
+  await loadZombieAttackManifest();
   for (const skin of new Set(["default", ...Object.values(playerData.skins.equipped)])) loadTowerSprites(skin);
-  for (const skin of new Set(["default", ...Object.values(playerData.zombieSkin.equipped)])) loadZombieSprites(skin);
+  for (const skin of equippedZombieSkins()) {
+    loadZombieSprites(skin);
+    loadZombieAttackSprites(skin);
+  }
   saveGame();
   initSoundSystem();
   syncVolumes();
@@ -69,6 +74,10 @@ export async function init() {
 }
 
 let displayedMap = null;
+
+function equippedZombieSkins() {
+  return new Set(["default", ...Object.values(playerData.zombieSkin.equipped)]);
+}
 
 function enterChallenge(id) {
   return switchView(true, id);
@@ -100,7 +109,11 @@ async function switchView(battle, mission = null) {
     updateUI();
     try {
       const map = getMapTheme();
-      await loadBattlefield(map);
+      await Promise.all([
+        loadBattlefield(map),
+        // Re-read the loadout here: skins may have changed while the lobby was open.
+        ...[...equippedZombieSkins()].map(skin => loadZombieAttackSprites(skin)),
+      ]);
       if (mission) {
         flushPlayTime();
         const result = await api.startChallenge(mission);

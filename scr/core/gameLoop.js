@@ -22,6 +22,20 @@ export function startGameLoop() {
   requestAnimationFrame(frame);
 }
 
+export function updateProjectiles(dt) {
+  for (const group of [state.zombieProjectiles, state.bullets]) {
+    for (let i = group.length - 1; i >= 0; i--) {
+      const projectile = group[i];
+      // An attack event may occur partway through this simulation step. Its new
+      // projectile has only existed for the remaining time, not the entire dt.
+      const step = projectile.spawnRemainder ?? dt;
+      delete projectile.spawnRemainder;
+      projectile.update(step);
+      if (projectile.hit) group.splice(i, 1);
+    }
+  }
+}
+
 function drawSlots(ctx) {
   ctx.save();
   ctx.textAlign = "center";
@@ -112,18 +126,12 @@ function frame(time) {
     updateVFX(dt);
     updateBlood(dt, ctx);
     updateZombies(dt);
-    const projectiles = [state.zombieProjectiles, state.bullets];
-    for (const group of projectiles) {
-      for (let i = group.length - 1; i >= 0; i--) {
-        group[i].update(dt);
-        if (group[i].hit) group.splice(i, 1);
-      }
-    }
+    updateProjectiles(dt);
     resolveZombieDeaths();
     drawZombiesLayer();
     updateDamagePopups(dt);
     drawDamagePopups(ctx);
-    for (const group of projectiles) {
+    for (const group of [state.zombieProjectiles, state.bullets]) {
       for (const projectile of group) projectile.draw(ctx);
     }
     drawVFX(ctx);
