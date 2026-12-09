@@ -4,7 +4,7 @@ import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
-import { getPlayerRank } from "../scr/data/playerRanks.js";
+import { getPlayerRank, getPlayerRankCatalog } from "../scr/data/playerRanks.js";
 import { Bullet, LightningBullet } from "../scr/entities/Bullet.js";
 
 const saved = new Map();
@@ -347,6 +347,20 @@ test("profile ranks honor existing EXP, promote on a kill, and stop at the final
   assert.equal(getPlayerRank((await api.getState()).playerData).name, "สิบโท");
   assert.equal(ranks.at(-1).name, "ผู้บัญชาการฐาน");
   assert.deepEqual(getPlayerRank({ level: 91, exp: 457 }), ranks.at(-1));
+});
+
+test("rank catalog reports all eight actual EXP thresholds and progression states", () => {
+  const list = getPlayerRankCatalog({ level: 6, exp: 41 });
+  assert.equal(list.length, 8);
+  assert.deepEqual(list.map(rank => rank.requiredExp), [0,35,1435,4435,11935,29935,59435,122435]);
+  assert.deepEqual(list.map(rank => rank.status), ["unlocked", "unlocked", "current", "locked", "locked", "locked", "locked", "locked"]);
+  assert.equal(list[3].remainingExp, 2959);
+  assert.equal(list[3].next, true);
+  assert.equal(list[2].name, getPlayerRank({ level: 6, exp: 41 }).name);
+  assert.equal(getPlayerRankCatalog({ level: 1, exp: 35 })[1].status, "current");
+  const final = getPlayerRankCatalog({ level: 91, exp: 457 });
+  assert.ok(final.every(rank => rank.remainingExp === 0 && !rank.next));
+  assert.equal(final.at(-1).status, "current");
 });
 
 test("challenge multipliers cover immediate and outstanding kills and level one migrates", async t => {

@@ -18,10 +18,15 @@ for (let level = 1; level < capLevel; level++) {
   expAtLevel.push(expAtLevel[level] + expToNextLevel(level));
 }
 
-export function getPlayerRank({ level = 1, exp = 0 } = {}) {
+function rankProgress({ level = 1, exp = 0 } = {}) {
   const savedLevel = Math.max(1, Math.min(capLevel, Math.trunc(level) || 1));
   const total = expAtLevel[savedLevel] + Math.max(0, Number(exp) || 0);
   const index = ranks.findLastIndex(rank => total >= expAtLevel[rank.level]);
+  return { total, index };
+}
+
+export function getPlayerRank(data) {
+  const { total, index } = rankProgress(data);
   const rank = ranks[index];
   const next = ranks[index + 1];
   return {
@@ -30,4 +35,17 @@ export function getPlayerRank({ level = 1, exp = 0 } = {}) {
     nextName: next?.name,
     progress: next ? (total - expAtLevel[rank.level]) / (expAtLevel[next.level] - expAtLevel[rank.level]) : 1,
   };
+}
+
+// Read-only catalog shares the exact same thresholds as the profile's current rank.
+export function getPlayerRankCatalog(data) {
+  const { total, index } = rankProgress(data);
+  return ranks.map((rank, i) => ({
+    name: rank.name,
+    insignia: rank.insignia,
+    requiredExp: expAtLevel[rank.level],
+    remainingExp: Math.max(0, Math.ceil(expAtLevel[rank.level] - total)),
+    status: i === index ? "current" : i < index ? "unlocked" : "locked",
+    next: i === index + 1,
+  }));
 }

@@ -1,5 +1,6 @@
 import { icon } from "./gameIcons.js";
-import { getPlayerRank } from "../data/playerRanks.js";
+import { getPlayerRank, getPlayerRankCatalog } from "../data/playerRanks.js";
+import { dialogHeader } from "./dialogs.js";
 // scr/ui/profileUI.js
 import { resetWave } from "../systems/waveController.js";
 import { state } from "../core/state.js";
@@ -44,16 +45,16 @@ export function createProfilePage() {
         <button class="back-button" id="closeProfileBtn"><i class="ico i-back"></i><span>กลับฐาน</span></button>
       </header>
       <section class="profile-identity" aria-labelledby="profileNameDisplay">
-        <span class="profile-emblem"><img id="profileInsignia" width="48" height="48" alt=""></span>
+        <button type="button" id="openRankInsigniaBtn" class="profile-emblem" aria-label="ดูยศทั้งหมดจากตราประจำยศ" aria-haspopup="dialog" aria-controls="playerRankPage" title="ดูยศทั้งหมด"><img id="profileInsignia" width="48" height="48" alt=""></button>
         <div class="profile-player">
           <div class="profile-name-row">
             <h2 id="profileNameDisplay"></h2>
             <button id="editNameBtn">แก้ไขชื่อ</button>
           </div>
-          <div class="profile-rank">
-            <span>ยศ <strong id="profileRankName"></strong></span>
+          <button type="button" class="profile-rank" id="openRankListBtn" aria-haspopup="dialog" aria-controls="playerRankPage" title="แตะเพื่อดูยศทั้งหมด">
+            <span>ยศ <strong id="profileRankName"></strong> <i class="ico i-arrow" aria-hidden="true"></i></span>
             <small id="profileRankNext"></small>
-          </div>
+          </button>
           <progress id="profileProgress" max="1"></progress>
         </div>
       </section>
@@ -132,6 +133,8 @@ export function createProfilePage() {
   `;
   document.body.appendChild(editOverlay);
 
+  document.getElementById("openRankInsigniaBtn").addEventListener("click", openPlayerRankPage);
+  document.getElementById("openRankListBtn").addEventListener("click", openPlayerRankPage);
   document.getElementById("editNameBtn").addEventListener("click", openEditNamePopup);
   document.getElementById("saveProfileBtn").addEventListener("click", saveProfileName);
   document.getElementById("cancelEditNameBtn").addEventListener("click", closeEditNamePopup);
@@ -142,6 +145,40 @@ export function createProfilePage() {
   document.getElementById("openDailyQuestBtn").addEventListener("click", openDailyQuestPage);
   document.getElementById("openLeaderboardBtn").addEventListener("click", openLeaderboardPage);
   document.getElementById("openPrestigeBtn").addEventListener("click", openPrestigePopup);
+}
+
+function openPlayerRankPage() {
+  if (document.getElementById("playerRankPage")) return;
+  const ranks = getPlayerRankCatalog(playerData);
+  const current = ranks.find(rank => rank.status === "current");
+  const next = ranks.find(rank => rank.next);
+  const format = value => value.toLocaleString("th-TH");
+  const labels = { current: "ยศปัจจุบัน", unlocked: "ปลดล็อกแล้ว", locked: "ยังไม่ปลดล็อก" };
+  const overlay = document.createElement("div");
+  overlay.id = "playerRankPage";
+  overlay.className = "overlay";
+  overlay.style.display = "grid";
+  overlay.setAttribute("aria-label", "ยศทั้งหมด");
+  overlay.innerHTML = `
+    <div class="panel menu-panel rank-catalog-panel">
+      ${dialogHeader("ยศทั้งหมด", "closePlayerRankBtn")}
+      <p class="rank-catalog-summary">ยศปัจจุบัน <strong>${current.name}</strong> · ปลดล็อก ${ranks.filter(rank => rank.status !== "locked").length}/${ranks.length} ยศ</p>
+      <p class="rank-catalog-next">${next ? `ยศถัดไป ${next.name} · ต้องการอีก ${format(next.remainingExp)} EXP` : "คุณได้รับยศสูงสุดแล้ว"}</p>
+      <ol class="rank-catalog-list">
+        ${ranks.map(rank => `<li class="rank-catalog-card" data-rank-status="${rank.status}" ${rank.status === "current" ? 'aria-current="true"' : ""}>
+          <img src="assets/art/ranks/${rank.insignia}.png" width="48" height="48" alt="">
+          <div class="rank-catalog-info">
+            <h3>${rank.name}</h3>
+            <p>${format(rank.requiredExp)} EXP สะสม</p>
+            <span class="rank-catalog-state">${rank.status === "locked" ? icon("lock") : icon("check")} ${labels[rank.status]}${rank.next ? " · ยศถัดไป" : ""}</span>
+          </div>
+        </li>`).join("")}
+      </ol>
+    </div>`;
+  const close = () => overlay.remove();
+  overlay.querySelector("#closePlayerRankBtn").addEventListener("click", close);
+  overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+  document.body.append(overlay);
 }
 
 export function openProfilePage(event) {
@@ -205,6 +242,7 @@ export function refreshProfileUI() {
   const rank = getPlayerRank(playerData);
   document.getElementById("profileInsignia").src = `assets/art/ranks/${rank.insignia}.png`;
   document.getElementById("profileRankName").textContent = rank.name;
+  document.getElementById("openRankListBtn").setAttribute("aria-label", `ดูยศทั้งหมด · ยศปัจจุบัน ${rank.name}`);
   document.getElementById("profileRankNext").textContent = rank.nextName ? `ยศถัดไป · ${rank.nextName}` : "ยศสูงสุด";
   const progress = document.getElementById("profileProgress");
   progress.hidden = !rank.nextName;

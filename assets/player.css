@@ -143,6 +143,41 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 .profile-rank { flex-wrap: wrap; gap: 2px 10px; margin-block: 8px 5px; color: var(--ink-1); font-size: 13px; }
 .profile-rank strong { margin-inline-start: 3px; color: var(--phosphor); font-size: 1.15em; }
 .profile-rank small { color: #c0cbb5; font-size: .92em; }
+button.profile-emblem { padding: 0; }
+button.profile-rank {
+  width: 100%; padding: 0; border: 0; background: transparent;
+  text-align: start; line-height: inherit;
+}
+button.profile-rank .i-arrow { font-size: .8em; color: var(--phosphor); }
+button.profile-rank:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+button.profile-emblem:hover { border-color: var(--phosphor); }
+#playerRankPage { place-items: center; }
+.rank-catalog-panel { --menu-width: 43rem; }
+.rank-catalog-summary { color: var(--ink-1); font-size: 15px; }
+.rank-catalog-summary strong { color: var(--phosphor); }
+.rank-catalog-next { color: var(--ink-1); font-size: 13px; margin: 4px 0 14px; }
+.rank-catalog-list {
+  list-style: none; padding: 0; margin: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 8px;
+}
+.rank-catalog-card {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--steel-1); padding: 10px;
+}
+.rank-catalog-card img { flex: none; image-rendering: pixelated; }
+.rank-catalog-info { min-width: 0; overflow-wrap: anywhere; }
+.rank-catalog-info h3 { font-size: 16px; line-height: 1.3; color: var(--ink-0); }
+.rank-catalog-info p { font-size: 12px; color: var(--ink-1); }
+.rank-catalog-state { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 12px; color: var(--ink-1); }
+.rank-catalog-card[data-rank-status="current"] { border-color: var(--phosphor); background: #26321d; }
+.rank-catalog-card[data-rank-status="current"] .rank-catalog-state { color: var(--phosphor); }
+.rank-catalog-card[data-rank-status="unlocked"] .rank-catalog-state { color: #c0cbb5; }
+.rank-catalog-card[data-rank-status="locked"] img { filter: saturate(.4) brightness(.8); }
+@media (max-width: 340px) {
+  .rank-catalog-card { gap: 6px; padding: 8px; }
+  .rank-catalog-card img { width: 40px; height: 40px; }
+}
 #profileProgress {
   display: block; width: 100%; height: 5px; appearance: none;
   border: 0; background: #45533d; color: var(--phosphor); accent-color: var(--phosphor);

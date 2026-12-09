@@ -48,6 +48,38 @@ test("the base profile fits the tablet browser while its toolbars resize and the
   }
 });
 
+test("rank name and insignia open the full rank catalog and restore profile focus", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({ level: 6, exp: 41 })));
+  await page.reload();
+  await page.locator(".topnav [data-action=profile]").click();
+  const profile = page.locator("#profilePage");
+  const catalog = page.getByRole("dialog", { name: "ยศทั้งหมด" });
+  for (const [width, height] of [[834, 1050], [390, 640], [280, 320], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await profile.locator("#openRankListBtn").click();
+    await expect(catalog).toBeVisible();
+    await expect(catalog.locator(".rank-catalog-card")).toHaveCount(8);
+    await expect(catalog.locator('[data-rank-status="current"]')).toContainText("สิบโท");
+    await expect(catalog.locator('[data-rank-status="unlocked"]')).toHaveCount(2);
+    await expect(catalog.locator('[data-rank-status="locked"]')).toHaveCount(5);
+    await expect(catalog.locator(".rank-catalog-next")).toContainText("2,959 EXP");
+    await catalog.locator(".rank-catalog-card").last().scrollIntoViewIfNeeded();
+    await expect(catalog.locator(".rank-catalog-card").last()).toContainText("ผู้บัญชาการฐาน");
+    for (const img of await catalog.locator(".rank-catalog-card img").all()) await expect(img).toHaveJSProperty("naturalWidth", 48);
+    await expect(catalog.locator("#closePlayerRankBtn")).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(catalog).toHaveCount(0);
+    await expect(profile.locator("#openRankListBtn")).toBeFocused();
+  }
+  await profile.locator("#openRankInsigniaBtn").click();
+  await expect(catalog).toBeVisible();
+  await catalog.locator("#closePlayerRankBtn").click();
+  await expect(profile.locator("#openRankInsigniaBtn")).toBeFocused();
+  await expect(profile).toBeVisible();
+});
+
 test("a challenge starts with its own kit, exits immediately and leaves a paused campaign intact", async ({ page }) => {
   page.on("pageerror", error => { throw error; });
   await page.goto("/");
