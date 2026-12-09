@@ -42,7 +42,9 @@ export function updateUI() {
   ui.waveClock.hidden = state.planning;
   ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
   write(ui.timeLabel, state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
-  write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
+  const deadline = state.challengeSession?.waveDeadline;
+  const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
+  write(ui.time, Math.ceil(Math.max(0, waveRemaining)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   const session = state.challengeSession;
   const challenge = CHALLENGES[session?.id];
