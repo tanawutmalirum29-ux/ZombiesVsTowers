@@ -15,6 +15,7 @@ import { spawnDeathBurst } from "./vfxSystem.js";
 // เงิน/เพชร/exp จริงทันที (server เป็นคนสุ่ม/คำนวณให้ ไม่ใช่ client เดาเอง) แล้วค่อยโชว์ popup
 // ตามตัวเลขจริงที่ server ยืนยันกลับมา ไม่ใช่ preview ที่อาจไม่ตรงกับที่ได้จริงอีกต่อไป
 async function creditRealKill(z) {
+  const field = state;
   let result;
   try {
     result = await api.killZombie(z.groupIndex);
@@ -24,17 +25,20 @@ async function creditRealKill(z) {
     return;
   }
 
+  if (state !== field) return;
   state.money = result.state.money;
   state.confirmedMoney = result.state.money;
   state.diamonds = result.state.diamonds;
   state.confirmedDiamonds = result.state.diamonds;
-  playerData.level = result.state.playerData.level;
-  playerData.exp = result.state.playerData.exp;
-  playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
-  savePlayerData();
+  if (!state.challengeSession) {
+    playerData.level = result.state.playerData.level;
+    playerData.exp = result.state.playerData.exp;
+    playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
+    savePlayerData();
+  }
 
   showFieldLoot(z.x, z.y, result.rewardMoney, result.rewardDiamonds);
-  spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
+  if (result.rewardExp) spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
   updateUI();
 }

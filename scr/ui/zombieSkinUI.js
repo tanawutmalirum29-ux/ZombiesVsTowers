@@ -34,7 +34,7 @@ export function openZombieSkinPage() {
           <h2>จัดการสกินซอมบี้</h2>
           <div class="zombie-subtitle">ซอมบี้ในสนาม ${ZOMBIE_TYPES.length} ชนิด</div>
         </div>
-        <button class="zombie-close-x" id="closeZombieSkinBtn" aria-label="ปิด">✕</button>
+        <button class="zombie-close-x" id="closeZombieSkinBtn" aria-label="ปิด">${icon("close")}</button>
       </div>
 
       <div class="zombie-scroll-area">
@@ -108,13 +108,13 @@ function renderGrid(overlay) {
         <div class="zombie-card-tag zombie-tag-${meta.tagClass}">${meta.tag}</div>
         <div class="zombie-preview-wrap">
           <canvas class="zombie-preview" data-name="${name}" data-type="${type}" width="120" height="120"></canvas>
-          ${!isOwned ? `<div class="zombie-lock-overlay">🔒</div>` : ""}
+          ${!isOwned ? `<div class="zombie-lock-overlay">${icon("lock")}</div>` : ""}
         </div>
         <div class="zombie-card-name">${meta.label}</div>
         ${
           isOwned
             ? `<button class="zombie-equip-btn${isEquipped ? " is-equipped" : ""}" data-type="${type}" data-name="${name}" ${isEquipped ? "disabled" : ""}>
-                 ${isEquipped ? "✔ กำลังใช้" : "สวมใส่"}
+                 ${isEquipped ? icon("check") + " กำลังใช้" : "สวมใส่"}
                </button>`
             : `<button class="zombie-equip-btn is-locked" data-locked="1">ยังไม่ปลดล็อก</button>`
         }

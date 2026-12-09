@@ -1,4 +1,4 @@
-import { rewardAmounts } from "./gameIcons.js";
+import { icon, rewardAmounts } from "./gameIcons.js";
 // scr/ui/achievementUI.js
 // ROADMAP.md หัวข้อ 2 เฟซ 2 — หน้าดูความสำเร็จ (เข้าถึงจากปุ่มในหน้าโปรไฟล์)
 // แพทเทิร์นเดียวกับ scr/ui/profileUI.js (.overlay/.panel) เพราะเป็นแค่ลิสต์ธรรมดา ไม่ต้องมีแท็บ/แคนวาส
@@ -72,7 +72,7 @@ function renderAchievementList() {
 
   listEl.innerHTML = sorted.map((ach) => {
     const stateClass = ach.claimed ? "claimed" : ach.unlocked ? "ready" : "locked";
-    const icon = ach.claimed ? "✅" : ach.unlocked ? "🎁" : "🔒";
+    const symbol = ach.claimed ? "check" : ach.unlocked ? "gift" : "lock";
     const btnHtml = ach.claimed
       ? `<button class="achievement-claim-btn is-claimed" disabled>รับแล้ว</button>`
       : ach.unlocked
@@ -81,7 +81,7 @@ function renderAchievementList() {
 
     return `
       <div class="achievement-card achievement-card--${stateClass}">
-        <div class="achievement-card-icon">${icon}</div>
+        <div class="achievement-card-icon">${icon(symbol)}</div>
         <div class="achievement-card-info">
           <div class="achievement-card-name">${ach.name}</div>
           <div class="achievement-card-desc">${ach.desc}</div>

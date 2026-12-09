@@ -45,6 +45,24 @@ function drawSlots(ctx) {
   ctx.restore();
 }
 
+// Synchronous initial paint: no wave timers, spawns, or simulation updates.
+export function drawInitialBattlefield() {
+  const { canvas, ctx } = canvasRef;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.save();
+  try {
+    drawMapTheme();
+    drawSlots(ctx);
+    for (const tower of state.towers) tower.draw(ctx);
+    if (!state.planning) {
+      drawZombiesLayer();
+      for (const projectile of [...state.bullets, ...state.zombieProjectiles]) projectile.draw(ctx);
+    }
+  } finally {
+    ctx.restore();
+  }
+}
+
 function frame(time) {
   requestAnimationFrame(frame);
   const elapsed = Math.max(0, (time - state.lastTime) / 1000);
@@ -54,9 +72,14 @@ function frame(time) {
   const dt = Math.min(elapsed, 0.1) * devState.GAME_SPEED;
   if (!state.planning) {
     recordPlayTime(Math.min(elapsed, 0.1));
+    const deadline = state.challengeSession?.waveDeadline;
+    if (deadline != null && state.totalPlayTime >= deadline && !state.waveCompleting) {
+      failWave();
+      return;
+    }
     if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
-      const needsAir = state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+      const needsAir = !state.challengeSession && state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
       if (needsAir) {
         hideWavePreview(true);
         state.wavePrepping = false;
@@ -118,6 +141,6 @@ function frame(time) {
   if (time >= nextHudUpdate) {
     nextHudUpdate = time + 120;
     updateUI();
-    if (!state.planning) refreshMechanicTips();
+    if (!state.planning && !state.challengeSession) refreshMechanicTips();
   }
 }

@@ -1,6 +1,5 @@
 // src/systems/bloodSystem.js
-const bloodParticles = [];
-const bloodStains = [];
+import { state } from "../core/state.js";
 
 class BloodParticle {
   constructor(x, y) {
@@ -45,11 +44,13 @@ class BloodStain {
 }
 
 export function spawnBlood(x, y) {
+  const { blood: bloodParticles, stains: bloodStains } = state.effects;
   for (let i = 0; i < 6; i++) bloodParticles.push(new BloodParticle(x, y));
   bloodStains.push(new BloodStain(x, y));
 }
 
 export function updateBlood(dt, ctx) {
+  const { blood: bloodParticles, stains: bloodStains } = state.effects;
   for (let i = bloodParticles.length - 1; i >= 0; i--) {
     const b = bloodParticles[i];
     b.update(dt); b.draw(ctx);

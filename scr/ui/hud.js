@@ -1,6 +1,6 @@
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
-import { getChallengeDefinition } from "../systems/api.js";
+import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
@@ -36,7 +36,7 @@ export function updateUI() {
   write(ui.statZombiesKilled, state.totalZombiesKilled.toLocaleString("en-US"));
   write(ui.statTowersPlaced, state.towers.length);
   write(ui.giftLabel, shouldShowDailyRewardPopup() ? "รับเสบียงรายวัน" : "ดูเสบียงรายวัน");
-  write(ui.deployLabel, state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
+  write(ui.deployLabel, state.battleLoading ? "กำลังโหลดสนามรบ..." : state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
   if (!state.inBattle) return;
   write(ui.fieldMoney, ui.money.textContent);
   write(ui.fieldDiamonds, ui.diamond.textContent);
@@ -44,15 +44,21 @@ export function updateUI() {
   ui.waveClock.hidden = state.planning;
   ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
   write(ui.timeLabel, state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
-  write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
+  const deadline = state.challengeSession?.waveDeadline;
+  const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
+  write(ui.time, Math.ceil(Math.max(0, waveRemaining)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   const session = state.challengeSession;
-  const challenge = getChallengeDefinition(session?.id);
-  write(ui.mode, challenge ? `${challenge.name} · ${session.wavesCompleted ?? 0} / ${challenge.waves} เวฟ` : "");
-  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length;
+  const challenge = CHALLENGES[session?.id];
+  const clock = session?.timeLimitSeconds;
+  const remaining = session?.waveDeadline == null ? clock : session.waveDeadline - state.totalPlayTime;
+  const timer = clock ? ` · เหลือ ${Math.max(0, Math.ceil(remaining))} วิ` : "";
+  write(ui.mode, challenge ? `${challenge.name} · เลเวล ${session.level} · ผ่านรอบนี้ ${session.wavesCompleted}${timer}` : "");
+  const lockedType = session?.allowedTowerType;
+  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length || Boolean(lockedType && !state.towerInventory[lockedType]);
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
   write(ui.slotCount, state.towers.length + " / " + state.buildSlots.length);
-  const prepareAir = state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+  const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
   ui.battleAdvisorText.hidden = !prepareAir;
   write(ui.battleAdvisorText, prepareAir
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")

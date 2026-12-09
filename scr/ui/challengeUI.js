@@ -1,108 +1,95 @@
-import { rewardAmounts } from "./gameIcons.js";
-function escapeHtml(value) { const d = document.createElement("div"); d.textContent = String(value ?? ""); return d.innerHTML; }
-
-import { dialogHeader } from "./dialogs.js";
+import { getChallengeDefinition } from "../data/challenges.js";
 import { api } from "../systems/api.js";
-import { showToast } from "./toast.js";
-import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
+import { dialogHeader } from "./dialogs.js";
+import { icon, rewardAmounts } from "./gameIcons.js";
+import { towerName } from "./towerLabels.js";
 
-function createChallengePage() {
+function recordLine(best) {
+  return `${Number(best.score).toLocaleString("th-TH")} คะแนน · ${Number(best.elapsedSeconds).toFixed(1)} วิ`;
+}
+
+function missionCard(mission) {
+  const kit = Object.entries(mission.inventory).map(([type, count]) => `${towerName(type)} ×${count}`).join(" · ");
+  return `<article class="challenge-card" data-mission="${mission.id}">
+    <div class="mission-art" aria-hidden="true"><i class="mission-emblem"></i></div>
+    <div class="mission-body">
+      <div class="mission-heading"><h3 lang="en">${mission.name}</h3><span>เลเวล <b>${mission.level}</b></span></div>
+      <p class="mission-rule">${mission.description}</p>
+      <div class="mission-kit">${icon("store")}<span>${kit}</span></div>
+      <div class="mission-track">
+        <label>ผ่านแล้ว <b>${mission.wavesCleared.toLocaleString("th-TH")} เลเวล</b></label>
+        <small>ผ่านเลเวลนี้เพื่อไปเลเวล ${mission.level + 1} · ไม่มีเพดาน${mission.boss ? " · เวฟบอส" : ""}</small>
+      </div>
+      <details class="mission-notes"><summary>รายละเอียดเลเวล</summary>
+        <p>เหรียญจากศัตรู ×${mission.rewardMultiplier} ใช้เฉพาะสนามนี้ · บอสทุก 10 เลเวล · คะแนนตั้งต้น ${mission.scoreBase.toLocaleString("th-TH")} ลดลง 20 คะแนนต่อวินาทีที่เล่น</p>
+      </details>
+      <div class="mission-loot"><span>รางวัลผ่านเลเวล</span>${rewardAmounts(mission.rewardMoney, mission.rewardDiamonds)}</div>
+      <button type="button" class="mission-launch" data-play="${mission.id}" aria-label="เล่น ${mission.name} เลเวล ${mission.level}">${icon("play")} เข้าสนาม</button>
+    </div>
+  </article>`;
+}
+
+function resultBanner(result) {
+  if (!result) return "";
+  const mission = getChallengeDefinition(result.id, result.level);
+  const detail = result.success ? `${recordLine(result)} · รับ ${rewardAmounts(result.rewardMoney, result.rewardDiamonds)}` : result.reason;
+  return `<section class="mission-result" role="status">${icon(result.success ? "trophy" : "shield")}
+    <div><strong>${result.success ? "ผ่านเลเวล" : "จบรอบ"} · ${mission.name} · เลเวล ${mission.level}</strong>
+    <p>ผ่านรอบนี้ ${result.wavesCompleted} เลเวล · ${detail}</p></div></section>`;
+}
+
+export async function openChallengePage(enterBattle, result = null) {
   if (document.getElementById("challengePage")) return;
   const overlay = document.createElement("div");
   overlay.id = "challengePage";
   overlay.className = "overlay";
-  overlay.style.display = "none";
-  overlay.innerHTML = `
-    <div class="panel challenge-panel menu-panel">
-      ${dialogHeader("โหมดท้าทาย", "closeChallengeBtn")}
-      <p id="challengeStatus">กำลังโหลด...</p>
-      <div id="challengeList"></div><div id="challengeLeaderboard"></div>
-    </div>`;
-  document.body.appendChild(overlay);
-  document.getElementById("closeChallengeBtn").addEventListener("click", () => overlay.style.display = "none");
-}
-
-export async function openChallengePage(enterBattle) {
-  createChallengePage();
-  const overlay = document.getElementById("challengePage");
-  overlay.style.display = "block";
-  const play = () => {
-    overlay.style.display = "none";
-    enterBattle();
-  };
-  const list = document.getElementById("challengeList");
-  const status = document.getElementById("challengeStatus");
-  status.textContent = "กำลังโหลด Challenge...";
-  list.innerHTML = "";
-  try {
-    const data = await api.getChallenges();
-    if (data.active) {
-      const d = data.active.definition;
-      status.innerHTML = `กำลังเล่น <strong>${d.name}</strong> — ${data.active.wavesCompleted}/${d.waves} เวฟ`;
-      const resume = document.createElement("button");
-      resume.className = "btn-primary";
-      resume.textContent = "เล่นโหมดท้าทายต่อ";
-      resume.onclick = play;
-      list.append(resume);
-      const abandon = document.createElement("button");
-      abandon.className = "btn-secondary";
-      abandon.textContent = "ยกเลิก Challenge";
-      abandon.onclick = async () => {
-        abandon.disabled = true;
-        try {
-          const result = await api.abandonChallenge();
-          applyFullGameData(result.state);
-          saveGame();
-          openChallengePage(enterBattle);
-        } catch (e) { showToast(e.message, "#ffc575"); abandon.disabled = false; }
-      };
-      list.appendChild(abandon);
-    } else {
-      status.textContent = "เลือกโหมดท้าทายเพื่อเข้าสนามรบ";
+  overlay.style.display = "grid";
+  overlay.innerHTML = `<div class="panel challenge-panel menu-panel">
+    ${dialogHeader("โหมดท้าทาย", "closeChallengeBtn")}
+    ${resultBanner(result)}
+    <p id="challengeStatus" role="status">แต่ละเวฟคือหนึ่งเลเวล เล่นต่อได้ไม่จำกัด เมื่อกลับมาเล่นจะเริ่มจากเลเวลล่าสุดที่ยังไม่ผ่านบนสนามว่าง ความคืบหน้าแยกตามภารกิจ</p>
+    <div id="challengeList"></div>
+    <section class="mission-records"><h3>${icon("trophy")} สถิติเลเวลสูงสุดที่ผ่าน</h3><div id="challengeLeaderboard"></div></section>
+  </div>`;
+  document.body.append(overlay);
+  let starting = false;
+  const close = () => { if (!starting) overlay.remove(); };
+  overlay.querySelector("#closeChallengeBtn").onclick = close;
+  overlay.onclick = event => { if (event.target === overlay) close(); };
+  const list = overlay.querySelector("#challengeList");
+  const board = overlay.querySelector("#challengeLeaderboard");
+  const status = overlay.querySelector("#challengeStatus");
+  async function render() {
+    try {
+      const { challenges } = await api.getChallenges();
+      if (!overlay.isConnected) return;
+      list.innerHTML = challenges.map(missionCard).join("");
+      const records = challenges.filter(mission => mission.best || mission.legacyBest);
+      board.innerHTML = records.length ? records.map(mission => `<div class="mission-record">
+        <b>${mission.name}</b><span>${mission.best ? `เลเวล ${mission.best.challengeLevel} · ${recordLine(mission.best)}` : ""}</span>
+        ${mission.legacyBest ? `<small>สถิติระบบเดิม · ${recordLine(mission.legacyBest)}</small>` : ""}
+      </div>`).join("") : "<p>ผ่านเลเวลแรกเพื่อบันทึกคะแนน</p>";
+    } catch (error) {
+      status.textContent = error.message;
     }
-
-    for (const c of data.challenges) {
-      const card = document.createElement("div");
-      card.className = "challenge-card";
-      const reward = c.rewardMultiplier > 1 ? `รางวัลเงินระหว่างเล่น ×${c.rewardMultiplier}` : "";
-      card.innerHTML = `<strong>${c.name}</strong><div>${c.description}</div><small>${c.waves} เวฟ • ${rewardAmounts(c.rewardMoney, c.rewardDiamonds)} • คะแนนพื้นฐาน ${c.scoreBase} ${reward}</small>`;
-      const btn = document.createElement("button");
-      btn.className = "btn-primary";
-      btn.textContent = data.active?.id === c.id ? "กำลังเล่น" : "เริ่ม Challenge";
-      btn.disabled = !!data.active;
-      btn.onclick = async () => {
-        btn.disabled = true;
-        try {
-          const result = await api.startChallenge(c.id);
-          applyFullGameData(result.state);
-          saveGame();
-          showToast(`เริ่ม ${c.name} แล้ว`);
-          play();
-        } catch (e) { showToast(e.message, "#ffc575"); btn.disabled = false; }
-      };
-      card.appendChild(btn);
-      list.appendChild(card);
-    }
-
-    const board = document.getElementById("challengeLeaderboard");
-    board.innerHTML = `<h3 style="margin-top:16px;">🏆 Challenge Leaderboard</h3>`;
-    for (const c of data.challenges) {
-      const section = document.createElement("div");
-      section.className = "challenge-card";
-      section.innerHTML = `<strong>${c.name}</strong><div class="challenge-board-loading">กำลังโหลดอันดับ...</div>`;
-      board.appendChild(section);
-      try {
-        const [top, me] = await Promise.all([api.getChallengeLeaderboard(c.id, 10), api.getMyChallengeLeaderboard(c.id)]);
-        const rows = top.leaderboard.length
-          ? top.leaderboard.map(r => `<div class="leaderboard-row"><span class="leaderboard-rank">#${r.rank}</span><span class="leaderboard-name">${escapeHtml(r.name)}</span><span class="leaderboard-wave">${r.score}</span><span class="leaderboard-level">${r.elapsedSeconds.toFixed(1)}s</span></div>`).join("")
-          : `<div class="leaderboard-empty">ยังไม่มีผู้ผ่าน Challenge นี้</div>`;
-        const mine = me.rank ? `<div class="leaderboard-me-label">อันดับของคุณ #${me.rank} • คะแนน ${me.best.score} • ${Number(me.best.elapsedSeconds).toFixed(1)}s</div>` : `<div class="leaderboard-me-label">คุณยังไม่มีสถิติ</div>`;
-        section.innerHTML = `<strong>${c.name}</strong><div class="leaderboard-list">${rows}</div><div class="leaderboard-me">${mine}</div>`;
-      } catch (e) {
-        section.innerHTML = `<strong>${c.name}</strong><div class="leaderboard-empty">โหลดอันดับไม่สำเร็จ</div>`;
-      }
-    }
-  } catch (e) {
-    status.textContent = e.message;
   }
+  list.onclick = async event => {
+    const button = event.target.closest("[data-play]");
+    if (!button || starting) return;
+    starting = true;
+    const controls = overlay.querySelectorAll("button");
+    controls.forEach(control => { control.disabled = true; });
+    try {
+      if (await enterBattle(button.dataset.play)) {
+        overlay.remove();
+        queueMicrotask(() => document.getElementById("quickBuildBtn").focus({ preventScroll: true }));
+      } else {
+        status.textContent = "เปิดสนามไม่สำเร็จ ลองเข้าสนามอีกครั้ง";
+      }
+    } finally {
+      starting = false;
+      controls.forEach(control => { control.disabled = false; });
+    }
+  };
+  await render();
 }

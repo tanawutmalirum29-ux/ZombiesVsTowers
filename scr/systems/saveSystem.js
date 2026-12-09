@@ -58,21 +58,22 @@ function reconcileTowers(savedTowers) {
 
 export function applyFullGameData(data, onApplied) {
   if (!data) return;
-  if (data.playerData) setPlayerData(data.playerData);
+  state.challengeSession = data.playerData?.challengeSession || null;
+  if (!state.challengeSession && data.playerData) setPlayerData(data.playerData);
   ensurePlayerDataShape();
   if (Number.isFinite(data.money)) state.money = state.confirmedMoney = data.money;
   if (Number.isFinite(data.diamonds)) state.diamonds = state.confirmedDiamonds = data.diamonds;
   if (Number.isFinite(data.wave)) state.wave = data.wave;
   state.totalPlayTime = (data.totalPlayTime || 0) + pendingPlayTime();
   state.totalZombiesKilled = data.totalZombiesKilled || 0;
-  state.challengeSession = data.playerData?.challengeSession || null;
   if (data.towerInventory) state.towerInventory = { ...data.towerInventory };
   if (Array.isArray(data.placedTowers)) reconcileTowers(data.placedTowers);
-  checkNewlyUnlockedAchievements();
+  if (!state.challengeSession) checkNewlyUnlockedAchievements();
   updateUI();
   onApplied?.();
 }
 export function saveGame() {
+  if (state.challengeSession) return;
   localStorage.setItem("tvz_fullsave", JSON.stringify(getFullGameData()));
 }
 export function loadGame(onApplied) {

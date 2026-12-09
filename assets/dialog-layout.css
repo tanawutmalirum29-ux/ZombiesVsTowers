@@ -63,7 +63,7 @@
 }
 .menu-close:hover, .help-close:hover { background: var(--steel-2); }
 
-.daily-quest-panel, .achievement-panel, .challenge-panel,
+.daily-quest-panel, .achievement-panel,
 .gacha-info-box, .evolve-box { --menu-width: 62rem; }
 #mapThemePage, .daily-reward-panel, .settings-screen-v2 { --menu-width: 48rem; }
 .help-panel { --menu-width: 40rem; }
@@ -76,18 +76,16 @@
   overflow: visible;
   margin: 0;
 }
-.daily-quest-list, .achievement-list, .evolve-list, #challengeList, #challengeLeaderboard {
+.daily-quest-list, .achievement-list, .evolve-list {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 10px;
 }
 .daily-quest-list, .achievement-list { padding: 0; }
-.menu-panel :is(.daily-quest-card, .achievement-card, .challenge-card, .evolve-card) {
+.menu-panel :is(.daily-quest-card, .achievement-card, .evolve-card) {
   min-width: 0;
   margin: 0;
 }
-.challenge-panel #challengeStatus { margin-bottom: 12px; }
-#challengeLeaderboard > h3, #challengeList > button { grid-column: 1 / -1; }
 .daily-quest-sub, .daily-reward-sub { margin: 0 0 14px; text-align: start; }
 .daily-reward-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .daily-reward-streak { margin-bottom: 8px; }

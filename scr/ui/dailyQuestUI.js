@@ -16,11 +16,11 @@ let claimingId = null; // กันกดเคลมซ้ำระหว่า
 // ไอคอนต่อ "ประเภทเป้าหมาย" ของเควส (kill/wave/gacha/money/boss — ดู scr/data/dailyQuests.js) ไม่ผูกกับ
 // ไอคอนที่ใช้ในระบบอื่น (เช่น wavePreviewUI.js ใช้ไอคอนบอก "ชนิดศัตรู") เพราะเป็นคนละความหมายกัน
 const TYPE_ICON = {
-  kill: "🧟",
-  wave: "🌊",
-  gacha: "🎰",
-  money: icon("coin"),
-  boss: "👹",
+  kill: "skull",
+  wave: "rank",
+  gacha: "gift",
+  money: "coin",
+  boss: "heavy",
 };
 
 export function createDailyQuestPage() {
@@ -86,7 +86,7 @@ function renderDailyQuestList() {
 
   listEl.innerHTML = sorted.map((q) => {
     const stateClass = q.claimed ? "claimed" : q.completed ? "ready" : "progress";
-    const icon = TYPE_ICON[q.type] || "📋";
+    const symbol = TYPE_ICON[q.type] || "book";
     // target มาจาก server เสมอ (ไม่มีทางเป็น 0) แต่กัน NaN/แบ่งศูนย์ไว้เผื่อข้อมูลเพี้ยนสุดๆ
     const pct = q.target > 0 ? Math.min(100, Math.round((q.progress / q.target) * 100)) : 0;
     const btnHtml = q.claimed
@@ -97,7 +97,7 @@ function renderDailyQuestList() {
 
     return `
       <div class="daily-quest-card daily-quest-card--${stateClass}">
-        <div class="daily-quest-card-icon">${icon}</div>
+        <div class="daily-quest-card-icon">${icon(symbol)}</div>
         <div class="daily-quest-card-info">
           <div class="daily-quest-card-name">${q.name}</div>
           <div class="daily-quest-card-desc">${q.desc}</div>

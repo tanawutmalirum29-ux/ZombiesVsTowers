@@ -92,8 +92,8 @@ test("the lobby profile is a page and its child dialogs return to it after rotat
   await expect(profile).toHaveRole("main");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("#baseView")).toBeHidden();
-  await expect(page.locator("#profileProgress")).toHaveJSProperty("max", 35);
-  await expect(page.locator("#profileExp")).toHaveText("0 / 35");
+  await expect(profile.locator("#profileRankName")).toHaveText("พลทหาร");
+  await expect(profile.getByRole("progressbar", { name: "ความก้าวหน้าสู่ยศสิบตรี" })).toHaveJSProperty("value", 0);
   const sizes = isMobile
     ? [[280, 653], [320, 480], [320, 568], [360, 640], [390, 844], [480, 320], [568, 320], [844, 390]]
     : [[520, 540], [740, 360], [768, 600], [768, 1024], [1024, 768], [1280, 720], [1920, 1080]];
@@ -229,7 +229,8 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await page.locator(".field-top [data-action=base]").click();
   await page.locator("#evolveBtn").click();
   const recipe = page.locator(".evolve-card").first();
-  await recipe.locator("select").selectOption("3");
+  await recipe.locator("summary").click();
+  await recipe.getByRole("radio", { name: "ช่อง 4 · Lv.3" }).check();
   await expect(recipe.locator(".evolve-progress-text")).toContainText("เลเวล 3");
   await recipe.getByRole("button", { name: "อีโวป้อมหลัก" }).click();
   await page.keyboard.press("Escape");
@@ -259,7 +260,8 @@ test("first diamond choice and a 40-point exchange work through the supply scree
   await page.locator('[data-pool=diamond][data-amount="1"]').click();
   await expect(page.locator(".gacha-result-name")).toHaveText("ปืนใหญ่เพชร");
   await page.locator("#gachaResultCloseBtn").click();
-  await page.locator("#exchangeTarget").selectOption("pomegranate_storm");
+  await page.locator("#exchangeTarget summary").click();
+  await page.getByRole("radio", { name: "พายุทับทิม" }).check();
   await page.locator("[data-exchange=diamond]").click();
   await expect(page.locator(".depot-exchange")).toContainText("แต้มตู้นี้ 0");
   await page.reload();

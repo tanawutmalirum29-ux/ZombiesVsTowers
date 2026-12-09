@@ -1,12 +1,13 @@
-import { state, buildSlotLayout } from "./core/state.js";
+import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
 import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
-import { startGameLoop } from "./core/gameLoop.js";
+import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
+import { loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, updateUI } from "./ui/hud.js";
-import { initWavePreviewUI } from "./ui/wavePreviewUI.js";
+import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards } from "./ui/wavePreviewUI.js";
 import { ensurePlayerDataShape, loadPlayerData, playerData } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
 import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
@@ -19,7 +20,7 @@ import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
 import { openChallengePage } from "./ui/challengeUI.js";
 import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
-import { spawnWave } from "./systems/waveController.js";
+import { initWaveController, spawnWave } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
@@ -31,10 +32,10 @@ export async function init() {
   const canvas = document.getElementById("game");
   setCanvas(canvas);
   setZombieMapConfig(canvas);
-  state.buildSlots = buildSlotLayout();
 
   loadPlayerData();
   ensurePlayerDataShape();
+  loadBattlefield();
   loadTowerSprites();
   loadZombieSprites();
   let data = await api.getState({ restartWave: true });
@@ -52,6 +53,10 @@ export async function init() {
   initWavePreviewUI();
   initInputHandler(canvas);
   initControls();
+  initWaveController(async result => {
+    await switchView(false);
+    await openChallengePage(enterChallenge, result);
+  });
   initDialogs(() => {
     updateUI();
     refreshProfileUI();
@@ -67,12 +72,75 @@ export async function init() {
   startGameLoop();
 }
 
-function switchView(battle) {
+let battlefieldShown = false;
+
+function enterChallenge(id) {
+  return switchView(true, id);
+}
+
+async function leaveChallenge() {
+  flushPlayTime();
+  const result = await api.exitChallenge();
+  useChallengeField(false);
+  applyFullGameData(result.state);
+  saveGame();
+  battlefieldShown = false;
+}
+
+async function switchView(battle, mission = null) {
   closeProfilePage();
-  if (state.inBattle === battle) return;
+  if (state.inBattle === battle || state.battleLoading) return;
+  const wasChallenge = Boolean(state.challengeSession);
+  if (battle) {
+    const loadingField = state;
+    const deploy = document.getElementById("deployBtn");
+    const challenge = document.getElementById("openChallengeBtn");
+    state.battleLoading = true;
+    deploy.disabled = true;
+    challenge.disabled = true;
+    deploy.setAttribute("aria-busy", "true");
+    updateUI();
+    try {
+      await loadBattlefield();
+      if (mission) {
+        flushPlayTime();
+        const result = await api.startChallenge(mission);
+        useChallengeField(true);
+        applyFullGameData(result.state);
+      }
+      const rewards = state.lastWaveRewards;
+      hideWavePreview();
+      if (rewards) showWaveRewards(rewards.wave, rewards.loot, rewards.bonus, rewards.challengeClear);
+      if (state.wavePrepping) showWavePreview();
+      // Paint before removing hidden. This also works when the RAF is paused by a dialog.
+      // Retain the last complete frame when resuming a live battle.
+      if (!battlefieldShown || state.planning) drawInitialBattlefield();
+      battlefieldShown = true;
+    } catch (error) {
+      if (mission && state !== loadingField) await leaveChallenge();
+      console.error("Battlefield rendering failed", error);
+      showToast("เปิดสนามรบไม่สำเร็จ ลองอีกครั้ง", "#ffc575");
+      return;
+    } finally {
+      loadingField.battleLoading = false;
+      deploy.disabled = false;
+      challenge.disabled = false;
+      deploy.removeAttribute("aria-busy");
+      updateUI();
+    }
+  } else if (wasChallenge) {
+    await leaveChallenge();
+  } else {
+    flushPlayTime();
+  }
+  if (!battle) document.getElementById("fieldLoot").replaceChildren();
   state.inBattle = battle;
   state.lastTime = performance.now();
-  if (!battle) flushPlayTime();
+  document.body.dataset.mode = state.challengeSession ? "challenge" : "campaign";
+  const fieldReturn = document.getElementById("fieldReturn");
+  fieldReturn.title = state.challengeSession ? "ออกจากชาเลนจ์" : "กลับฐาน";
+  fieldReturn.setAttribute("aria-label", fieldReturn.title);
+  document.getElementById("slotPicker").open = false;
   document.getElementById("appShell").dataset.navigated = "";
   document.body.dataset.view = battle ? "battle" : "base";
   document.getElementById("baseView").hidden = battle;
@@ -84,8 +152,9 @@ function switchView(battle) {
   updateUI();
   const focusTarget = battle
     ? document.querySelector("#quickBuildBtn:not([hidden])") || document.querySelector("#slotPicker summary")
-    : document.getElementById("deployBtn");
+    : document.getElementById(wasChallenge ? "openChallengeBtn" : "deployBtn");
   focusTarget.focus({ preventScroll: true });
+  return true;
 }
 
 function openSlot(slot) {
@@ -99,7 +168,7 @@ function initControls() {
   const actions = {
     base: () => switchView(false),
     battle: () => switchView(true),
-    challenge: () => openChallengePage(() => switchView(true)),
+    challenge: () => openChallengePage(enterChallenge),
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
     profile: openProfilePage,
     settings: openSettings,
@@ -121,7 +190,7 @@ function initControls() {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = String(slot.index + 1).padStart(2, "0");
-    button.onclick = () => openSlot(slot);
+    button.onclick = () => openSlot(state.buildSlots[slot.index]);
     slots.append(button);
   }
   document.getElementById("quickBuildBtn").onclick = () => {

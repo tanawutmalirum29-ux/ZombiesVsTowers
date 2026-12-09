@@ -3,17 +3,44 @@ import { playerData } from "../systems/playerData.js";
 import { canvasRef } from "../core/canvasRef.js";
 
 let battlefield;
-function drawDefaultTheme(ctx, canvas) {
-  if (!battlefield) {
-    battlefield = new Image();
-    battlefield.src = new URL("../../assets/art/battlefield.webp", import.meta.url);
+let battlefieldReady;
+
+// Start during lobby initialization, not inside the first visible canvas frame.
+export function loadBattlefield() {
+  if (!battlefieldReady) {
+    const image = new Image();
+    image.src = new URL("../../assets/art/battlefield.webp", import.meta.url).href;
+    battlefieldReady = image.decode().then(() => {
+      battlefield = image;
+    }).catch(error => {
+      // A failed asset must not prevent offline play.
+      console.warn("Battlefield artwork unavailable; using the fallback map.", error);
+    });
   }
-  if (battlefield.complete && battlefield.naturalWidth) {
+  return battlefieldReady;
+}
+
+function drawDefaultTheme(ctx, canvas) {
+  if (battlefield) {
     ctx.drawImage(battlefield, 0, 0, canvas.width, canvas.height);
     return;
   }
-  ctx.fillStyle = "#2a3826";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  // Only used if the artwork fails: a readable lane and defense area, not a flat green screen.
+  const { width, height } = canvas;
+  ctx.fillStyle = "#293826";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#455340";
+  ctx.fillRect(width * .22, 0, width * .56, height);
+  ctx.fillStyle = "#7a755f";
+  ctx.fillRect(width * .26, 0, width * .48, height);
+  ctx.fillStyle = "#4b5546";
+  ctx.fillRect(0, height - 180, width, 180);
+  ctx.fillStyle = "#a7a288";
+  ctx.fillRect(0, height - 182, width, 3);
+  ctx.fillStyle = "#d0c7a0";
+  for (let y = 12; y < height - 200; y += 44) {
+    ctx.fillRect(width / 2 - 2, y, 4, 20);
+  }
 }
 
 function drawWaterGun(ctx, x, y) {

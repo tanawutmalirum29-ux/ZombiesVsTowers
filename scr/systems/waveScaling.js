@@ -12,10 +12,18 @@ export function countByWave(wave, cfg) {
   return Math.min(cfg.countBase + steps, cfg.countMax);
 }
 
+// Keep the existing campaign curve through wave 500. Beyond it, a smooth
+// quadratic continuation retains increasing stats without exponential overflow.
+function endlessGrowth(rate, wave) {
+  const transition = 500;
+  if (wave <= transition) return Math.pow(rate, wave);
+  return Math.pow(rate, transition) * (1 + Math.log(rate) * (wave - transition) / 2) ** 2;
+}
+
 export function getEnemyStats(key, wave) {
   const cfg = ENEMY_BASE[key];
-  const hp = cfg.baseHp * Math.pow(cfg.hpGrowth, wave);
-  const damage = cfg.baseDmg * Math.pow(cfg.dmgGrowth, wave);
+  const hp = cfg.baseHp * endlessGrowth(cfg.hpGrowth, wave);
+  const damage = cfg.baseDmg * endlessGrowth(cfg.dmgGrowth, wave);
   const speed = calcSpeed(cfg.baseSpeed, cfg.speedMax, wave);
   const armor = cfg.armorBase + Math.floor(wave / 10) * cfg.armorPer10;
   // ROADMAP.md หัวข้อ 7 เฟซ 2 — brute_ground ใช้ regenPercent (สัดส่วน maxHP ที่ฟื้นต่อวินาที ดู Zombie.js)
