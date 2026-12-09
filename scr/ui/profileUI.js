@@ -142,14 +142,13 @@ export function createProfilePage() {
 }
 
 function rankStars(rank) {
-  const marks = rank.tier === "rainbow" ? "" : "★".repeat(rank.stars);
-  return `<span class="rank-stars rank-stars--${rank.tier}" data-stars="${rank.stars}" role="img" aria-label="${rank.stars} ${rank.starName}">${marks}</span>`;
+  return `<span class="rank-stars rank-stars--${rank.tier}" style="--star-count: ${rank.stars}" role="img" aria-label="${rank.stars} ${rank.starName}"></span>`;
 }
 
 function rankBadge(rank) {
   return `<span class="rank-badge rank-badge--${rank.tier}" title="${rank.label}">
     <span class="rank-art"><img src="assets/art/ranks/${rank.insignia}.png" width="48" height="48" alt="${rank.name}"></span>
-    ${rankStars(rank)}
+    <span class="rank-star-bar">${rankStars(rank)}</span>
   </span>`;
 }
 
