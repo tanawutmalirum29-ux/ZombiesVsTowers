@@ -4,6 +4,7 @@ import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
+import { getPlayerRank } from "../scr/data/playerRanks.js";
 import { Bullet, LightningBullet } from "../scr/entities/Bullet.js";
 
 const saved = new Map();
@@ -328,6 +329,24 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   await api.startWave();
   await api.completeWave();
   assert.equal((await api.getPrestige()).canPrestige, true);
+});
+
+test("profile ranks honor existing EXP, promote on a kill, and stop at the final insignia", async () => {
+  const levels = [1, 2, 6, 10, 16, 25, 35, 50];
+  const ranks = levels.map(level => getPlayerRank({ level }));
+  assert.equal(new Set(ranks.map(rank => rank.insignia)).size, levels.length);
+  for (const [i, rank] of ranks.entries()) {
+    assert.equal(rank.nextName, ranks[i + 1]?.name);
+    assert.equal(rank.progress, i === ranks.length - 1 ? 1 : 0);
+  }
+  assert.equal(getPlayerRank({ level: 6, exp: 41 }).progress, 41 / 3000);
+  seedRow({ level: 5, exp: 499 });
+  assert.equal(getPlayerRank((await api.getState()).playerData).name, "สิบตรี");
+  await api.startWave();
+  await api.killZombie(0);
+  assert.equal(getPlayerRank((await api.getState()).playerData).name, "สิบโท");
+  assert.equal(ranks.at(-1).name, "ผู้บัญชาการฐาน");
+  assert.deepEqual(getPlayerRank({ level: 91, exp: 457 }), ranks.at(-1));
 });
 
 test("challenge multipliers cover immediate and outstanding kills and level one migrates", async t => {

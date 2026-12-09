@@ -13,6 +13,10 @@ test("the base profile fits the tablet browser while its toolbars resize and the
   await page.locator(".topnav [data-action=profile]").click();
   const profile = page.locator("#profilePage");
   await expect(profile.locator("#profileKill")).toHaveText("298");
+  await expect(profile.locator("#profileRankName")).toHaveText("สิบโท");
+  await expect(profile.locator("#profileRankNext")).toHaveText("ยศถัดไป · สิบเอก");
+  await expect(profile.locator("#profileInsignia")).toHaveJSProperty("naturalWidth", 48);
+  await expect(profile.locator(".profile-identity")).not.toContainText(/เลเวล|EXP/);
   await expect(profile.getByRole("button", { name: "โหมดท้าทาย" })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
 
@@ -33,7 +37,7 @@ test("the base profile fits the tablet browser while its toolbars resize and the
       el.scrollTop = 1000;
       await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
       const bounds = el.getBoundingClientRect();
-      const cut = [...el.querySelectorAll("button, dt, dd, progress")].filter(control => {
+      const cut = [...el.querySelectorAll("button, dt, dd, progress, #profileInsignia, .profile-rank > *")].filter(control => {
         const box = control.getBoundingClientRect();
         return !box.width || box.left < bounds.left - 1 || box.right > bounds.right + 1 ||
           box.top < bounds.top - 1 || box.bottom > Math.min(bounds.bottom, visualViewport.height) + 1;

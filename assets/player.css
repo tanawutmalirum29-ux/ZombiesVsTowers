@@ -90,7 +90,7 @@
   gap: clamp(18px, 2.6vw, 36px);
 }
 body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
-.profile-heading, .profile-name-row, .profile-level {
+.profile-heading, .profile-name-row, .profile-rank {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -118,13 +118,19 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   flex: none;
   display: grid;
   place-items: center;
-  width: clamp(48px, 6vw, 82px);
+  width: clamp(56px, 7vw, 92px);
   aspect-ratio: 1;
-  background: #28381e;
-  color: var(--phosphor);
-  border: 1px solid #708c46;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 3px, #8d9d7220 3px 4px),
+    linear-gradient(145deg, #344031, #18211b 68%);
+  border: 1px solid #6d7958;
   border-radius: var(--r-md);
-  font-size: clamp(26px, 3.4vw, 46px);
+  box-shadow: inset 0 0 0 3px #151d17;
+}
+.profile-emblem img {
+  width: 88%; height: auto;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 2px 0 #101511);
 }
 .profile-player { width: min(100%, 340px); min-width: 0; }
 .profile-name-row { justify-content: flex-start; flex-wrap: wrap; gap: 5px 14px; }
@@ -134,8 +140,9 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   background: #111a11; color: var(--ink-0); border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   font-size: 13px;
 }
-.profile-level { flex-wrap: wrap; gap: 4px; margin-block: 10px 6px; color: #ced7c6; font-size: 13px; }
-.profile-level b { font-family: var(--font-mono); }
+.profile-rank { flex-wrap: wrap; gap: 2px 10px; margin-block: 8px 5px; color: var(--ink-1); font-size: 13px; }
+.profile-rank strong { margin-inline-start: 3px; color: var(--phosphor); font-size: 1.15em; }
+.profile-rank small { color: #c0cbb5; font-size: .92em; }
 #profileProgress {
   display: block; width: 100%; height: 5px; appearance: none;
   border: 0; background: #45533d; color: var(--phosphor); accent-color: var(--phosphor);
@@ -143,6 +150,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 #profileProgress::-webkit-progress-bar { background: #45533d; }
 #profileProgress::-webkit-progress-value { background: var(--phosphor); }
 #profileProgress::-moz-progress-bar { background: var(--phosphor); }
+#profileProgress[hidden] { display: none; }
 .profile-section-title {
   display: flex; align-items: center; gap: 12px;
   margin: 0 0 10px; font-size: clamp(17px, 1.6vw, 23px); line-height: 1.4;
@@ -236,11 +244,11 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   .profile-heading h1 { font-size: 24px; }
   .profile-heading .back-button { min-height: 36px; }
   .profile-identity { gap: 8px; padding: 6px 10px; }
-  .profile-emblem { width: 36px; font-size: 23px; }
+  .profile-emblem { width: 44px; }
   .profile-name-row { flex-wrap: nowrap; gap: 6px; }
   .profile-name-row h2 { font-size: 18px; }
   #editNameBtn { flex: none; min-height: 30px; padding: 2px 6px; font-size: 12px; }
-  .profile-level { margin-block: 3px; font-size: 12px; }
+  .profile-rank { margin-block: 3px; gap: 1px 6px; font-size: 12px; }
   .profile-section-title { font-size: 15px; margin-bottom: 4px; }
   .profile-stats, .profile-links { gap: 4px; }
   .profile-stats > div { padding: 4px 7px; gap: 0; }

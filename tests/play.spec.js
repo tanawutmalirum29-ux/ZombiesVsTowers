@@ -92,8 +92,8 @@ test("the lobby profile is a page and its child dialogs return to it after rotat
   await expect(profile).toHaveRole("main");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("#baseView")).toBeHidden();
-  await expect(page.locator("#profileProgress")).toHaveJSProperty("max", 35);
-  await expect(page.locator("#profileExp")).toHaveText("0 / 35");
+  await expect(profile.locator("#profileRankName")).toHaveText("พลทหาร");
+  await expect(profile.getByRole("progressbar", { name: "ความก้าวหน้าสู่ยศสิบตรี" })).toHaveJSProperty("value", 0);
   const sizes = isMobile
     ? [[280, 653], [320, 480], [320, 568], [360, 640], [390, 844], [480, 320], [568, 320], [844, 390]]
     : [[520, 540], [740, 360], [768, 600], [768, 1024], [1024, 768], [1280, 720], [1920, 1080]];

@@ -1,5 +1,5 @@
 import { icon } from "./gameIcons.js";
-import { expToNextLevel } from "../systems/waveScaling.js";
+import { getPlayerRank } from "../data/playerRanks.js";
 // scr/ui/profileUI.js
 import { resetWave } from "../systems/waveController.js";
 import { state } from "../core/state.js";
@@ -44,17 +44,17 @@ export function createProfilePage() {
         <button class="back-button" id="closeProfileBtn"><i class="ico i-back"></i><span>กลับฐาน</span></button>
       </header>
       <section class="profile-identity" aria-labelledby="profileNameDisplay">
-        <span class="profile-emblem" aria-hidden="true"><i class="ico i-shield"></i></span>
+        <span class="profile-emblem"><img id="profileInsignia" width="48" height="48" alt=""></span>
         <div class="profile-player">
           <div class="profile-name-row">
             <h2 id="profileNameDisplay"></h2>
             <button id="editNameBtn">แก้ไขชื่อ</button>
           </div>
-          <div class="profile-level">
-            <span>เลเวล <b id="profileLevel"></b></span>
-            <span><b id="profileExp"></b> EXP</span>
+          <div class="profile-rank">
+            <span>ยศ <strong id="profileRankName"></strong></span>
+            <small id="profileRankNext"></small>
           </div>
-          <progress id="profileProgress" aria-label="ค่าประสบการณ์ในเลเวลนี้"></progress>
+          <progress id="profileProgress" max="1"></progress>
         </div>
       </section>
       <section aria-labelledby="profileStatsTitle">
@@ -202,11 +202,15 @@ export function refreshProfileUI() {
 
   const name = document.getElementById("profileNameDisplay");
   name.textContent = name.title = playerData.name;
-  document.getElementById("profileLevel").textContent = playerData.level;
+  const rank = getPlayerRank(playerData);
+  document.getElementById("profileInsignia").src = `assets/art/ranks/${rank.insignia}.png`;
+  document.getElementById("profileRankName").textContent = rank.name;
+  document.getElementById("profileRankNext").textContent = rank.nextName ? `ยศถัดไป · ${rank.nextName}` : "ยศสูงสุด";
   const progress = document.getElementById("profileProgress");
-  progress.max = expToNextLevel(playerData.level);
-  progress.value = playerData.exp;
-  document.getElementById("profileExp").textContent = `${playerData.exp.toLocaleString()} / ${progress.max.toLocaleString()}`;
+  progress.hidden = !rank.nextName;
+  progress.value = rank.progress;
+  if (rank.nextName) progress.setAttribute("aria-label", `ความก้าวหน้าสู่ยศ${rank.nextName}`);
+  else progress.removeAttribute("aria-label");
   document.getElementById("profileTotalMoney").textContent = playerData.totalMoneyEarned.toLocaleString();
   document.getElementById("profileBestWave").textContent = playerData.bestWave;
   document.getElementById("profilePrestige").textContent = playerData.prestigeLevel || 0;
