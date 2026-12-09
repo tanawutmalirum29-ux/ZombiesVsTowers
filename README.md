@@ -34,7 +34,7 @@ Playwright ทดสอบ build จริงทั้งจอมือถื�
 
 ## Cloudflare Workers (Static Assets)
 
-สำหรับโปรเจกต์ Workers ที่เชื่อม GitHub ใน Cloudflare Dashboard ให้ใช้ Root directory `/`, Build command `npm run build` และ Deploy command `npx wrangler deploy` โดยใช้ `wrangler.jsonc` ที่กำหนด `assets.directory` เป็น `./dist` และหน้า 404 ของเกม ไม่ต้องใช้ Worker script หรือฐานข้อมูล ชื่อ Worker ใน Dashboard ต้องตรงกับ `zombies-vs-towers` หรือแก้ค่า `name` ให้ตรงกัน
+สำหรับโปรเจกต์ Workers ที่เชื่อม GitHub ใน Cloudflare Dashboard ให้ใช้ Root directory `/`, Build command `npm run build` และ Deploy command `npx wrangler deploy` โดยใช้ `wrangler.jsonc` ที่กำหนด `assets.directory` เป็น `./dist` และหน้า 404 ของเกม ไม่ต้องใช้ Worker script หรือฐานข้อมูล Worker ที่ให้บริการเกมคือ `zombiesvstowers` บน [โดเมนเกม](https://zombiesvstowers.tanawutmalirum29.workers.dev/)
 
 ทดสอบการตั้งค่าโดยไม่อัปโหลด:
 
