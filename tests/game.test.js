@@ -332,7 +332,7 @@ test("prestige requires a new run, returns deployed copies and retains other pro
 });
 
 test("profile ranks honor existing EXP, promote on a kill, and stop at the final insignia", async () => {
-  const levels = [1, 2, 6, 10, 16, 25, 35, 50];
+  const levels = [1, 2, 6, 10, 16, 19, 22, 25, 28, 32, 35, 50, 65, 80, 100, 125];
   const ranks = levels.map(level => getPlayerRank({ level }));
   assert.equal(new Set(ranks.map(rank => rank.insignia)).size, levels.length);
   for (const [i, rank] of ranks.entries()) {
@@ -340,25 +340,40 @@ test("profile ranks honor existing EXP, promote on a kill, and stop at the final
     assert.equal(rank.progress, i === ranks.length - 1 ? 1 : 0);
   }
   assert.equal(getPlayerRank({ level: 6, exp: 41 }).progress, 41 / 3000);
-  seedRow({ level: 5, exp: 499 });
-  assert.equal(getPlayerRank((await api.getState()).playerData).name, "สิบตรี");
-  await api.startWave();
-  await api.killZombie(0);
-  assert.equal(getPlayerRank((await api.getState()).playerData).name, "สิบโท");
-  assert.equal(ranks.at(-1).name, "ผู้บัญชาการฐาน");
-  assert.deepEqual(getPlayerRank({ level: 91, exp: 457 }), ranks.at(-1));
+  for (const [level, exp, before, after] of [
+    [5, 499, "สิบตรี", "สิบโท"],
+    [18, 1799, "จ่าสิบเอก", "ร้อยตรี"],
+    [21, 2099, "ร้อยตรี", "ร้อยโท"],
+    [27, 2699, "ร้อยเอก", "พันตรี"],
+    [31, 3099, "พันตรี", "พันโท"],
+    [64, 6399, "ผู้บัญชาการฐาน", "พลตรี"],
+  ]) {
+    seedRow({ level, exp });
+    assert.equal(getPlayerRank((await api.getState()).playerData).name, before);
+    await api.startWave();
+    await api.killZombie(0);
+    assert.equal(getPlayerRank((await api.getState()).playerData).name, after);
+  }
+  assert.equal(ranks.at(-1).name, "จอมพล");
+  assert.deepEqual(getPlayerRank({ level: 150, exp: 457 }), ranks.at(-1));
 });
 
-test("rank catalog reports all eight actual EXP thresholds and progression states", () => {
+test("rank catalog reports cumulative EXP thresholds and progression states", () => {
   const list = getPlayerRankCatalog({ level: 6, exp: 41 });
-  assert.equal(list.length, 8);
-  assert.deepEqual(list.map(rank => rank.requiredExp), [0,35,1435,4435,11935,29935,59435,122435]);
-  assert.deepEqual(list.map(rank => rank.status), ["unlocked", "unlocked", "current", "locked", "locked", "locked", "locked", "locked"]);
+  assert.deepEqual(list.map(rank => rank.requiredExp), [
+    0, 35, 1435, 4435, 11935, 17035, 23035, 29935, 37735, 49535, 59435, 122435,
+    207935, 315935, 494935, 774935,
+  ]);
+  assert.deepEqual(list.slice(0, 3).map(rank => rank.status), ["unlocked", "unlocked", "current"]);
+  assert.ok(list.slice(3).every(rank => rank.status === "locked"));
   assert.equal(list[3].remainingExp, 2959);
   assert.equal(list[3].next, true);
   assert.equal(list[2].name, getPlayerRank({ level: 6, exp: 41 }).name);
   assert.equal(getPlayerRankCatalog({ level: 1, exp: 35 })[1].status, "current");
-  const final = getPlayerRankCatalog({ level: 91, exp: 457 });
+  const lastPromotion = getPlayerRankCatalog({ level: 124, exp: 12399 }).at(-1);
+  assert.equal(lastPromotion.next, true);
+  assert.equal(lastPromotion.remainingExp, 1);
+  const final = getPlayerRankCatalog({ level: 125 });
   assert.ok(final.every(rank => rank.remainingExp === 0 && !rank.next));
   assert.equal(final.at(-1).status, "current");
 });
