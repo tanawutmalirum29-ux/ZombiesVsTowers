@@ -1,6 +1,6 @@
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
-import { getChallengeDefinition } from "../systems/api.js";
+import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
@@ -45,12 +45,15 @@ export function updateUI() {
   write(ui.time, Math.ceil(Math.max(0, state.waveTimeLeft)));
   write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   const session = state.challengeSession;
-  const challenge = getChallengeDefinition(session?.id);
-  write(ui.mode, challenge ? `${challenge.name} · ${session.wavesCompleted ?? 0} / ${challenge.waves} เวฟ` : "");
-  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length;
+  const challenge = CHALLENGES[session?.id];
+  const clock = session?.timeLimitSeconds;
+  const timer = clock ? ` · เหลือ ${Math.max(0, Math.ceil(clock - state.totalPlayTime))} วิ` : "";
+  write(ui.mode, challenge ? `${challenge.name} · ระดับ ${session.level} · ${session.wavesCompleted}/${session.waves} เวฟ${timer}` : "");
+  const lockedType = session?.allowedTowerType;
+  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length || Boolean(lockedType && !state.towerInventory[lockedType]);
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
   write(ui.slotCount, state.towers.length + " / " + state.buildSlots.length);
-  const prepareAir = state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
+  const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
   ui.battleAdvisorText.hidden = !prepareAir;
   write(ui.battleAdvisorText, prepareAir
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")

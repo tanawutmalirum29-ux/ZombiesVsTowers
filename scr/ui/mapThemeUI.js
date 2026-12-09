@@ -1,4 +1,5 @@
 // scr/ui/mapThemeUI.js
+import { icon } from "./gameIcons.js";
 import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
@@ -51,8 +52,9 @@ export function renderMapThemeList() {
 
     const btn = document.createElement("button");
     btn.className = "map-theme-btn" + (equipped ? " equipped" : "") + (!owned ? " locked" : "");
+    btn.setAttribute("aria-pressed", String(equipped));
     btn.innerHTML = `
-      <span class="map-theme-swatch" style="background:${meta.swatch}"></span>
+      <span class="map-theme-swatch" style="background:${meta.swatch}">${equipped ? icon("check") : owned ? "" : icon("lock")}</span>
       <span class="map-theme-info">
         <span class="map-theme-name">${meta.label}</span>
         <span class="map-theme-state">${equipped ? "ใช้อยู่" : !owned ? "ยังไม่ปลดล็อก" : "แตะเพื่อใช้"}</span>

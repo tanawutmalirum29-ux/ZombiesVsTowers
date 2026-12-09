@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
 import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
+import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
 import { Bullet, LightningBullet } from "../scr/entities/Bullet.js";
 
@@ -335,12 +336,123 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
     seedRow({ level: 1, exp: 37 });
     const start = await api.getState();
     assert.deepEqual([start.playerData.level, start.playerData.exp], [2, 2]);
-    if (mode) await api.startChallenge(mode);
+    if (mode) {
+      await api.startChallenge(mode);
+      await api.placeTower("rapid", 0);
+    }
     await api.startWave();
     assert.equal((await api.killZombie(0)).rewardMoney, gold);
     const result = await api.completeWave();
     assert.equal(result.rewardMoney, gold * 2);
     assert.equal(result.state.money - 100, gold * 3);
+    if (mode) await api.exitChallenge();
+  }
+});
+
+test("a temporary arena accepts an advanced paused campaign, enforces its kit and restores the exact save", async () => {
+  seedRow({
+    wave: 65, best_wave: 99, prestige_level: 2, money: 4500, diamonds: 70,
+    total_play_time: 630, tower_inventory: { storm: 3 },
+    placed_towers: [{ slotIndex: 0, type: "rapid", level: 4 }, { slotIndex: 1, type: "normal", level: 7 }],
+    challenge_session: { id: "speedrun" }, challenge_best: { speedrun: { score: 1234, elapsedSeconds: 112 } },
+  });
+  await api.getState({ restartWave: true });
+  await api.startWave();
+  const stored = saved.get("tvz_local_player");
+  const one = (await api.startChallenge("one_tower")).state;
+  assert.equal(one.wave, 1);
+  assert.equal(one.totalPlayTime, 0);
+  assert.equal(one.money, 100);
+  assert.deepEqual(one.placedTowers, []);
+  assert.equal(one.towerInventory.storm, undefined);
+  await assert.rejects(api.startWave(), /วางป้อม/);
+  await api.placeTower("rapid", 1);
+  await api.sellTower(1);
+  await assert.rejects(api.placeTower("normal", 2), /ชนิดเดียว/);
+  await api.placeTower("rapid", 3);
+  await api.upgradeTower(3);
+  await api.startWave();
+  await api.killZombie(0);
+  await api.heartbeat(8);
+  assert.equal((await api.completeWave()).state.wave, 2);
+  await api.exitChallenge();
+  const progressOnly = JSON.parse(stored);
+  progressOnly.challenge_progress.one_tower = 1;
+  assert.deepEqual(JSON.parse(saved.get("tvz_local_player")), progressOnly);
+
+  await api.startChallenge("no_upgrade");
+  await api.placeTower("rapid", 0);
+  await assert.rejects(api.upgradeTower(0), /ห้ามอัปเกรด/);
+  await assert.rejects(api.evolve("rapid", 0));
+  await api.startWave();
+  assert.equal((await api.failWave()).challengeFailed.success, false);
+  await api.exitChallenge();
+  assert.deepEqual(JSON.parse(saved.get("tvz_local_player")), progressOnly);
+  assert.equal((await api.killZombie(0)).state.wave, 65);
+  const catalog = await api.getChallenges();
+  assert.equal(catalog.challenges.find(c => c.id === "speedrun").legacyBest.score, 1234);
+});
+
+test("cleared waves bank per mission, lock the current level and pay a victory once", async () => {
+  seedRow({ wave: 50, best_wave: 51, total_play_time: 99, money: 500, diamonds: 2,
+    challenge_progress: { speedrun: 9, one_tower: 64 } });
+  const campaign = await api.getState();
+  await api.startChallenge("speedrun");
+  await api.placeTower("rapid", 0);
+  await api.startWave();
+  for (let i = 0; i < 7; i++) await api.heartbeat(30);
+  const expired = await api.completeWave();
+  assert.equal(expired.challengeCompleted.reason, "หมดเวลาภารกิจ");
+  assert.equal(expired.challengeCompleted.wavesCompleted, 0);
+  assert.deepEqual((await api.exitChallenge()).state, campaign);
+
+  const mission = (await api.getChallenges()).challenges.find(c => c.id === "speedrun");
+  assert.deepEqual([mission.level, mission.waves, mission.wavesCleared], [1, 10, 9]);
+  await api.startChallenge("speedrun");
+  await api.placeTower("rapid", 0);
+  let cleared;
+  let initialHp;
+  for (let n = 1; n <= mission.waves; n++) {
+    const next = await api.startWave();
+    if (cleared) assert.deepEqual(next.enemies.map(e => e.count), cleared.nextWavePreview.map(e => e.count));
+    else initialHp = next.enemies[0].hp;
+    await api.heartbeat(5);
+    cleared = await api.completeWave();
+    assert.equal(cleared.state.playerData.challengeSession.level, 1);
+    assert.equal(JSON.parse(saved.get("tvz_local_player")).challenge_progress.speedrun, 9 + n);
+  }
+  assert.equal(cleared.challengeCompleted.success, true);
+  assert.deepEqual(cleared.nextWavePreview, []);
+  await assert.rejects(api.startWave());
+  await assert.rejects(api.completeWave());
+  const restored = (await api.exitChallenge()).state;
+  assert.equal(restored.money, campaign.money + mission.rewardMoney);
+  assert.equal(restored.diamonds, campaign.diamonds + mission.rewardDiamonds);
+  assert.equal(restored.wave, campaign.wave);
+  assert.equal(restored.totalPlayTime, campaign.totalPlayTime);
+  assert.equal(restored.totalZombiesKilled, campaign.totalZombiesKilled);
+  assert.deepEqual(restored.towerInventory, campaign.towerInventory);
+  assert.equal((await api.getMyChallengeLeaderboard("speedrun", 1)).best.score, cleared.challengeCompleted.score);
+  assert.equal((await api.getMyChallengeLeaderboard("speedrun", 2)).best, null);
+  const all = (await api.getChallenges()).challenges;
+  assert.deepEqual(all.map(c => [c.level, c.wavesCleared]), [[5, 64], [1, 0], [2, 19]]);
+  assert.equal((await api.startChallenge("speedrun")).state.wave, 1);
+  await api.placeTower("rapid", 0);
+  assert.ok((await api.startWave()).enemies[0].hp > initialHp);
+  await api.exitChallenge();
+});
+
+test("new arena levels gradually extend the route and keep its boss at the finish", () => {
+  assert.deepEqual([0, 9, 10, 23, 24, 41, 42, 63, 64, 999].map(challengeLevelFor), [1,1,2,2,3,3,4,4,5,5]);
+  for (const level of [1, 2, 3, 4, 5]) {
+    const mission = getChallengeDefinition("speedrun", level);
+    assert.equal(mission.waves, [10, 10, 11, 11, 12][level - 1]);
+    assert.equal(mission.timeLimitSeconds, 180 + 15 * (mission.waves - 10));
+    for (let wave = 1; wave <= mission.waves; wave++) {
+      const enemies = generateChallengeWave(mission, wave);
+      assert.ok(enemies.length);
+      assert.equal(enemies.some(e => e.isBoss), wave === mission.waves);
+    }
   }
 });
 

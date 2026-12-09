@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectFirstSlot } from "./slotPicker.js";
 
 test("the base profile fits the tablet browser while its toolbars resize and the device rotates", async ({ page, browserName, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -43,28 +44,119 @@ test("the base profile fits the tablet browser while its toolbars resize and the
   }
 });
 
-test("a challenge starts at the base and can resume from the same button after reloading", async ({ page }) => {
+test("a challenge starts with its own kit, exits immediately and leaves a paused campaign intact", async ({ page }) => {
+  page.on("pageerror", error => { throw error; });
   await page.goto("/");
-  const start = page.locator("#baseView").getByRole("button", { name: "โหมดท้าทาย", exact: true });
-  await expect(start).toBeInViewport({ ratio: 0.99 });
-  await start.click();
-  const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
-  await expect(chooser).toBeVisible();
-  await chooser.getByRole("button", { name: "ปิด" }).click();
-  await expect(page.locator("#baseView")).toBeVisible();
-  await start.click();
-  await chooser.locator("#challengeList .challenge-card").filter({ hasText: "One Tower" }).getByRole("button").click();
-  await expect(chooser).toBeHidden();
-  await expect(page.locator("#battleView")).toBeVisible();
-  await expect(page.locator("#mode")).toContainText("One Tower");
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      wave: 34, best_wave: 51, money: 5000, diamonds: 85, tower_inventory: { coil: 3 },
+      challenge_progress: { no_upgrade: 24 },
+      placed_towers: [{ slotIndex: 0, type: "rapid", level: 4 }, { slotIndex: 1, type: "normal", level: 2 }],
+    }));
+  });
   await page.reload();
+  await page.locator("#deployBtn").click();
+  await page.locator("#startWaveBtn").click();
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await page.locator("#fieldReturn").click();
+  const paused = () => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return [localStorage.getItem("tvz_local_player"), state.waveTimeLeft, state.spawnElapsed,
+      state.zombiesPendingSpawn, state.zombies.map(z => [z.x, z.y, z.hp])];
+  });
+  const before = await paused();
+  const start = page.locator("#openChallengeBtn");
+  const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
   await start.click();
-  await expect(chooser.locator("#challengeStatus")).toContainText("One Tower");
-  await chooser.getByRole("button", { name: "เล่นโหมดท้าทายต่อ" }).click();
-  await expect(page.locator("#battleView")).toBeVisible();
-  await expect(page.locator("#mode")).toContainText("One Tower");
+  await chooser.getByRole("button", { name: "ปิด" }).click();
+  await start.click();
+  await chooser.getByRole("button", { name: "เล่น No Upgrade ระดับ 3" }).click();
+  await expect(chooser).toBeHidden();
+  await expect(page.locator("#mode")).toContainText("No Upgrade · ระดับ 3 · 0/11 เวฟ");
+  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#startWaveBtn")).toBeDisabled();
+  await page.locator("#quickBuildBtn").click();
+  await page.locator("#towerList button").first().click();
+  await selectFirstSlot(page);
+  await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
+  await page.locator("#popupCloseBtn").click();
+  await page.locator("#startWaveBtn").click();
+  await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  expect(await paused()).toEqual(before);
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wave")).toHaveText("34");
+  await expect(page.locator("#mode")).toBeEmpty();
+  await expect(page.locator("#waveThreat")).toBeVisible();
 });
 
+test("One Tower locks the first choice and reloading starts a fresh attempt", async ({ page }) => {
+  await page.goto("/");
+  const start = page.locator("#openChallengeBtn");
+  const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
+  await start.click();
+  await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
+  await page.locator("#quickBuildBtn").click();
+  await page.locator("#towerList button").first().click();
+  await page.locator("#quickBuildBtn").click();
+  await expect(page.locator("#towerList button:disabled")).toHaveCount(2);
+  await page.reload();
+  await start.click();
+  await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
+  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#wave")).toHaveText("01");
+});
+
+test("the final challenge wave returns to the mission board and pays exactly once", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#openChallengeBtn").click();
+  const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
+  await chooser.getByRole("button", { name: /เล่น Speedrun/ }).click();
+  await page.locator("#quickBuildBtn").click();
+  await page.locator("#towerList button").first().click();
+  await page.locator("#startWaveBtn").click();
+  await page.evaluate(async () => {
+    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
+    for (let n = 0; n < 10; n++) await clearWaveInstantFull();
+  });
+  await expect(chooser.locator(".mission-result")).toContainText("ผ่านภารกิจ · Speedrun");
+  await expect(chooser.locator(".mission-record").last()).toContainText("คะแนน");
+  await expect(chooser.getByRole("button", { name: "เล่น Speedrun ระดับ 2" })).toBeVisible();
+  await expect(chooser.getByRole("button", { name: "เล่น One Tower ระดับ 1" })).toBeVisible();
+  await chooser.getByRole("button", { name: "ปิด" }).click();
+  await expect(page.locator("#money")).toHaveText("1,900");
+  await expect(page.locator("#diamond")).toHaveText("10");
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#startWaveBtn")).toBeDisabled();
+  await expect(page.locator("#wave")).toHaveText("01");
+});
+
+test("the arena timer ends Speedrun mid-wave without retreating the campaign", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    wave: 7, best_wave: 9, challenge_progress: { speedrun: 24 },
+  })));
+  await page.reload();
+  await page.locator("#openChallengeBtn").click();
+  const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
+  await chooser.getByRole("button", { name: "เล่น Speedrun ระดับ 3" }).click();
+  await expect(page.locator("#mode")).toContainText("195 วิ");
+  await page.locator("#quickBuildBtn").click();
+  await page.locator("#towerList button").first().click();
+  await page.locator("#startWaveBtn").click();
+  await page.evaluate(async () => {
+    const { recordPlayTime } = await import("/scr/core/playTime.js");
+    for (let n = 0; n < 13; n++) recordPlayTime(15);
+  });
+  await expect(chooser.locator(".mission-result")).toContainText("หมดเวลาภารกิจ");
+  await chooser.getByRole("button", { name: "ปิด" }).click();
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wave")).toHaveText("07");
+});
 
 test("deploy waits for the decoded battlefield and reveals a painted first frame", async ({ page }) => {
   let releaseArtwork;

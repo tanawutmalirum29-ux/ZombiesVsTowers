@@ -55,6 +55,10 @@ export function drawInitialBattlefield() {
     drawMapTheme();
     drawSlots(ctx);
     for (const tower of state.towers) tower.draw(ctx);
+    if (!state.planning) {
+      drawZombiesLayer();
+      for (const projectile of [...state.bullets, ...state.zombieProjectiles]) projectile.draw(ctx);
+    }
   } finally {
     ctx.restore();
   }
@@ -69,6 +73,11 @@ function frame(time) {
   const dt = Math.min(elapsed, 0.1) * devState.GAME_SPEED;
   if (!state.planning) {
     recordPlayTime(Math.min(elapsed, 0.1));
+    const deadline = state.challengeSession?.timeLimitSeconds;
+    if (deadline && state.totalPlayTime >= deadline && !state.waveCompleting) {
+      failWave();
+      return;
+    }
     if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
       const needsAir = state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
@@ -135,6 +144,6 @@ function frame(time) {
   if (time >= nextHudUpdate) {
     nextHudUpdate = time + 120;
     updateUI();
-    if (!state.planning) refreshMechanicTips();
+    if (!state.planning && !state.challengeSession) refreshMechanicTips();
   }
 }

@@ -1,3 +1,4 @@
+import { icon } from "./gameIcons.js";
 import { expToNextLevel } from "../systems/waveScaling.js";
 // scr/ui/profileUI.js
 import { resetWave } from "../systems/waveController.js";
@@ -243,7 +244,7 @@ async function openPrestigePopup() {
   const pct = Math.round((info.moneyMultiplier - 1) * 100);
   overlay.innerHTML = `
     <div class="panel prestige-panel">
-      <h2>♻️ Prestige</h2>
+      <h2>${icon("rank")} Prestige</h2>
       <p>เกิดใหม่เพื่อเริ่มรอบการเล่นใหม่ พร้อมโบนัสถาวร</p>
       <div class="prestige-summary">
         <div>Prestige ปัจจุบัน <strong>${info.prestigeLevel}</strong></div>
@@ -251,7 +252,7 @@ async function openPrestigePopup() {
         <div>เวฟสูงสุดรอบนี้ <strong>${info.runBestWave} / ${info.requiredBestWave}</strong></div>
       </div>
       <div class="prestige-warning">
-        เริ่มที่เวฟ 1 ด้วยเงิน 100 และจบ Challenge ที่กำลังเล่น<br>
+        เริ่มที่เวฟ 1 ด้วยเงิน 100<br>
         ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร แต้มตู้ สกิน และสถิติสูงสุดตลอดชีพ
       </div>
       <div class="button-group">

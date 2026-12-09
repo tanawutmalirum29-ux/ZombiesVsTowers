@@ -47,3 +47,28 @@
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;
 }
+
+.ico.i-close, .ico.i-star, .ico.i-lock { mask: none; background: currentColor; }
+.ico.i-close {
+  width: .78em; height: .78em;
+  clip-path: polygon(14% 0, 50% 36%, 86% 0, 100% 14%, 64% 50%, 100% 86%, 86% 100%, 50% 64%, 14% 100%, 0 86%, 36% 50%, 0 14%);
+}
+.ico.i-star { clip-path: polygon(50% 0, 64% 32%, 100% 37%, 73% 62%, 81% 98%, 50% 79%, 19% 98%, 27% 62%, 0 37%, 36% 32%); }
+.ico.i-lock { position: relative; background: transparent; }
+.i-lock::before {
+  content: ""; position: absolute; inset: 2% 21% 41%; border: .13em solid currentColor;
+  border-radius: .32em .32em 0 0;
+}
+.i-lock::after {
+  content: ""; position: absolute; inset: 43% 8% 2%; background: currentColor; border-radius: .09em;
+  mask: radial-gradient(circle at 50% 45%, transparent .08em, #000 .1em);
+}
+.rarity-stars { display: inline-flex; gap: .08em; align-items: center; vertical-align: baseline; }
+.rarity-stars .star-empty { opacity: .25; }
+.rank-medal { --medal: #edc571; position: relative; display: inline-grid; place-items: center;
+  width: 1.65em; height: 1.65em; border-radius: 50%; border: 2px solid var(--medal);
+  background: #242921; color: var(--medal); font: 600 13px var(--font-mono); }
+.rank-medal::after { content: ""; position: absolute; top: 100%; width: 65%; height: .55em; background: var(--medal);
+  clip-path: polygon(0 0,100% 0,90% 100%,50% 60%,10% 100%); }
+.medal-2 { --medal: #c3cdd1; }
+.medal-3 { --medal: #cc9570; }

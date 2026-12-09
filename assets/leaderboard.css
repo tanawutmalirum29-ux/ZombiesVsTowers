@@ -89,9 +89,3 @@
   color: var(--ink-2);
   margin-bottom: 6px;
 }
-
-.challenge-board-loading {
-  color: var(--ink-2);
-  font-size: 12px;
-  margin-top: 8px;
-}

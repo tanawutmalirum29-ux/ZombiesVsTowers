@@ -3,7 +3,6 @@ import { expToNextLevel } from "./waveScaling.js";
 import { state } from "../core/state.js";
 import { playerData, savePlayerData } from "./playerData.js";
 
-export const damagePopups = [];
 
 export class DamagePopup {
   constructor(x, y, value, color = "#fff", type = "normal") {
@@ -56,10 +55,11 @@ const DAMAGE_COLORS = {
 
 export function spawnDamage(x, y, dmg, source) {
   const color = DAMAGE_COLORS[source] || "#fff";
-  damagePopups.push(new DamagePopup(x, y - 6, dmg, color, source));
+  state.effects.damage.push(new DamagePopup(x, y - 6, dmg, color, source));
 }
 
 export function updateDamagePopups(dt) {
+  const damagePopups = state.effects.damage;
   for (let i = damagePopups.length - 1; i >= 0; i--) {
     const p = damagePopups[i];
     p.update(dt);
@@ -68,7 +68,7 @@ export function updateDamagePopups(dt) {
 }
 
 export function drawDamagePopups(ctx) {
-  for (const p of damagePopups) p.draw(ctx);
+  for (const p of state.effects.damage) p.draw(ctx);
 }
 
 export function addExp(amount, onLevelUp) {

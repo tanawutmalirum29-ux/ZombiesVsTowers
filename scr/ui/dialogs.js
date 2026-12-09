@@ -2,15 +2,26 @@ import { flushPlayTime } from "../core/playTime.js";
 import { state } from "../core/state.js";
 
 const dialogSelector = ".overlay, .gacha-overlay, .gacha-result-popup, .gacha-info-popup, .evolve-overlay, .help-overlay, .confirm-overlay, .tower-skin-overlay, .zombie-overlay, #towerInspectPopup, #towerPopup";
-const focusable = "button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), [tabindex='0']";
+const focusable = "button:not(:disabled), a[href], summary, input:not(:disabled), select:not(:disabled), [tabindex='0']";
 const dismiss = "[data-dismiss], [aria-label='ปิด'], [id*='close' i], [id*='cancel' i], .tower-skin-close, .gacha-close-btn";
 
 // Titles and IDs are fixed strings supplied by the menu templates.
 export function dialogHeader(title, closeId) {
   return `<header class="menu-header">
     <h2>${title}</h2>
-    <button type="button" class="menu-close" id="${closeId}" aria-label="ปิด">×</button>
+    <button type="button" class="menu-close" id="${closeId}" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button>
   </header>`;
+}
+
+// Options come from the game's tower catalog and numbered slots.
+export function fieldSelect(label, name, options) {
+  const choices = options.map(({ value, text }, index) =>
+    `<label><input type="radio" name="${name}" value="${value}" ${index === 0 ? "checked" : ""}>${text}</label>`
+  ).join("");
+  return `<details class="field-select" id="${name}">
+    <summary><span>${label}</span><b>${options[0].text}</b></summary>
+    <div class="field-options" role="radiogroup" aria-label="${label}">${choices}</div>
+  </details>`;
 }
 
 export function initDialogs(onChange) {
@@ -75,11 +86,28 @@ export function initDialogs(onChange) {
       for (const node of record.addedNodes) watch(node);
     }
   }).observe(document.body, { childList: true });
+  document.addEventListener("change", event => {
+    const picker = event.target.closest(".field-select");
+    if (!picker) return;
+    picker.querySelector("summary b").textContent = event.target.parentElement.textContent;
+  });
+  document.addEventListener("click", event => {
+    const picker = event.target.closest(".field-select");
+    if (!picker || !event.target.matches("input[type=radio]")) return;
+    picker.open = false;
+    picker.querySelector("summary").focus({ preventScroll: true });
+  });
   document.addEventListener("keydown", event => {
     const top = stack.at(-1)?.element;
     if (!top) return;
     if (event.key === "Escape") {
       event.preventDefault();
+      const picker = event.target.closest(".field-select[open]");
+      if (picker) {
+        picker.open = false;
+        picker.querySelector("summary").focus();
+        return;
+      }
       top.querySelector(dismiss)?.click();
     } else if (event.key === "Tab") {
       const controls = [...top.querySelectorAll(focusable)].filter(el => el.getClientRects().length);

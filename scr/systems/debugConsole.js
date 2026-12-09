@@ -5,6 +5,8 @@
 // initDebugConsole() ทันทีตอนโมดูลโหลด (ไม่ต้องรอ DOMContentLoaded) เพื่อดัก error
 // ที่เกิดระหว่างโหลดโมดูลอื่นๆ ให้ได้มากที่สุด
 
+import { icon } from "../ui/gameIcons.js";
+
 const MAX_LOGS = 300;
 const logs = [];
 let panelEl, listEl, badgeEl, toggleBtn;
@@ -29,7 +31,8 @@ function ensureUI() {
 
   toggleBtn = document.createElement("button");
   toggleBtn.id = "debugConsoleToggle";
-  toggleBtn.textContent = "🐞";
+  toggleBtn.innerHTML = icon("gear");
+  toggleBtn.setAttribute("aria-label", "เปิดคอนโซลดีบัก");
   toggleBtn.style.cssText = `
     position: fixed; right: 10px; bottom: 10px; z-index: 99998;
     width: 40px; height: 40px; border-radius: 50%; border: none;
