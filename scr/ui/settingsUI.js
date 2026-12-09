@@ -1,4 +1,5 @@
 // scr/ui/settingsUI.js
+import { api } from "../systems/api.js";
 import { dialogHeader } from "./dialogs.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { resetMechanicTipFlags } from "./mechanicTipUI.js";
@@ -25,11 +26,30 @@ export function createSettingsPage() {
         <label class="setting-range"><span>เพลง</span><input type="range" id="settingMusicVolume" min="0" max="1" step="0.01"></label>
       </section>
 
+      ${api.getBalanceBackup() ? `<section class="settings-section">
+        <h3>เซฟก่อนปรับบาลานซ์</h3>
+        <p>ป้อมเดิมคงเลเวลไว้ คืนป้อมช่วงพักเพื่อย้ายค่าอัปได้ เครดิตจากเพชรเดิมใช้กับการอัปป้อมทุกชนิด</p>
+        <button class="settings-action" id="exportBalanceBackup">ดาวน์โหลดสำเนาเซฟเดิม</button>
+        <button class="settings-action" id="restoreBalanceBackup">กลับไปเล่นจากสำเนานี้</button>
+      </section>` : ""}
       <button class="settings-action" id="replayTutorialBtn"><i class="ico i-book"></i><b>ดูบทเรียนอีกครั้ง</b><i class="ico i-arrow"></i></button>
     </div>
   `;
   document.body.appendChild(overlay);
 
+  document.getElementById("exportBalanceBackup")?.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([api.getBalanceBackup()], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ZombiesVsTowers-before-ECON-B.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  document.getElementById("restoreBalanceBackup")?.addEventListener("click", () => {
+    if (!window.confirm("แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อนปรับบาลานซ์ แล้วเล่นต่อด้วยกติกาปัจจุบัน?")) return;
+    api.restoreBalanceBackup();
+    window.location.reload();
+  });
   document.getElementById("closeSettingsBtn").onclick = closeSettings;
   document.getElementById("replayTutorialBtn").onclick = () => {
     resetMechanicTipFlags();

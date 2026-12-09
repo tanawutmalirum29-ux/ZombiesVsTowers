@@ -32,12 +32,12 @@ for (const [key, expected] of Object.entries(expectedMove)) {
   check(ENEMY_BASE[key]?.type === expected, `"${key}" ต้องเป็นประเภท ${expected}`);
 }
 
-console.log("5) ทุกป้อมใหม่ต้องมี rarity ที่สมเหตุสมผล (1-100) และ cost/diamondCost อย่างใดอย่างหนึ่ง > 0");
+console.log("5) ทุกป้อมใหม่ต้องมี rarity ที่สมเหตุสมผล (1-100) และ มีราคาอัปเกรดด้วยเหรียญ");
 const NEW_TOWERS = ["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon"];
 for (const type of NEW_TOWERS) {
   const cfg = TOWER_TYPES[type];
   check(cfg.rarity > 0 && cfg.rarity <= 100, `"${type}" rarity ผิดปกติ: ${cfg.rarity}`);
-  check((cfg.cost > 0) !== (cfg.diamondCost > 0) || (cfg.cost === 0 && cfg.diamondCost > 0), `"${type}" cost/diamondCost ผิดปกติ`);
+  check((cfg.upgradeBudget || cfg.cost) > 0, `"${type}" งบอัปเกรดผิดปกติ`);
 }
 
 console.log("6) ซอมบี้ใหม่ทุกตัวต้องมี field ครบตามแพทเทิร์นเดิม (unlockWave/baseHp/hpGrowth/baseDmg/dmgGrowth/baseSpeed/speedMax/armorBase/armorPer10/countBase/countEvery/countMax)");

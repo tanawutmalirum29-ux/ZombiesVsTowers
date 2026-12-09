@@ -176,7 +176,7 @@ test("the wardrobe lists every field portrait and equips a single zombie variant
   await expect(page.locator("#zombieTypeName .i-ranged")).toBeVisible();
 });
 
-test("coin and gem drops use the wallet art, and target choices have distinct symbols", async ({ page }) => {
+test("kill rewards use the coin wallet art, and target choices have distinct symbols", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
@@ -187,24 +187,23 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
   expect(new Set(colors).size).toBe(2);
   await page.locator("#deployBtn").click();
   await selectFirstSlot(page);
-  await expect(page.locator("#popupUpgradeBtn .i-gem")).toBeVisible();
-  await expect(page.locator(".upgrade-price .currency-value")).toHaveCSS("color", colors[1]);
+  await expect(page.locator("#popupUpgradeBtn .i-coin")).toBeVisible();
+  await expect(page.locator(".upgrade-price .currency-value")).toHaveCSS("color", colors[0]);
   await expect(page.locator(".tower-readings dt .ico")).toHaveCount(4);
   const choices = page.locator(".tower-modes button");
   const symbols = await choices.evaluateAll(buttons => buttons.map(b => b.querySelector("i")?.className));
-  expect(new Set(symbols).size).toBe(6);
+  expect(new Set(symbols).size).toBe(7);
   const art = await page.locator(".tower-modes .ico, .tower-readings dt .ico").evaluateAll(icons =>
     icons.map(icon => [getComputedStyle(icon).backgroundImage, getComputedStyle(icon).backgroundPositionX, icon.offsetWidth]));
   expect(art.every(([image, , width]) => image.includes("field-icons.png") && width >= 24), JSON.stringify(art)).toBe(true);
-  expect(new Set(art.map(([, frame]) => frame)).size).toBe(10);
+  expect(new Set(art.map(([, frame]) => frame)).size).toBe(11);
   await page.locator('[data-priority="ground"]').click();
   await page.locator('[data-mode="maxHpHigh"]').click();
   await expect(page.locator('[data-priority="ground"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-mode="maxHpHigh"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
-  // Resolve a real scheduled enemy with a deterministic gem roll. Read the same
-  // kill's wallet delta and the UI before a second kill can change either.
+  // Read the credited kill and its pickup before a second kill changes the wallet.
   const drop = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { advanceSpawns } = await import("/scr/systems/waveController.js");
@@ -218,7 +217,6 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
     finally { Math.random = random; }
     await Promise.resolve();
     const popup = document.querySelector(".field-pickup-values");
-    const [coins, gems] = [...popup.children].map(el => el.getBoundingClientRect());
     const appearance = i => [getComputedStyle(i).backgroundImage, getComputedStyle(i).backgroundPositionX];
     return {
       credited: [state.money - before[0], state.diamonds - before[1]],
@@ -227,19 +225,18 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
       sprites: [...popup.querySelectorAll(".ico")].map(appearance),
       sizes: [...popup.querySelectorAll(".ico")].map(i => i.getBoundingClientRect().width),
       background: getComputedStyle(popup).backgroundColor,
-      separateRows: coins.bottom <= gems.top,
       wallet: [...document.querySelectorAll(".topbar .wallet .ico")].map(appearance),
       aligned: ["left", "top", "width", "height"].every(key => Math.abs(
         document.querySelector("#fieldLoot").getBoundingClientRect()[key] - document.querySelector("#game").getBoundingClientRect()[key]) < 1),
     };
   });
-  expect(drop.amounts).toEqual(drop.credited);
-  expect(drop.credited.every(n => n > 0)).toBe(true);
-  expect(drop.colors).toEqual(colors);
-  expect(drop.sprites).toEqual(drop.wallet);
-  expect(drop.sizes).toEqual([12, 12]);
+  expect(drop.credited[0]).toBeGreaterThan(0);
+  expect(drop.credited[1]).toBe(0);
+  expect(drop.amounts).toEqual([drop.credited[0]]);
+  expect(drop.colors).toEqual([colors[0]]);
+  expect(drop.sprites).toEqual([drop.wallet[0]]);
+  expect(drop.sizes).toEqual([12]);
   expect(drop.background).toBe("rgba(0, 0, 0, 0)");
-  expect(drop.separateRows).toBe(true);
   expect(drop.aligned).toBe(true);
 });
 
@@ -259,11 +256,11 @@ test("unaffordable upgrades and rewards retain the currency colours shown in the
     expect(await values.evaluateAll(nodes => [...new Set(nodes.map(n => getComputedStyle(n).color))])).toEqual([expected]);
   }
   await page.locator("#deployBtn").click();
-  for (const [slot, type] of ["credit", "crystals"].entries()) {
+  for (const slot of [0, 1]) {
     await selectSlot(page, slot);
     await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
     for (const section of [".upgrade-price", "#popupUpgradeBtn", "#popupShortfall"]) {
-      await verifyAmounts(page.locator(section), type, colours[slot]);
+      await verifyAmounts(page.locator(section), "credit", colours[0]);
     }
     await page.locator("#popupCloseBtn").click();
   }

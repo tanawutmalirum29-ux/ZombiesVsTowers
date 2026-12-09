@@ -2,7 +2,7 @@ import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
-import { ENEMY_BASE } from "../data/waveConfig.js";
+import { ENEMY_BASE, practiceWave } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
@@ -15,7 +15,7 @@ let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "startWaveBtn","practiceWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
@@ -68,11 +68,11 @@ export function updateUI() {
   const planningLimit = state.planning && session?.timeLimitSeconds;
   ui.waveClock.hidden = state.planning && !planningLimit;
   ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
-  write(ui.timeLabel, planningLimit ? "เวลาต่อเวฟ" : state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
+  write(ui.timeLabel, planningLimit ? "เวลาต่อเวฟ" : state.wavePrepping ? "เวฟถัดไปใน" : state.overtime ? "เวลาต่อพิเศษ" : "เวลาที่เหลือ");
   const deadline = session?.waveDeadline;
   const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
   write(ui.time, Math.ceil(Math.max(0, planningLimit || waveRemaining)));
-  write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
+  write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : state.overtime ? "เก็บศัตรูชุดสุดท้าย" : "กำลังป้องกันฐาน");
   const challenge = CHALLENGES[session?.id];
   write(ui.mode, challenge ? `#${session.wavesCompleted}` : "");
   const stackLabel = challenge ? `${challenge.name} · ผ่านรอบนี้ ${session.wavesCompleted} เลเวล` : "";
@@ -90,6 +90,10 @@ export function updateUI() {
   write(ui.battleAdvisorText, prepareAir
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
     : "");
+  const practice = practiceWave(state.wave);
+  ui.practiceWaveBtn.hidden = !state.planning || Boolean(session) || !practice;
+  ui.practiceWaveBtn.disabled = !state.towers.length;
+  write(ui.practiceWaveBtn, `ฝึกเวฟ ${practice} เพื่อเก็บเสบียง`);
   ui.startWaveBtn.hidden = !state.planning;
   ui.startWaveBtn.disabled = !state.towers.length;
   for (const slot of state.buildSlots) {

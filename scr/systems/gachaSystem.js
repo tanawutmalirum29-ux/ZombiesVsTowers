@@ -1,12 +1,10 @@
 // src/systems/gachaSystem.js
-import { GACHA_POOLS } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
 
 // ใช้แค่โชว์ "ไฮไลต์" บนการ์ดกาชา (การสุ่มจริงเกิดที่ server เท่านั้น)
-export function getBestTowerInPool(poolKey) {
-  const pool = GACHA_POOLS[poolKey];
+export function getBestTowerInPool(pool) {
   if (!pool) return null;
 
   let best = null;
@@ -36,6 +34,13 @@ export async function rollGacha(poolKey, amount = 1, options) {
 
 export async function exchangeTower(poolKey, type) {
   const result = await api.exchangeTower(poolKey, type);
+  applyFullGameData(result.state);
+  saveGame();
+}
+
+
+export async function recruitTower(poolKey, type) {
+  const result = await api.recruitTower(poolKey, type);
   applyFullGameData(result.state);
   saveGame();
 }

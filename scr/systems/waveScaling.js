@@ -31,9 +31,9 @@ export function getEnemyStats(key, wave) {
   // ทำให้ regen ยังมีน้ำหนักสัมพัทธ์ใกล้เคียงเดิมไปเรื่อยๆ ไม่ต้องมีสูตรเพิ่มอีกชั้น
   const regenPercent = cfg.regenPercent || 0;
   const stats = { hp, damage, speed, armor, regenPercent };
-  const { start, peak, end } = CORE_WAVE_CURVE;
-  if (wave > start && wave < end) {
-    const weight = wave <= peak ? (wave - start) / (peak - start) : (end - wave) / (end - peak);
+  const { start, peak } = CORE_WAVE_CURVE;
+  if (wave > start) {
+    const weight = Math.min(1, (wave - start) / (peak - start));
     const target = key.startsWith("boss_") ? CORE_WAVE_CURVE.boss : CORE_WAVE_CURVE.enemy;
     stats.hp *= 1 + (target.hp - 1) * weight;
     stats.damage *= 1 + (target.damage - 1) * weight;

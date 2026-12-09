@@ -241,12 +241,12 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await expect(page.locator("#inspectTitle")).toContainText("Lv.3");
   await page.locator("#popupSellBtn").click();
   await expect(page.locator("#sellConfirmPopup")).toContainText("เลเวล 1");
-  await expect(page.locator("#sellConfirmPopup")).toContainText("20 เหรียญ จะไม่คืน");
+  await expect(page.locator("#sellConfirmPopup")).toContainText("ได้รับค่าอัปคืนเต็มจำนวน 20 เหรียญ");
 });
 
-test("first diamond choice and a 40-point exchange work through the supply screen", async ({ page }) => {
+test("first diamond choice and a five-point exchange work through the supply screen", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    diamonds: 40, first_diamond_used: false, supply_points: { diamond: 39 },
+    best_wave: 61, diamonds: 40, first_diamond_used: false, supply_points: { diamond: 4 },
   })));
   await page.reload();
   await page.locator("#gachaBtn").click();
@@ -324,19 +324,19 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   const recap = page.locator("#waveRewards");
   await expect(panel).toBeVisible();
   await expect(recap).toContainText("เวฟ 10 · ฆ่าศัตรูได้");
-  await expect(recap).toContainText("โบนัสบอสครั้งแรก +5 เพชร");
+  await expect(recap).toContainText("รางวัลผ่านครั้งแรก +20 เพชร");
   const expectedTotal = await panel.locator(".wave-preview-count").evaluateAll(counts =>
     counts.reduce((sum, el) => sum + Number(el.textContent.slice(1)), 0));
   await expect(recap).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("#game")).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(page.locator("#waveClock")).toBeHidden();
+  await page.locator("#startWaveBtn").click();
   await page.waitForFunction(() => window.resumeWaveStart !== undefined);
   await expect(panel).toBeHidden();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator("#wave")).toHaveText("11");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 3]]);
-  const [duration] = await page.evaluate(() => window.previewDurations);
-  expect(duration).toBeGreaterThan(2800);
-  expect(duration).toBeLessThan(3700);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 60]]);
   await page.evaluate(() => window.resumeWaveStart());
   await expect(page.locator("#zombieLeft")).toHaveText(String(expectedTotal));
   await eliminateWave(true);
@@ -345,7 +345,7 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await eliminateWave();
   await expect(page.locator("#wave")).toHaveText("12");
   await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 3], [12, 3]]);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 60], [12, 3]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
   await page.locator("#mechanicTipCloseBtn").click();
@@ -366,8 +366,69 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
     const { state } = await import("/scr/core/state.js");
     state.waveTimeLeft = 0;
   });
-  await expect(page.locator("#wave")).toHaveText("07");
+  await expect(page.locator("#wave")).toHaveText("12");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   await expect(panel).toBeHidden();
-  await expect(recap).toBeHidden();
+  await expect(recap).toContainText("หมดเวลาเวฟ 12");
+});
+
+test("a boss reward can be claimed, equipped, crafted and repurposed on a reloaded board", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 1, wave: 11, best_wave: 11,
+      placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }],
+      modules: { stock: {}, parts: 10, offers: [{ wave: 10, choices: ["payload", "repair", "optics"] }] },
+    }));
+  });
+  await page.reload();
+  await page.locator('[data-action="modules"]').click();
+  await page.locator('[data-claim="payload"]').click();
+  await page.locator('[data-craft="payload"]').click();
+  await page.locator('[data-salvage="payload"]').click();
+  await expect(page.locator(".module-stock")).toContainText("ชิ้นส่วนที่มี 2");
+  await page.locator("#closeModuleWorkshop").click();
+  await page.locator("#deployBtn").click();
+  await selectSlot(page, 0);
+  await page.locator(".tower-modules summary").click();
+  await page.locator('[data-module-slot="attack"]').selectOption("payload");
+  await expect(page.locator(".tower-modules summary")).toContainText("1/2");
+  await page.locator('[data-mode="bossFirst"]').click();
+  await page.locator(".formation-controls summary").click();
+  await page.locator("[data-move-to]").selectOption("1");
+  await page.locator("[data-move-tower]").click();
+  await expect(page.locator(".formation-controls summary")).toContainText("ช่อง 2");
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await selectSlot(page, 1);
+  await expect(page.locator('[data-mode="bossFirst"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator(".tower-modules summary").click();
+  await expect(page.locator('[data-module-slot="attack"]')).toHaveValue("payload");
+  await page.locator("#popupCloseBtn").click();
+  await page.locator("#startWaveBtn").click();
+  await selectSlot(page, 1);
+  await expect(page.locator("#popupSellBtn")).toBeDisabled();
+  await page.locator(".tower-modules summary").click();
+  await expect(page.locator('[data-module-slot="attack"]')).toBeDisabled();
+});
+
+test("a campaign wave with two survivors receives a single five-second finish", async ({ page }) => {
+  await page.locator("#deployBtn").click();
+  await page.locator("#quickBuildBtn").click();
+  await page.locator("#towerList button").first().click();
+  await page.locator("#startWaveBtn").click();
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { advanceSpawns } = await import("/scr/systems/waveController.js");
+    advanceSpawns(60);
+    state.zombies[0].hp = 0;
+    state.towers[0].cooldown = 60;
+    state.waveTimeLeft = .01;
+  });
+  await expect(page.locator("#timeLabel")).toHaveText("เวลาต่อพิเศษ");
+  await expect(page.locator("#zombieLeft")).toHaveText("2");
+  await page.evaluate(async () => { (await import("/scr/core/state.js")).state.waveTimeLeft = .01; });
+  await expect(page.locator("#waveRewards")).toContainText("หมดเวลาเวฟ 1 · ป้อมพัง 0 ครั้ง");
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(page.locator("#wave")).toHaveText("01");
 });

@@ -176,12 +176,13 @@ test("scout waves, the first boss and long queues use the live wave settings", a
     assert.equal(groups.reduce((sum, group) => sum + group.count, 0), 3);
   }
   const first = generateWave(10).enemies.find(group => group.isBoss);
-  assert.deepEqual([first.hp, first.armor, first.damage], [1000, 4, 22]);
+  assert.deepEqual([first.hp, first.armor, first.damage], [900, 3, 20]);
   assert.ok(generateWave(20).enemies.find(group => group.isBoss).hp > first.hp);
   for (const wave of [1, 30, 100, 150, 180, 300]) {
     const enemies = generateWave(wave).enemies;
     const schedule = buildSpawnSchedule(wave, enemies);
     assert.equal(schedule[0].at, 0);
+    if (wave >= 100) assert.equal(schedule.find(entry => entry.enemy.isBoss).at, 10);
     assert.ok(schedule.at(-1).at <= LAST_SPAWN_TIME);
     assert.ok(schedule.every((entry, i) => !i || schedule[i - 1].at < entry.at));
     for (const [groupIndex, enemy] of enemies.entries()) {
@@ -198,7 +199,7 @@ test("scout waves, the first boss and long queues use the live wave settings", a
   }
 });
 
-test("enemy stats grow across the Prestige curve and match endless scaling from 150", async () => {
+test("enemy stats grow across the Prestige curve and retain the peak adjustment beyond wave 100", async () => {
   const { ENEMY_BASE } = await import("../scr/data/waveConfig.js");
   const { getEnemyStats } = await import("../scr/systems/waveScaling.js");
   for (const [key, cfg] of Object.entries(ENEMY_BASE)) {
@@ -207,7 +208,11 @@ test("enemy stats grow across the Prestige curve and match endless scaling from 
       const stats = getEnemyStats(key, wave);
       assert.ok(stats.hp > previous.hp, key + " HP at " + wave);
       assert.ok(stats.damage > previous.damage, key + " damage at " + wave);
-      if (wave >= 150) assert.equal(stats.hp, cfg.baseHp * cfg.hpGrowth ** wave);
+      if (wave >= 100) {
+        const boss = key.startsWith("boss_");
+        assert.ok(Math.abs(stats.hp / (cfg.baseHp * cfg.hpGrowth ** wave) - (boss ? .36 : .55)) < 1e-12);
+        assert.ok(Math.abs(stats.damage / (cfg.baseDmg * cfg.dmgGrowth ** wave) - (boss ? .60 : .75)) < 1e-12);
+      }
       previous = stats;
     }
   }
@@ -219,9 +224,12 @@ test("boss rewards and the wave recap survive partial credits and pay the bonus 
   const { enemies } = await api.startWave();
   const firstKill = await api.killZombie(0);
   const result = await api.completeWave();
-  assert.equal(result.firstClearDiamonds, 5);
-  assert.equal(result.state.diamonds, result.waveLoot.diamonds + 5);
-  assert.equal(result.state.money - 100, result.waveLoot.money);
+  assert.equal(result.firstClearDiamonds, 20);
+  assert.equal(result.waveLoot.diamonds, 0);
+  assert.equal(firstKill.rewardDiamonds, 0);
+  assert.equal(result.state.diamonds, 20);
+  assert.equal(result.firstClearGold, 300);
+  assert.equal(result.state.money - 100, result.waveLoot.money + 300);
   assert.equal(firstKill.rewardExp + result.rewardExp, result.waveLoot.exp);
   assert.equal(result.state.totalZombiesKilled, enemies.reduce((sum, group) => sum + group.count, 0));
   await assert.rejects(api.completeWave());
@@ -229,22 +237,27 @@ test("boss rewards and the wave recap survive partial credits and pay the bonus 
     await api.startWave();
     await api.completeWave();
   }
-  assert.equal((await api.failWave()).state.wave, 10);
-  assert.equal((await api.startWave()).wave, 10);
-  assert.equal((await api.completeWave()).firstClearDiamonds, 0);
+  await api.startWave();
+  assert.equal((await api.failWave()).state.wave, 15);
+  assert.equal((await api.startWave({ practice: true })).wave, 10);
+  const replay = await api.completeWave();
+  assert.equal(replay.firstClearDiamonds, 0);
+  assert.equal(replay.state.wave, 15);
+  await api.startWave();
+  assert.equal((await api.completeWave()).firstClearDiamonds, 4);
 });
 
-test("a defeat retreats five waves with a floor of one and retains credited loot", async () => {
-  for (const [wave, destination] of [[1, 1], [4, 1], [6, 1], [17, 12]]) {
+test("a defeat retries the same wave and retains credited loot", async () => {
+  for (const wave of [1, 4, 6, 17]) {
     seedRow({ wave, best_wave: 30, challenge_session: { id: "one_tower", wavesCompleted: 1 } });
     await api.startWave();
     const kill = await api.killZombie(0);
     const defeat = await api.failWave();
-    assert.equal(defeat.state.wave, destination);
+    assert.equal(defeat.state.wave, wave);
     assert.equal(defeat.state.money, kill.state.money);
     assert.equal(defeat.state.playerData.bestWave, 30);
     assert.equal(defeat.state.playerData.challengeSession, null);
-    assert.equal((await api.getState()).wave, destination);
+    assert.equal((await api.getState()).wave, wave);
     await assert.rejects(api.completeWave());
   }
 });
@@ -279,13 +292,13 @@ test("frontier odds, optional first diamond exchange and banner points agree wit
   const pool = GACHA_POOLS.frontier;
   const heavy = ["artillery", "seismic", "breacher"].reduce((sum, type) => sum + poolChance(pool, type), 0);
   assert.ok(heavy > 42 && heavy < 43);
-  seedRow({ diamonds: 2000, money: 5200 });
+  seedRow({ best_wave: 61, diamonds: 2000, money: 5200 });
   const draw = await api.rollGacha("diamond", 10, { swapFirstHealer: true });
   assert.deepEqual(draw.results, ["diamond_cannon", ...Array(9).fill("healer")]);
   assert.deepEqual(draw.state.playerData.supplyPoints, { diamond: 10 });
   const again = await api.rollGacha("diamond", 1, { swapFirstHealer: true });
   assert.deepEqual(again.results, ["healer"]);
-  for (let i = 0; i < 3; i++) await api.rollGacha("diamond", 10);
+  await api.exchangeTower("diamond", "healer");
   await api.rollGacha("money_high", 1);
   await assert.rejects(api.exchangeTower("money_high", "vanguard"));
   await assert.rejects(api.exchangeTower("diamond", "vanguard"));
@@ -293,9 +306,9 @@ test("frontier odds, optional first diamond exchange and banner points agree wit
   assert.equal(claimed.towerInventory.pomegranate_storm, 1);
   assert.deepEqual(claimed.playerData.supplyPoints, { diamond: 1, money_high: 1 });
   await assert.rejects(api.exchangeTower("diamond", "pomegranate_storm"));
-  seedRow({ diamonds: 40 });
+  seedRow({ best_wave: 61, diamonds: 40 });
   assert.deepEqual((await api.rollGacha("diamond", 1)).results, ["healer"]);
-  seedRow({ diamonds: 40, tower_inventory: { diamond_cannon_evo1: 1 } });
+  seedRow({ best_wave: 61, diamonds: 40, tower_inventory: { diamond_cannon_evo1: 1 } });
   assert.deepEqual((await api.rollGacha("diamond", 1, { swapFirstHealer: true })).results, ["healer"]);
   rng.mock.mockImplementation(() => 0.6);
   seedRow({ money: 2000 });
@@ -640,4 +653,243 @@ test("walkers animate on entering and wandering, planted feet stop and flyers ke
   flyer.update(.05);
   assert.equal(flyer.moving, false);
   assert.ok(flyer.animTime > hover);
+});
+
+test("ECON-B unlocks and renormalizes the same pool that issues rolls and exchanges", async () => {
+  const { availablePool, poolChance } = await import("../scr/data/gachaPools.js");
+  seedRow({ wave: 20, best_wave: 20, diamonds: 40, supply_points: { diamond: 5 } });
+  await assert.rejects(api.rollGacha("diamond", 1));
+  await assert.rejects(api.exchangeTower("diamond", "diamond_cannon"));
+  for (const [wave, weights] of [[21, [35, 30]], [41, [35, 30, 20]], [61, [35, 30, 20, 15]]]) {
+    const pool = availablePool("diamond", wave);
+    assert.equal(pool.towers.length, weights.length);
+    pool.towers.forEach((type, i) => assert.equal(poolChance(pool, type), 100 * weights[i] / weights.reduce((a,b) => a+b)));
+  }
+  seedRow({ wave: 1, best_wave: 21, supply_points: { diamond: 5 } });
+  await assert.rejects(api.exchangeTower("diamond", "prism_cannon"));
+  assert.equal((await api.exchangeTower("diamond", "healer")).state.playerData.supplyPoints.diamond, 0);
+  saved.clear();
+  const drawAt = [];
+  let fifth;
+  for (let wave = 1; wave <= 100; wave++) {
+    await api.startWave();
+    const result = await api.completeWave();
+    if (result.state.diamonds >= 40) {
+      drawAt.push(wave);
+      await api.rollGacha("diamond", 1);
+      if (drawAt.length === 5) fifth = await api.exchangeTower("diamond", "pomegranate_storm");
+    }
+  }
+  assert.deepEqual(drawAt, [20, 40, 50, 70, 90, 100]);
+  assert.ok(fifth.state.towerInventory.pomegranate_storm > 0);
+  await api.prestige();
+  for (let wave = 1; wave <= 20; wave++) {
+    await api.startWave();
+    const result = await api.completeWave();
+    assert.equal(result.firstClearDiamonds, 0);
+    assert.equal(result.state.diamonds, 0);
+  }
+});
+
+test("old diamond levels transfer as upgrade credit and gold refunds retain their source", async () => {
+  const { investmentAtLevel, upgradePrice } = await import("../scr/data/towerUpgrades.js");
+  seedRow({ money: 37, diamonds: 9, tower_inventory: { normal: 1 },
+    placed_towers: [{ type: "diamond_cannon", slotIndex: 2, level: 5, totalInvest: 150 }] });
+  const original = saved.get("tvz_local_player");
+  const row = await api.getState();
+  assert.equal(api.getBalanceBackup(), original);
+  assert.equal(investmentAtLevel("diamond_cannon", 5), 8000);
+  assert.equal(investmentAtLevel("diamond_cannon_evo1", 5), 8000);
+  assert.equal(investmentAtLevel("diamond_cannon_evo1", 10), 12000);
+  for (const [type, level, budget] of [["healer",5,6000], ["prism_cannon",6,14000], ["pomegranate_storm",10,18000]]) {
+    assert.equal(investmentAtLevel(type, level), budget);
+  }
+  assert.equal(row.placedTowers[0].level, 5);
+  await api.startWave();
+  await assert.rejects(api.sellTower(2));
+  await api.failWave();
+  const stored = (await api.sellTower(2)).state;
+  assert.deepEqual([stored.money, stored.diamonds, stored.playerData.upgradeCredit], [37, 9, 8000]);
+  await api.placeTower("normal", 2);
+  let upgraded = (await api.upgradeTower(2)).state;
+  assert.equal(upgraded.playerData.upgradeCredit, 8000 - upgradePrice("normal",1));
+  assert.equal(upgraded.money, 37);
+  assert.equal((await api.sellTower(2)).state.playerData.upgradeCredit, 8000);
+  await api.placeTower("diamond_cannon", 2);
+  for (let level = 1; level < 5; level++) upgraded = (await api.upgradeTower(2)).state;
+  assert.deepEqual([upgraded.money, upgraded.diamonds, upgraded.playerData.upgradeCredit], [37, 9, 0]);
+  assert.equal(api.getBalanceBackup(), original);
+  api.restoreBalanceBackup();
+  assert.equal(saved.get("tvz_local_player"), original);
+  assert.equal((await api.getState()).placedTowers[0].creditInvest, 8000);
+});
+
+test("boss-first and highest-HP select independently and a manual focus still wins", async () => {
+  const { getTowerTarget, Tower } = await import("../scr/entities/Tower.js");
+  const tower = new Tower(0, 0, "normal");
+  const minion = { x: 10, y: 0, moveType: "ground", hp: 120, maxHp: 150 };
+  const boss = { ...minion, isBoss: true, maxHp: 1000 };
+  state.zombies = [minion, boss];
+  for (const mode of ["maxHpHigh", "bossFirst"]) {
+    tower.targetMode = mode;
+    assert.equal(getTowerTarget(tower), boss);
+  }
+  boss.maxHp = 125;
+  assert.equal(getTowerTarget(tower), boss);
+  tower.targetMode = "maxHpHigh";
+  assert.equal(getTowerTarget(tower), minion);
+  tower.targetMode = "bossFirst";
+  state.focusedZombie = minion;
+  assert.equal(getTowerTarget(tower), minion);
+  state.focusedZombie = null;
+  boss.moveType = "air";
+  assert.equal(getTowerTarget(tower), minion);
+});
+
+test("gold specialists, daily diamonds and arena bosses follow their displayed prices", async () => {
+  const { selectDailyQuests } = await import("../scr/data/dailyQuests.js");
+  const { DAILY_LOGIN_REWARDS } = await import("../scr/data/dailyRewards.js");
+  for (const day of DAILY_LOGIN_REWARDS) {
+    const quests = selectDailyQuests(1, "2026-12-0" + day.day);
+    assert.equal(day.diamonds + quests.reduce((n, quest) => n + quest.reward.diamonds, 0), 2);
+  }
+  for (const level of [1, 10, 20, 300]) assert.equal(getChallengeDefinition("speedrun", level).rewardDiamonds, level % 10 ? 0 : 2);
+  await assert.rejects(api.recruitTower("money_basic", "pomegranate_storm"));
+  const result = (await api.recruitTower("money_basic", "soldier")).state;
+  assert.deepEqual([result.money, result.towerInventory.soldier], [10, 1]);
+  await assert.rejects(api.recruitTower("money_basic", "soldier"));
+});
+
+test("boss module choices persist; revisits and Prestige pay parts without duplicating offers", async () => {
+  seedRow({ wave: 100, best_wave: 100, money: 20, diamonds: 5 });
+  await api.startWave();
+  const clear = await api.completeWave();
+  const [offer] = clear.state.playerData.modules.offers;
+  assert.equal(offer.wave, 100);
+  assert.equal(new Set(offer.choices).size, 3);
+  assert.equal(clear.moduleParts, 3);
+  assert.deepEqual((await api.getState()).playerData.modules.offers, [offer]);
+  await api.startWave({ practice: true });
+  await api.failWave();
+  assert.equal((await api.getState()).playerData.modules.parts, 3);
+  await api.startWave({ practice: true });
+  const practice = await api.completeWave();
+  assert.deepEqual([practice.firstClearDiamonds, practice.moduleParts, practice.state.wave], [0, 2, 101]);
+  const [id] = offer.choices;
+  await api.claimBossModule(100, id);
+  await assert.rejects(api.claimBossModule(100, id));
+  const before = (await api.getState()).playerData.modules;
+  assert.deepEqual((await api.prestige()).state.playerData.modules, before);
+});
+
+test("module stocks, two-slot effects, costs and health survive upgrades, unequipping, storage and reload", async () => {
+  const { upgradePrice } = await import("../scr/data/towerUpgrades.js");
+  seedRow({ balance_version: 1, money: 20000, diamonds: 17,
+    modules: { stock: { payload: 2, plating: 1 }, parts: 10, offers: [] },
+    placed_towers: [{ type: "diamond_cannon", slotIndex: 0, level: 1, totalInvest: 0 }] });
+  applyFullGameData(await api.getState());
+  const tower = state.towers[0];
+  tower.hp = tower.maxHp / 4;
+  tower.cooldown = .85;
+  applyFullGameData((await api.equipModule(0, "attack", "payload")).state);
+  applyFullGameData((await api.equipModule(0, "utility", "plating")).state);
+  assert.equal(tower.damage, TOWER_TYPES.diamond_cannon.damage * 1.12);
+  assert.equal(tower.hp / tower.maxHp, .25);
+  assert.equal(tower.maxHp, TOWER_TYPES.diamond_cannon.hp * 1.2);
+  await assert.rejects(api.equipModule(0, "attack", "plating"));
+  assert.equal((await api.salvageModule("payload")).state.playerData.modules.parts, 12);
+  await assert.rejects(api.salvageModule("payload"));
+  const craft = (await api.craftModule("hunter")).state;
+  assert.deepEqual([craft.playerData.modules.parts, craft.diamonds], [2, 17]);
+  await assert.rejects(api.craftModule("loader"));
+  await api.startWave();
+  await assert.rejects(api.equipModule(0, "attack", "hunter"));
+  const upgraded = (await api.upgradeTower(0)).state;
+  assert.deepEqual([upgraded.money, upgraded.diamonds], [20000 - upgradePrice("diamond_cannon", 1), 17]);
+  applyFullGameData(upgraded);
+  assert.equal(tower.hp / tower.maxHp, .25);
+  assert.equal(tower.cooldown, .85);
+  await api.failWave();
+  const swapped = (await api.equipModule(0, "attack", "hunter")).state;
+  applyFullGameData(swapped);
+  assert.deepEqual(swapped.playerData.modules.stock, { payload: 1, plating: 0, hunter: 0 });
+  assert.equal(tower.modules.utility, "plating");
+  const damage = tower.damage;
+  assert.equal(tower.bossDamageFactor, 1.2 / .95);
+  state.towers.length = 0;
+  applyFullGameData(await api.getState());
+  assert.equal(state.towers[0].damage, damage);
+  const returned = (await api.sellTower(0)).state;
+  assert.deepEqual(returned.playerData.modules.stock, { payload: 1, plating: 1, hunter: 1 });
+  assert.equal(returned.money, 20000);
+  await api.startChallenge("one_tower");
+  try {
+    await api.placeTower("diamond_cannon", 0);
+    await assert.rejects(api.equipModule(0, "attack", "hunter"));
+    await assert.rejects(api.craftModule("hunter"));
+  } finally { await api.exitChallenge(); }
+});
+
+test("a hunter chain adjusts damage per target without compounding the boss bonus or striking twice", () => {
+  const make = (x, isBoss) => ({ x, y: 0, type: "ground", hp: 1000, armor: 0, isBoss });
+  const targets = [make(10, true), make(20, false), make(30, true), make(40, false), make(50, false)];
+  state.zombies = targets;
+  const bolt = new LightningBullet(0, 0, targets[0], 95, TOWER_TYPES.pomegranate_storm, "#fff", null, 1.2 / .95);
+  assert.equal(bolt.hitTargets.length, 4);
+  assert.deepEqual(targets.map(t => 1000 - t.hp), [120, 95 * .75, 120 * .75 ** 2, 95 * .75 ** 3, 0]);
+});
+
+test("repositioning two deployed copies transfers their level, aim, modules and live state together", async () => {
+  const { moveTower } = await import("../scr/systems/towerSystem.js");
+  seedRow({ balance_version: 1, placed_towers: [
+    { type: "soldier", slotIndex: 1, level: 5, totalInvest: 280, modules: { utility: "plating" }, targetMode: "bossFirst" },
+    { type: "soldier", slotIndex: 5, level: 2, totalInvest: 45 },
+  ] });
+  applyFullGameData(await api.getState());
+  const first = state.buildSlots[1].towerRef;
+  const second = state.buildSlots[5].towerRef;
+  first.hp = 51; first.cooldown = .42;
+  await moveTower(1, 5);
+  assert.equal(state.buildSlots[5].towerRef, first);
+  assert.equal(state.buildSlots[1].towerRef, second);
+  assert.deepEqual([first.hp, first.cooldown, first.level, first.modules.utility], [51, .42, 5, "plating"]);
+  await moveTower(5, 0);
+  assert.equal(state.buildSlots[0].towerRef, first);
+  assert.equal(state.buildSlots[5].occupied, false);
+  await api.startWave();
+  await assert.rejects(api.moveTower(0, 5));
+  const persisted = (await api.getState({ restartWave: true })).placedTowers.find(t => t.slotIndex === 0);
+  assert.deepEqual([persisted.level, persisted.targetMode, persisted.modules.utility], [5, "bossFirst", "plating"]);
+});
+
+test("a legacy client snapshot can recover the roster when the primary slot is missing", async () => {
+  const mirror = JSON.stringify({ money: 271, diamonds: 18, wave: 32, totalZombiesKilled: 200,
+    towerInventory: { healer: 1 }, placedTowers: [{ slotIndex: 2, type: "prism_cannon", level: 4, totalInvest: 400 }],
+    playerData: { name: "เดิม", bestWave: 51, supplyPoints: { diamond: 3 } } });
+  saved.set("tvz_fullsave", mirror);
+  const row = await api.getState({ restartWave: true });
+  assert.deepEqual([row.money, row.diamonds, row.wave, row.playerData.bestWave], [271, 18, 32, 51]);
+  assert.equal(row.placedTowers[0].level, 4);
+  assert.ok(row.placedTowers[0].creditInvest > 400);
+  assert.deepEqual(row.playerData.supplyPoints, { diamond: 3 });
+  assert.equal(api.getBalanceBackup(), mirror);
+  api.restoreBalanceBackup();
+  assert.deepEqual(await api.getState(), row);
+});
+
+test("the wave 300 boss exceeds even an uninterrupted all-critical, all-execute, ten-tower upper bound", async () => {
+  const { OVERTIME_SECONDS, WAVE_TIME_LIMIT } = await import("../scr/core/state.js");
+  const { BONUS_CAP } = await import("../scr/data/modules.js");
+  const { generateWave } = await import("../scr/systems/waveGenerator.js");
+  const { Tower } = await import("../scr/entities/Tower.js");
+  const { setTowerStats } = await import("../scr/data/towerUpgrades.js");
+  const seconds = WAVE_TIME_LIMIT + OVERTIME_SECONDS;
+  const bounds = Object.keys(TOWER_TYPES).map(type => {
+    const tower = new Tower(0, 0, type);
+    setTowerStats(tower, tower.getMaxLevel());
+    const shots = 1 + Math.floor(seconds * (1 + BONUS_CAP.speed) / tower.cooldownMax);
+    return shots * tower.damage * (1 + BONUS_CAP.damage) * tower.critDamage * (1 + tower.executeBonus);
+  });
+  const boss = generateWave(300).enemies.find(z => z.isBoss);
+  assert.ok(10 * Math.max(...bounds) < boss.hp);
 });

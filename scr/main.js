@@ -8,12 +8,13 @@ import { getMapTheme, loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
-import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards } from "./ui/wavePreviewUI.js";
+import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "./ui/wavePreviewUI.js";
 import { ensurePlayerDataShape, loadPlayerData, playerData } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
 import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
 import { api } from "./systems/api.js";
+import { openModuleWorkshop } from "./ui/moduleUI.js";
 import { initGachaUI, openGachaPage } from "./ui/gachaUI.js";
 import { closeProfilePage, createProfilePage, openProfilePage, refreshProfileUI } from "./ui/profileUI.js";
 import { openEvolvePage } from "./ui/evolveUI.js";
@@ -127,9 +128,11 @@ async function switchView(battle, mission = null) {
         applyFullGameData(result.state);
       }
       const rewards = state.lastWaveRewards;
+      const defeat = state.lastWaveDefeat;
       hideWavePreview();
-      if (rewards) showWaveRewards(rewards.wave, rewards.loot, rewards.bonus, rewards.challengeClear);
-      if (state.wavePrepping) showWavePreview();
+      if (rewards) showWaveRewards(rewards);
+      if (defeat) showWaveDefeat(defeat);
+      if (state.wavePrepping || (state.planning && state.nextWavePreview.length)) showWavePreview();
       // Paint before removing hidden. This also works when the RAF is paused by a dialog.
       // Retain the last complete frame when resuming a live battle.
       if (displayedMap !== map || state.planning) drawInitialBattlefield();
@@ -195,6 +198,7 @@ function initControls() {
     gacha: openGachaPage,
     quests: openDailyQuestPage,
     evolve: openEvolvePage,
+    modules: () => openModuleWorkshop(),
     daily: openDailyRewardPage,
   };
   for (const button of document.querySelectorAll("[data-action]")) {
@@ -217,6 +221,9 @@ function initControls() {
     const free = state.buildSlots.find(slot => !slot.occupied);
     if (free) openSlot(free);
     else showToast("สนามเต็มแล้ว เลือกป้อมที่ต้องการอัปเกรด");
+  };
+  document.getElementById("practiceWaveBtn").onclick = () => {
+    if (state.planning && state.towers.length) spawnWave({ practice: true });
   };
   document.getElementById("startWaveBtn").onclick = () => {
     if (!state.planning || !state.towers.length) return;

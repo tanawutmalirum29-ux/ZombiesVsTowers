@@ -174,8 +174,8 @@ test("One Tower allows one owned tower, including a deployed Evo, and reload sta
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1 /");
   await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
   await expect(page.locator(".field-wallet .i-challenge-gem")).toBeVisible();
-  await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-gem")).toHaveCount(3);
-  await expect(page.locator("#popupShortfall")).toContainText("35 เพชรท้าทาย");
+  await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-coin")).toHaveCount(3);
+  await expect(page.locator("#popupShortfall")).toContainText("1,525 เหรียญท้าทาย");
   await page.reload();
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();

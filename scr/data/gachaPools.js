@@ -6,11 +6,13 @@ export const GACHA_POOLS = {
   money_basic: {
     currency: "money",
     cost: 25,
+    recruits: ["soldier", "rapid"],
     towers: ["normal", "rapid", "soldier"],
   },
   money_mid: {
     currency: "money",
     cost: 300,
+    recruits: ["sharpshooter1", "gunner", "lightning", "sharpshooter2"],
     towers: [
       "normal_evo1", "rapid_evo1", "soldier_evo1",
       "sharpshooter1", "gunner", "lightning", "sharpshooter2",
@@ -21,6 +23,7 @@ export const GACHA_POOLS = {
   money_high: {
     currency: "money",
     cost: 2600,
+    recruits: ["artillery", "crusher", "breacher", "executioner"],
     exchangeCost: 40,
     towers: [
       "sharpshooter1_evo1", "gunner_evo1", "lightning_evo1", "sharpshooter2_evo1",
@@ -32,20 +35,15 @@ export const GACHA_POOLS = {
   diamond: {
     currency: "diamond",
     cost: 40,
-    exchangeCost: 40,
-    towers: [
-      "diamond_cannon", "healer", "pomegranate_storm",
-      // ROADMAP.md หัวข้อ 7 — เติมช่องว่างราคาเพชร 35→450 เดิม
-      "prism_cannon",
-    ],
+    exchangeCost: 5,
+    towers: ["diamond_cannon", "healer", "prism_cannon", "pomegranate_storm"],
+    unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pomegranate_storm: 60 },
+    weights: { diamond_cannon: 35, healer: 30, prism_cannon: 20, pomegranate_storm: 15 },
   },
   // ROADMAP.md หัวข้อ 7 — ตู้ใหม่ (นอกเหนือจากเติมป้อมใหม่ในตู้เก่าด้านบนแล้ว) รวมป้อมใหม่ที่เป็นสายเงินไว้ในที่
   // เดียว ให้สุ่มเจาะจงได้ (การันตีว่าได้ป้อมจากรุ่นใหม่แน่ๆ 1 ตัว ถ่วงน้ำหนักด้วย rarity ของแต่ละตัวเอง)
   // ราคาตั้งอิงพูล money_high (2600) ลดลงมาเพราะพื้นของพูลนี้ (sentinel) อ่อนกว่าพื้นของ money_high มาก
   //
-  // บั๊กเดิม: เคยใส่ prism_cannon (ป้อมเพชรล้วน diamondCost:120 อยู่ในพูล diamond อยู่แล้ว) ปนไว้ในพูลนี้
-  // ทำให้สุ่มได้ป้อมเพชรระดับสูงด้วยเงินธรรมดาราคาถูกกว่ามาก ขัดกับที่ตั้งใจให้เป็นของสายเพชรโดยเฉพาะ
-  // (ดูคอมเมนต์ในพูล diamond ด้านบน "เติมช่องว่างราคาเพชร 35→450") ตัดออกให้เหลือแต่ป้อมสายเงินล้วน
   frontier: {
     currency: "money",
     cost: 2000,
@@ -57,11 +55,19 @@ export const GACHA_POOLS = {
   },
 };
 
+// bestWave is the highest wave reached. Unlocks use the last wave actually cleared.
+export function availablePool(key, bestWave) {
+  if (!Object.hasOwn(GACHA_POOLS, key)) return null;
+  const pool = GACHA_POOLS[key];
+  if (!pool.unlockAfter) return pool;
+  return { ...pool, towers: pool.towers.filter(type => bestWave - 1 >= pool.unlockAfter[type]) };
+}
+
 export function poolWeight(pool, type) {
   return pool.weights?.[type] ?? TOWER_TYPES[type].rarity;
 }
 
 export function poolChance(pool, type) {
   const total = pool.towers.reduce((sum, candidate) => sum + poolWeight(pool, candidate), 0);
-  return 100 * poolWeight(pool, type) / total;
+  return pool.towers.includes(type) ? 100 * poolWeight(pool, type) / total : 0;
 }

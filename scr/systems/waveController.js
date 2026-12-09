@@ -6,7 +6,7 @@ import { buildSpawnSchedule, LAST_SPAWN_TIME } from "./waveGenerator.js";
 import { calcRewardByWave } from "./waveScaling.js";
 import { Zombie } from "../entities/Zombie.js";
 import { updateUI } from "../ui/hud.js";
-import { hideWavePreview, showWaveRewards } from "../ui/wavePreviewUI.js";
+import { hideWavePreview, showWaveRewards, showWaveDefeat } from "../ui/wavePreviewUI.js";
 import { playSFX } from "./soundSystem.js";
 import { showToast } from "../ui/toast.js";
 
@@ -20,6 +20,10 @@ export async function failWave(onDone) {
   if (state.isGameOver) return;
   const field = state;
   state.isGameOver = true;
+  const boss = state.waveBoss;
+  const rangedLeft = state.zombies.some(z => z.hp > 0 && z.attackMode === "ranged");
+  const deaths = state.waveTowerDeaths;
+  const failedWave = state.wave;
   playSFX("fail");
   flushPlayTime();
   try {
@@ -31,10 +35,10 @@ export async function failWave(onDone) {
     }
     applyFullGameData(result.state);
     saveGame();
-    showToast(`หมดเวลา · กลับไปจัดป้อมที่เวฟ ${result.state.wave}`, "#ffc575");
   } finally {
     if (state === field) {
       resetWave();
+      if (!field.challengeSession) showWaveDefeat({ wave: failedWave, deaths, boss: boss && { hp: boss.hp, maxHp: boss.maxHp }, rangedLeft });
       onDone?.();
     }
   }
@@ -76,6 +80,7 @@ export function resetWave() {
     tower.cooldown = 0;
     tower.angle = tower.spawnAngle;
   }
+  state.overtime = false;
   state.waveTimeLeft = WAVE_TIME_LIMIT;
   state.isGameOver = false;
   state.planning = true;
@@ -83,9 +88,11 @@ export function resetWave() {
   updateUI();
 }
 
-export async function spawnWave() {
+export async function spawnWave({ practice = false } = {}) {
   if ((!state.planning && !state.wavePrepping) || state.waveStarting) return;
   cancelWaveSpawns();
+  state.waveBoss = null;
+  state.waveTowerDeaths = 0;
   const currentRun = runId;
   const field = state;
   state.zombiesTotalThisWave = 0;
@@ -93,11 +100,13 @@ export async function spawnWave() {
   state.planning = false;
   state.wavePrepping = false;
   state.waveStarting = true;
+  state.overtime = false;
   state.waveTimeLeft = WAVE_TIME_LIMIT;
   try {
     flushPlayTime();
-    const data = await api.startWave();
+    const data = await api.startWave({ practice });
     if (field !== state || currentRun !== runId) return;
+    state.wave = data.wave;
     state.challengeSession = data.challengeSession || null;
     const deadline = state.challengeSession?.timeLimitSeconds;
     const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
@@ -125,8 +134,10 @@ export function advanceSpawns(dt) {
     const { enemy, groupIndex } = queue[nextSpawn++];
     if (enemy.isBoss) playSFX("boss");
     const reward = calcRewardByWave(enemy.rewardWave ?? state.wave, enemy.rewardIsBoss ?? false);
-    state.zombies.push(new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
-      enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null));
+    const zombie = new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
+      enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null);
+    if (enemy.isBoss) state.waveBoss = zombie;
+    state.zombies.push(zombie);
   }
   state.zombiesPendingSpawn = queue.length - nextSpawn;
   if (!state.zombiesPendingSpawn) state.spawnQueue = [];
@@ -145,9 +156,13 @@ export async function completeWaveOnServer(onDone) {
     applyFullGameData(result.state);
     state.nextWavePreview = result.nextWavePreview || [];
     saveGame();
-    showWaveRewards(result.state.wave - 1, result.waveLoot, result.firstClearDiamonds, result.challengeCleared);
+    showWaveRewards({
+      wave: result.completedWave, loot: result.waveLoot, bonus: result.firstClearDiamonds,
+      challengeClear: result.challengeCleared, moduleParts: result.moduleParts, firstClearGold: result.firstClearGold,
+    });
+    if (result.armorSupplyGranted) showToast("ได้รับป้อมทหาร 1 ตัว วางรับมือซอมบี้เกราะในเวฟ 8");
     if (result.airSupplyGranted) showToast("ได้รับป้อมยิงเร็ว 1 ตัว จัดป้อมยิงอากาศก่อนเริ่มเวฟ 12");
-    await onDone?.();
+    await onDone?.(result);
     updateUI();
   } catch (error) {
     if (state !== field) return;

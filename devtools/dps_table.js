@@ -3,6 +3,7 @@
 // ที่คัดลอกมาให้ตรงเป๊ะกับ scr/systems/towerSystem.js เพื่อเทียบตำแหน่งป้อมใหม่ 8 ตัวกับของเดิม 22 ตัว
 import { Tower } from "../scr/entities/Tower.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
+import { investmentAtLevel } from "../scr/data/towerUpgrades.js";
 import { maxOutTower } from "./balance_sim.js";
 
 const NEW_TOWERS = new Set(["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon"]);
@@ -29,7 +30,7 @@ function analyze(type) {
   }
 
   return {
-    type, isHealer: false, level: t.level, cost: cfg.cost || 0, diamondCost: cfg.diamondCost || 0,
+    type, isHealer: false, level: t.level, budget: investmentAtLevel(type, t.level),
     target: cfg.target, damage: Math.round(t.damage * 10) / 10, cooldown: Math.round(t.cooldownMax * 1000) / 1000,
     hp: Math.round(t.maxHp), range: Math.round(t.aimRange),
     singleDps: Math.round(singleDps * 10) / 10, chainDps: chainDps ? Math.round(chainDps * 10) / 10 : null,
@@ -46,7 +47,7 @@ console.log("=".repeat(100));
 const attackers = rows.filter(r => !r.isHealer).sort((a, b) => a.singleDps - b.singleDps);
 for (const r of attackers) {
   const mark = NEW_TOWERS.has(r.type) ? "*" : " ";
-  const priceStr = r.diamondCost ? `${r.diamondCost}dia` : `${r.cost}g`;
+  const priceStr = `${r.budget}g`;
   const chainStr = r.chainDps ? ` chainDPS=${r.chainDps}` : "";
   const extra = [
     r.executeBonus ? `execute+${Math.round(r.executeBonus * 100)}%` : "",
@@ -54,7 +55,7 @@ for (const r of attackers) {
     r.slowFactor ? `slow->${r.slowFactor}x` : "",
   ].filter(Boolean).join(" ");
   console.log(
-    `${mark} ${r.type.padEnd(20)} price=${priceStr.padEnd(8)} target=${r.target.padEnd(6)} ` +
+    `${mark} ${r.type.padEnd(20)} upgrades=${priceStr.padEnd(8)} target=${r.target.padEnd(6)} ` +
     `dmg=${String(r.damage).padEnd(8)} cd=${String(r.cooldown).padEnd(7)} range=${String(r.range).padEnd(5)} ` +
     `hp=${String(r.hp).padEnd(6)} singleDPS=${String(r.singleDps).padEnd(8)}${chainStr} ${extra}`
   );

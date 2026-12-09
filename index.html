@@ -91,6 +91,7 @@
             <div><dt><i class="ico i-skull"></i>ซอมบี้ที่กำจัด</dt><dd id="statZombiesKilled">0</dd></div>
             <div><dt><i class="ico i-turret"></i>ป้อมประจำการ</dt><dd><span id="statTowersPlaced">0</span><small> / 10</small></dd></div>
           </dl>
+          <button class="gift-link" data-action="modules"><i class="ico i-gear"></i><span>คลังโมดูล</span><i class="ico i-arrow"></i></button>
           <button id="dailyGift" class="gift-link" data-action="daily"><i class="ico i-gift"></i><span id="giftLabel">เสบียงรายวัน</span><i class="ico i-arrow"></i></button>
         </div>
       </section>
@@ -153,6 +154,7 @@
         <div class="field-actions">
           <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i><span id="buildLabel">วางป้อมแรก</span></button>
           <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
+          <button id="practiceWaveBtn" class="ghost-action" hidden>ฝึกเวฟที่ผ่านมา</button>
           <button class="ghost-action campaign-only" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
           <button class="ghost-action campaign-only" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
         </div>
@@ -190,11 +192,11 @@
   <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button></div>
     <ol class="guide-steps campaign-only">
       <li><strong>สร้างแนวป้องกัน</strong><p>แตะช่องว่างบนสนามหรือปุ่มวางป้อม แล้วเลือกป้อมจากคลัง ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม</p></li>
-      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน เมื่อชนะจะเห็นศัตรูเวฟถัดไป 3 วินาที ถ้าหมดเวลาจะถอย 5 เวฟ โดยเริ่มต่ำสุดที่เวฟ 1</p></li>
-      <li><strong>เสริมกำลัง</strong><p>แตะป้อมเพื่ออัปเกรดหรือคืนคลัง ใช้เหรียญจากการกำจัดศัตรูเพื่อสุ่มป้อมเพิ่ม</p></li>
+      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน แต่ละเวฟมี 60 วินาที ถ้าศัตรูออกมาครบและเหลือ 1–2 ตัว จะได้เวลาเก็บงานอีก 5 วินาที เมื่อแพ้ให้ลองเวฟเดิม หลังชนะบอสจัดทีมได้จนกว่าจะกดเริ่ม</p></li>
+      <li><strong>เสริมกำลัง</strong><p>ใช้เหรียญอัปป้อมทุกชนิดหรือเลือกซื้อป้อมเฉพาะทางในคลังเสบียง ย้ายป้อมช่วงพักโดยคงเลเวลและ HP หรือคืนคลังเพื่อรับค่าอัปคืน ผ่านเวฟ 5, 15, 25… ครั้งแรกได้ 4 เพชร บอสทุก 10 เวฟได้ 20 เพชรครั้งแรก</p></li>
     </ol>
     <ol class="guide-steps challenge-only">
-      <li><strong>เลือกป้อมของคุณ</strong><p>ใช้ได้ทั้งป้อมในคลังและป้อมที่วางไว้ในสนามหลัก รวมถึงร่าง Evo ป้อมเริ่มที่เลเวล 1 ในแต่ละรอบ ใช้เหรียญท้าทายหรือเพชรท้าทายเมื่ออัปเกรด</p></li>
+      <li><strong>เลือกป้อมของคุณ</strong><p>ใช้ได้ทั้งป้อมในคลังและป้อมที่วางไว้ในสนามหลัก รวมถึงร่าง Evo ป้อมเริ่มที่เลเวล 1 ในแต่ละรอบ ใช้เหรียญท้าทายเมื่ออัปเกรด</p></li>
       <li><strong>ผ่านเวฟเพื่อเพิ่มระดับภารกิจ</strong><p>แต่ละเวฟคือหนึ่งเลเวล ไม่มีเพดาน ศัตรูแข็งแกร่งขึ้นและมีบอสทุก 10 เลเวล เมื่อกลับเข้าสนามจะเริ่มที่เลเวลที่ยังไม่ผ่าน ส่วน Speedrun จับเวลาใหม่ทุกเลเวล</p></li>
       <li><strong>รับรางวัลเมื่อชนะ</strong><p>รางวัลจะส่งกลับฐานทันทีเมื่อผ่านแต่ละเลเวล กดออกจากชาเลนจ์ได้ทุกเมื่อโดยไม่เสียเลเวลที่ผ่านแล้ว</p></li>
     </ol><p class="guide-note campaign-only"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>

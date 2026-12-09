@@ -22,17 +22,17 @@ export const CHALLENGES = {
   one_tower: {
     name: "One Tower", description: "เลือกป้อมชนิดเดียว วางได้ครั้งละ 1 ป้อมตลอดรอบ",
     specialist: "ground_melee",
-    rewardMultiplier: 1.75, rewardMoney: 1000, rewardDiamonds: 5, scoreBase: 12000,
+    rewardMultiplier: 1.75, rewardMoney: 1000, scoreBase: 12000,
   },
   no_upgrade: {
     name: "No Upgrade", description: "จัดแนวรับด้วยป้อมเลเวล 1 ตลอดทั้งภารกิจ",
     specialist: "air_melee",
-    rewardMultiplier: 1.75, rewardMoney: 1200, rewardDiamonds: 5, scoreBase: 13000,
+    rewardMultiplier: 1.75, rewardMoney: 1200, scoreBase: 13000,
   },
   speedrun: {
     name: "Speedrun",
     specialist: "swarm_fast",
-    timeLimitSeconds: 45, rewardMultiplier: 2, rewardMoney: 1800, rewardDiamonds: 10, scoreBase: 15000,
+    timeLimitSeconds: 45, rewardMultiplier: 2, rewardMoney: 1800, scoreBase: 15000,
   },
 };
 
@@ -49,7 +49,7 @@ export function getChallengeDefinition(id, level = 1) {
     description: timeLimitSeconds ? `ผ่านเลเวลนี้ภายใน ${timeLimitSeconds} วินาที` : mission.description,
     hpScale: 0.8 * (1 + steps * 0.015), damageScale: 0.85 * (1 + steps * 0.008),
     rewardMoney: Math.round(mission.rewardMoney / 10 * payout),
-    rewardDiamonds: boss ? Math.round(mission.rewardDiamonds * payout) : 0,
+    rewardDiamonds: boss ? 2 : 0,
     scoreBase: Math.round(mission.scoreBase / 10 * payout),
     // Re-entering an advanced checkpoint does not require farming the early levels again.
     startingMoney: Math.round(100 + steps * 25),

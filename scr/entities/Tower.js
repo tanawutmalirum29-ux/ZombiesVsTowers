@@ -26,8 +26,11 @@ export function getTowerTarget(tower) {
 
   candidates = candidates.filter(z => z.hp > (z.incomingDamage || 0));
   if (!candidates.length) return null;
-  const hasNonBoss = candidates.some(z => z.isBoss !== true);
-  if (hasNonBoss) candidates = candidates.filter(z => z.isBoss !== true);
+  if (tower.targetMode !== "maxHpHigh") {
+    const bossFirst = tower.targetMode === "bossFirst";
+    const preferred = candidates.filter(z => Boolean(z.isBoss) === bossFirst);
+    if (preferred.length) candidates = preferred;
+  }
 
   if (tower.targetType === "both") {
     if (tower.targetPriority === "air") {
@@ -48,6 +51,7 @@ export function getTowerTarget(tower) {
     case "maxHpHigh":
       candidates.sort((a, b) => b.maxHp - a.maxHp);
       break;
+    case "bossFirst":
     case "hpPercentLow":
       candidates.sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
       break;
@@ -99,6 +103,9 @@ export class Tower {
     this.healFxTargets = []; // ตำแหน่งสัมพัทธ์ของป้อมที่กำลังฮีล (สำหรับวาดเส้นแสง)
 
     this.totalInvest = 0;
+    this.modules = {};
+    this.bossDamageFactor = 1;
+    this.rebuildTimeFactor = 1;
 
     this.spawnAnim = 1;
     this.spawnAngle = -Math.PI / 2;
@@ -152,7 +159,7 @@ export class Tower {
     }
 
     if (this.respawnProgress < 1) {
-      const speed = 0.1;
+      const speed = 0.1 / this.rebuildTimeFactor;
       this.respawnProgress += dt * speed;
       if (this.respawnProgress > 1) this.respawnProgress = 1;
       this.spawnAnim = this.respawnProgress;
@@ -221,10 +228,11 @@ export class Tower {
       this.angle = this.targetAngle - correction;
       const { x: bx, y: by } = this.muzzlePosition(skin, port);
       if (cfg.chainCount) {
-        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, paint, () => this.muzzlePosition(skin)));
+        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, paint, () => this.muzzlePosition(skin), this.bossDamageFactor));
         spawnRing(target.x, target.y, 18, .18, paint.color);
       } else {
-        state.bullets.push(new Bullet(bx, by, target, this.damage, paint, port.r,
+        const damage = this.damage * (target.isBoss ? this.bossDamageFactor : 1);
+        state.bullets.push(new Bullet(bx, by, target, damage, paint, port.r,
           this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
       }
       this.cooldown = this.cooldownMax;
@@ -293,6 +301,7 @@ export function destroyTower(tower) {
   tower.fireAnim = 0;
   tower.healFx = 0;
   tower.destroying = true;
+  state.waveTowerDeaths++;
   tower.destroyAnim = 0.6;
   tower.shake = 1;
   playSFX("towerDestroy");

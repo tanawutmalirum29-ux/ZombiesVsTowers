@@ -6,6 +6,13 @@
 import { getTowerLimit } from "../data/challenges.js";
 
 export const WAVE_TIME_LIMIT = 60;
+export const OVERTIME_SECONDS = 5;
+
+export function canEnterOvertime(pending, enemies) {
+  if (pending > 0) return false;
+  const alive = enemies.filter(z => !z.dead && z.hp > 0).length;
+  return alive > 0 && alive <= 2;
+}
 
 // v3 หมายเหตุ: ของเดิมพอเวฟจบ (server ยืนยันแล้ว) จะเรียก spawnWave() เวฟถัดไปทันที ไม่มีช่วงพักเลย
 // แปลว่าเงิน/เพชรที่เพิ่งได้จากเวฟก่อนหน้า ผู้เล่นต้องรีบตัดสินใจอัพเกรด/สุ่ม gacha "ระหว่าง" ที่ซอมบี้เวฟใหม่
@@ -52,15 +59,19 @@ function createField() {
     spawnQueue: [],
     spawnElapsed: 0,
     lastWaveRewards: null,
+    lastWaveDefeat: null,
 
     // ROADMAP.md หัวข้อ 1 เฟซ 2 — เก็บ preview เวฟถัดไปที่ได้จาก /wave/complete (field `nextWavePreview`,
     // ทำไว้แล้วในเฟซ 1) ไว้แสดงตอน wavePrepping เป็น true เป็นแค่ข้อมูลชั่วคราวสำหรับ UI เท่านั้น
     // ไม่ต้อง sync/persist ที่ไหน (ได้ค่าใหม่ทุกครั้งที่จบเวฟอยู่แล้ว)
     nextWavePreview: [],
     challengeSession: null,
+    waveBoss: null,
+    waveTowerDeaths: 0,
     zombiesTotalThisWave: 0,
     zombiesPendingSpawn: 0,
     waveTimeLeft: WAVE_TIME_LIMIT,
+    overtime: false,
 
     selectingTower: false,
     selectedTowerType: "normal",

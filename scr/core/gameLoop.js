@@ -1,11 +1,13 @@
-import { state, WAVE_PREP_TIME, WAVE_TIME_LIMIT } from "./state.js";
+import { state, WAVE_PREP_TIME, WAVE_TIME_LIMIT, OVERTIME_SECONDS, canEnterOvertime } from "./state.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
 import { devState } from "../systems/devState.js";
 import { destroyTower } from "../entities/Tower.js";
-import { updateZombies, resolveZombieDeaths, drawZombiesLayer } from "../systems/zombieRuntime.js";
+import { updateZombies, updateProjectiles } from "../systems/combatStep.js";
+export { updateProjectiles };
+import { resolveZombieDeaths, drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
@@ -20,20 +22,6 @@ let nextHudUpdate = 0;
 export function startGameLoop() {
   state.lastTime = performance.now();
   requestAnimationFrame(frame);
-}
-
-export function updateProjectiles(dt) {
-  for (const group of [state.zombieProjectiles, state.bullets]) {
-    for (let i = group.length - 1; i >= 0; i--) {
-      const projectile = group[i];
-      // An attack event may occur partway through this simulation step. Its new
-      // projectile has only existed for the remaining time, not the entire dt.
-      const step = projectile.spawnRemainder ?? dt;
-      delete projectile.spawnRemainder;
-      projectile.update(step);
-      if (projectile.hit) group.splice(i, 1);
-    }
-  }
 }
 
 function drawSlots(ctx) {
@@ -96,7 +84,7 @@ function frame(time) {
     if (!state.waveStarting) state.waveTimeLeft -= state.wavePrepping ? elapsed : dt;
     if (state.wavePrepping && state.waveTimeLeft <= 0) {
       const needsAir = !state.challengeSession && state.wave === ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
-      if (needsAir) {
+      if (needsAir || !state.towers.length) {
         hideWavePreview(true);
         state.wavePrepping = false;
         state.planning = true;
@@ -106,8 +94,13 @@ function frame(time) {
         spawnWave();
       }
     } else if (state.waveTimeLeft <= 0 && !state.waveCompleting) {
-      failWave();
-      return;
+      if (!state.challengeSession && !state.overtime && canEnterOvertime(state.zombiesPendingSpawn, state.zombies)) {
+        state.overtime = true;
+        state.waveTimeLeft += OVERTIME_SECONDS;
+      } else {
+        failWave();
+        return;
+      }
     }
     advanceSpawns(dt);
   }
@@ -138,10 +131,13 @@ function frame(time) {
     if (!state.waveStarting && !state.wavePrepping && !state.waveCompleting &&
         state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0) {
       state.waveCompleting = true;
-      completeWaveOnServer(() => {
+      completeWaveOnServer(result => {
         state.waveCompleting = false;
-        state.wavePrepping = true;
-        state.waveTimeLeft = WAVE_PREP_TIME;
+        state.overtime = false;
+        const awaitOrders = result.practice || (!state.challengeSession && result.completedWave % 10 === 0);
+        state.planning = awaitOrders;
+        state.wavePrepping = !awaitOrders;
+        state.waveTimeLeft = awaitOrders ? WAVE_TIME_LIMIT : WAVE_PREP_TIME;
         showWavePreview();
         updateUI();
       });
