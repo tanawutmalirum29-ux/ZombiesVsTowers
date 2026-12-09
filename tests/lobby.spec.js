@@ -61,6 +61,7 @@ test("the cover shows just the earned insignia and its stars, and opens the rank
   await expect(badge).toHaveAccessibleName("ดูยศทั้งหมด · ร้อยโท 2 ดาวทอง");
   await expect(badge.locator(".rank-badge")).toHaveCount(1);
   await expect(badge.locator(".rank-stars")).toHaveAccessibleName("2 ดาวทอง");
+  await expect(badge.locator(".rank-stars--gold")).toHaveCSS("image-rendering", "pixelated");
   await expect(badge.locator(".i-arrow")).toHaveCount(0);
   for (const [width, height] of [[834, 1050], [390, 640], [280, 320], [568, 320]]) {
     await page.setViewportSize({ width, height });
@@ -92,6 +93,7 @@ test("the cover shows just the earned insignia and its stars, and opens the rank
   await expect(badge.locator(".rank-badge")).toHaveCount(1);
   await expect(badge.locator(".i-arrow")).toHaveCount(0);
   await expect(badge.locator(".rank-stars--rainbow")).toHaveAccessibleName("3 ดาวรุ้งติดปีก");
+  await expect(badge.locator(".rank-stars--gold")).toHaveCount(0);
   await expect(profile.getByRole("progressbar")).toHaveCount(0);
   await profile.locator("#openRankInsigniaBtn").click();
   await expect(catalog.locator(".rank-catalog-summary")).toContainText("2,194,892 EXP สะสม");

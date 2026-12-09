@@ -115,7 +115,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
     url("art/outpost.webp") center 54% / cover;
 }
 .profile-rank-button {
-  --crest-size: clamp(56px, 7vw, 84px);
+  --crest-size: clamp(56px, 7vw, 84px); --star-size: 21px;
   display: inline-grid; flex: none; place-items: center;
   padding: 7px 10px; font-size: clamp(12px, 1.1vw, 15px);
   color: var(--phosphor); border: 1px solid #63724f; border-radius: var(--r-md);
@@ -124,8 +124,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 .profile-rank-button:hover, .profile-rank-button:focus-visible { border-color: var(--phosphor); }
 .rank-badge { display: inline-grid; flex: none; justify-items: center; gap: 2px; }
 .rank-art { position: relative; display: block; width: var(--crest-size, 48px); aspect-ratio: 1; }
-.rank-art img { display: block; width: 100%; height: 100%; }
-.rank-badge--gold img { image-rendering: pixelated; }
+.rank-art img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 .profile-player { width: min(100%, 340px); min-width: 0; }
 .profile-name-row { justify-content: flex-start; flex-wrap: wrap; gap: 5px 14px; }
 .profile-name-row h2 { min-width: 0; overflow-wrap: anywhere; font-size: clamp(22px, 3.2vw, 38px); line-height: 1.2; }
@@ -136,25 +135,37 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 }
 #playerRankPage { place-items: center; }
 .rank-catalog-panel { --menu-width: 43rem; }
-.rank-stars { color: #ffd064; line-height: 1; white-space: nowrap; letter-spacing: .02em; }
-.rank-stars--blue { color: #71dcff; }
-.rank-stars--purple { color: #d6a1ff; }
-/* One mask per row joins both wings and all stars. Every star spans the full vertical spectrum. */
-.rank-stars--rainbow {
-  position: relative; display: inline-block; vertical-align: -.12em;
-  width: 3em; height: 1em;
-  mask: url("art/ranks/winged-stars-mask.png") 0 0 / 5em 3em no-repeat;
-  background: linear-gradient(to bottom, #ff7896 8%, #ffab55 24%, #ffe477 35%, #72efad 48%,
-    #66ddff 61%, #8ca4ff 75%, #e7a0ff 91%);
+/* Each tile is 17px. The last three rows join the rainbow stars and wings into one insignia. */
+.rank-stars {
+  --tile: var(--star-size, 17px);
+  --columns: var(--star-count);
+  --row: 0;
+  --strip: url("art/ranks/rank-stars.png") 0 calc(var(--row) * var(--tile) * -1)
+    / calc(5 * var(--tile)) calc(6 * var(--tile)) no-repeat;
+  position: relative; display: inline-block; vertical-align: -.2em;
+  width: calc(var(--columns) * var(--tile)); height: var(--tile);
+  background: var(--strip); image-rendering: pixelated;
 }
-.rank-stars--rainbow[data-stars="2"] { width: 4em; mask-position: 0 -1em; }
-.rank-stars--rainbow[data-stars="3"] { width: 5em; mask-position: 0 -2em; }
+.rank-stars--gold { --gleam-easing: steps(12); --gleam-opacity: .66; }
+.rank-stars--blue { --row: 1; }
+.rank-stars--purple { --row: 2; }
+.rank-stars--rainbow { --columns: calc(var(--star-count) + 2); --row: var(--columns); }
+.rank-star-bar {
+  display: inline-flex; padding: 1px 4px; background: #202e27;
+  border-block: 1px solid #444d39;
+  box-shadow: inset 2px 0 var(--clasp, #837044), inset -2px 0 var(--clasp, #837044);
+}
+.rank-badge--blue { --clasp: #617f95; }
+.rank-badge--purple { --clasp: #875b91; }
+.rank-badge--rainbow { --clasp: #b79e76; }
 @media (prefers-reduced-motion: no-preference) {
+  :is(.profile-rank-button, .rank-catalog-card[aria-current="true"]) .rank-stars::after,
   .rank-stars--rainbow::after, .rank-badge--rainbow .rank-art::after {
     content: ""; position: absolute; inset: 0; pointer-events: none;
-    background: linear-gradient(110deg, transparent 43%, #fff3 48%, #fffd 50%, #fff3 52%, transparent 57%)
+    background: linear-gradient(110deg, transparent 43%, #fff3 48%, #fffc 50%, #fff3 52%, transparent 57%)
       100% 0 / 300% 100% no-repeat;
-    animation: rank-gleam 4s ease-in-out infinite;
+    mask: var(--strip); opacity: var(--gleam-opacity, 1);
+    animation: rank-gleam 4s var(--gleam-easing, ease-in-out) infinite;
   }
   .rank-badge--rainbow .rank-art::after {
     mask: url("art/ranks/marshal-prism.png") center / contain no-repeat; opacity: .52;
@@ -163,9 +174,6 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 @keyframes rank-gleam {
   0%, 20% { background-position: 100% 0; }
   74%, 100% { background-position: 0 0; }
-}
-@media (forced-colors: active) {
-  .rank-stars--rainbow { forced-color-adjust: none; background: CanvasText; }
 }
 .rank-catalog-summary { color: var(--ink-1); font-size: 15px; }
 .rank-catalog-summary strong { color: var(--phosphor); }
@@ -284,7 +292,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   .profile-heading h1 { font-size: 24px; }
   .profile-heading .back-button { min-height: 36px; }
   .profile-identity { gap: 8px; padding: 6px 10px; }
-  .profile-rank-button { --crest-size: 40px; padding: 3px 5px; font-size: 10px; }
+  .profile-rank-button { --crest-size: 40px; --star-size: 17px; padding: 3px 5px; font-size: 10px; }
   .profile-name-row { flex-wrap: nowrap; gap: 6px; }
   .profile-name-row h2 { font-size: 18px; }
   #editNameBtn { flex: none; min-height: 30px; padding: 2px 6px; font-size: 12px; }
