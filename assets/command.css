@@ -205,11 +205,10 @@ body[data-view="battle"] .topbar { display: none; }
 .field-pickup::before { flex-grow: var(--map-x); }
 .field-pickup::after { flex-grow: calc(1 - var(--map-x)); }
 .field-pickup-values {
-  max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
-  gap: 2px 7px; padding: 2px 5px; border: 1px solid #8a7956; border-radius: 5px;
-  background: #101710f2; box-shadow: 0 2px 4px #0009; font: 500 13px/1 var(--font-mono);
+  display: flex; flex-direction: column; align-items: center; gap: 1px;
+  font: 500 10px/1 var(--font-mono); text-shadow: 0 1px 2px #080d08;
 }
-.field-pickup .ico { font-size: 22px; }
+.field-pickup .ico { font-size: 12px; }
 .field-pickup .currency-value::before { content: "+"; }
 .field-intel .wave-preview-panel, .focus-card {
   position: relative; inset: auto; margin-top: 12px; padding: 10px 0 0;
