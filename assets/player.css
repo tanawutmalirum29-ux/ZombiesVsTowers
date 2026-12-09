@@ -463,7 +463,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 
 .map-theme-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 4px;
 }
@@ -484,11 +484,13 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 }
 
 .map-theme-swatch {
-  height: 64px;
+  aspect-ratio: 2.7;
   width: 100%;
   position: relative;
   overflow: hidden;
 }
+
+.map-theme-swatch img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 66% center; }
 
 .map-theme-swatch::after {
   content: "";

@@ -1,6 +1,5 @@
 export function drawNormalSongkran(ctx, tower) {
   ctx.save();
-tower.muzzleColor = "#1D7BC5";
   // ===== ฐาน (ขันน้ำสีสด) =====
   ctx.fillStyle = "#ffcc00"; // เหลืองสด
   ctx.beginPath();
@@ -61,7 +60,6 @@ tower.muzzleColor = "#1D7BC5";
 }
 export function drawRapidSongkran(ctx, tower) {
   ctx.save();
-tower.muzzleColor = "#1D7BC5";
   const fire = tower.fireAnim > 0
     ? tower.fireAnim / 0.08
     : 0;

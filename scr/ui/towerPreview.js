@@ -1,7 +1,7 @@
 import { loadTowerSprites } from "../render/outpostSprites.js";
 import { animateVisible } from "./previewAnimation.js";
 import { Tower } from "../entities/Tower.js";
-import { drawTowerUnit } from "../render/towerSkins/index.js";
+import { drawTowerUnit, equippedTowerSkin } from "../render/towerSkins/index.js";
 
 export function animateTowerPreview(canvas, type, skin) {
   const ctx = canvas.getContext("2d");
@@ -18,5 +18,5 @@ export function animateTowerPreview(canvas, type, skin) {
     tower.angle = -.32 + (still ? 0 : Math.sin(performance.now() * .0008) * .32);
     drawTowerUnit(ctx, tower, tower.angle, skin);
     ctx.restore();
-  }, loadTowerSprites());
+  }, loadTowerSprites(skin ?? equippedTowerSkin(type)));
 }

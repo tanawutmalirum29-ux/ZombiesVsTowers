@@ -6,15 +6,15 @@ import * as evo1 from "./evo1.js";
 import * as songkran from "./songkran.js";
 import * as newRoster from "./newRoster.js";
 
-function equippedSkin(type) {
+export function equippedTowerSkin(type) {
   return playerData?.skins?.equipped?.[type] || "default";
 }
 
-const alternateHeads = {
-  normal: { Songkran: songkran.drawNormalSongkran, obsidian: base.drawNormalTower },
-  rapid: { Songkran: songkran.drawRapidSongkran },
-  diamond_cannon: { Songkran: songkran.drawDiamondCannonSongkran },
-  pomegranate_storm: { Songkran: songkran.drawPomegranateStormSongkran },
+const songkranFallbacks = {
+  normal: songkran.drawNormalSongkran,
+  rapid: songkran.drawRapidSongkran,
+  diamond_cannon: songkran.drawDiamondCannonSongkran,
+  pomegranate_storm: songkran.drawPomegranateStormSongkran,
 };
 
 const fallbackHeads = {
@@ -40,7 +40,6 @@ const fallbackHeads = {
   executioner: base.drawExecutionerTower,
   vanguard: base.drawVanguardTower,
   pomegranate_storm: base.drawPomegranateStorm,
-  // ROADMAP.md หัวข้อ 7 เฟซ 1 — ป้อมใหม่ 8 ตัว ไม่มีระบบสกิน (เหมือน soldier/gunner/lightning ฯลฯ)
   sentinel: newRoster.drawSentinelTower,
   coil: newRoster.drawCoilTower,
   flak: newRoster.drawFlakTower,
@@ -52,16 +51,18 @@ const fallbackHeads = {
 };
 
 export const TOWER_DRAW_REGISTRY = Object.fromEntries(
-  Object.entries(fallbackHeads).map(([type, fallback]) => [type, (ctx, tower, skin = equippedSkin(type)) => {
-    const alternate = alternateHeads[type]?.[skin];
-    if (alternate) alternate(ctx, tower);
-    else if (!drawOutpostTower(ctx, tower)) fallback(ctx, tower);
+  Object.entries(fallbackHeads).map(([type, fallback]) => [type, (ctx, tower, skin = equippedTowerSkin(type)) => {
+    if (type === "normal" && skin === "obsidian") return base.drawNormalTower(ctx, tower);
+    if (!drawOutpostTower(ctx, tower, skin)) {
+      const draw = skin === "Songkran" ? songkranFallbacks[type] ?? fallback : fallback;
+      draw(ctx, tower);
+    }
   }])
 );
 
-export function drawTowerUnit(ctx, tower, angle, skin) {
+export function drawTowerUnit(ctx, tower, angle, skin = equippedTowerSkin(tower.type)) {
   ctx.save();
-  drawEmplacement(ctx, tower);
+  drawEmplacement(ctx, tower, skin);
   if (!tower.dead) {
     if (tower.healFx > 0) {
       ctx.strokeStyle = `rgba(156, 244, 181, ${tower.healFx / .4})`;
@@ -81,22 +82,8 @@ export function drawTowerUnit(ctx, tower, angle, skin) {
 
 export const defaultTowerSkin = { id: "default", name: "ฐานป่าสน" };
 
-export const SKIN_DATABASE = {
-  normal: [
-    defaultTowerSkin,
-    { id: "Songkran", name: "Songkran" },
-    { id: "obsidian", name: "Obsidian" },
-  ],
-  rapid: [
-    defaultTowerSkin,
-    { id: "Songkran", name: "Songkran" },
-  ],
-  diamond_cannon: [
-    defaultTowerSkin,
-    { id: "Songkran", name: "Songkran" },
-  ],
-  pomegranate_storm: [
-    defaultTowerSkin,
-    { id: "Songkran", name: "Songkran" },
-  ],
-};
+const festivalSkin = { id: "Songkran", name: "สงกรานต์" };
+const obsidianSkin = { id: "obsidian", name: "Obsidian" };
+export const SKIN_DATABASE = Object.fromEntries(Object.keys(TOWER_DRAW_REGISTRY).map(type =>
+  [type, type === "normal" ? [defaultTowerSkin, festivalSkin, obsidianSkin] : [defaultTowerSkin, festivalSkin]]
+));

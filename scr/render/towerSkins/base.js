@@ -1,7 +1,6 @@
 //drawtw.js
 export function drawNormalTower(ctx, tower) {
   ctx.save();
-tower.muzzleColor = "#00bfff";
   // ===== ฐานเล็ก =====
   ctx.fillStyle = "#4a4a4a";
   ctx.beginPath();

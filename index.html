@@ -7,9 +7,7 @@
   <meta name="description" content="ตั้งป้อมป้องกันฐานจากฝูงซอมบี้ สุ่มกำลังเสริม และเอาชีวิตรอดให้นานที่สุดใน Zombies vs Towers">
   <title>Zombies vs Towers · Deadgrid Arcade</title>
   <link rel="icon" type="image/png" href="assets/art/favicon.png">
-  <link rel="preload" as="image" href="assets/art/outpost.webp">
   <link rel="preload" as="image" href="assets/art/field-icons.png">
-  <link rel="preload" as="image" href="assets/art/battlefield.webp">
   <link rel="preload" as="font" href="assets/fonts/barlow-condensed-900.woff" type="font/woff" crossorigin>
   <link rel="stylesheet" href="assets/fonts/fonts.css">
   <link rel="stylesheet" href="assets/theme.css">
@@ -53,7 +51,7 @@
   </header>
 
   <main id="baseView" class="base-content">
-    <section class="hero" aria-labelledby="gameTitle">
+    <section class="hero" id="baseHero" aria-labelledby="gameTitle">
       <div class="hero-copy">
         <span class="survival"><i class="ico i-target"></i> SURVIVAL MODE</span>
         <h1 id="gameTitle"><span>ZOMBIES</span><span><em>VS</em> TOWERS</span></h1>
@@ -64,7 +62,7 @@
           <button class="ghost-action" id="helpBtn" data-action="guide" aria-label="วิธีเล่น" title="วิธีเล่น"><i class="ico i-book" aria-hidden="true"></i><span>วิธีเล่น</span></button>
         </div>
       </div>
-      <div class="map-location"><i class="ico i-pin"></i><span>ฐานป่าสน</span></div>
+      <div class="map-location"><i class="ico i-pin" aria-hidden="true"></i><span id="mapLocation"></span></div>
     </section>
 
     <div class="command-grid">
@@ -72,15 +70,15 @@
         <div class="section-heading"><i class="ico i-grid"></i><h2 id="operationsTitle">ปฏิบัติการฐาน</h2><span class="heading-rule"></span></div>
         <div class="operation-list">
           <button class="operation op-supply" id="gachaBtn" data-action="gacha">
-            <span class="op-art"><img src="assets/art/supply-crate.webp" width="220" height="215" alt=""></span>
+            <span class="op-art"><img data-operation-art="supply-crate" width="220" height="215" alt=""></span>
             <span class="op-body"><strong>คลังเสบียง</strong><small>สุ่มป้อมเสริมกำลัง</small><i class="ico i-arrow"></i></span>
           </button>
           <button class="operation op-quest" data-action="quests">
-            <span class="op-art"><img src="assets/art/field-radio.webp" width="220" height="215" alt=""></span>
+            <span class="op-art"><img data-operation-art="field-radio" width="220" height="215" alt=""></span>
             <span class="op-body"><strong>ภารกิจประจำวัน</strong><small>ทำภารกิจเพื่อรับรางวัล</small><i class="ico i-arrow"></i></span>
           </button>
           <button class="operation op-evolve" id="evolveBtn" data-action="evolve">
-            <span class="op-art"><img src="assets/art/power-core.webp" width="220" height="215" alt=""></span>
+            <span class="op-art"><img data-operation-art="power-core" width="220" height="215" alt=""></span>
             <span class="op-body"><strong>วิวัฒนาการ</strong><small>รวมป้อมเพื่อปลดล็อกร่างใหม่</small><i class="ico i-arrow"></i></span>
           </button>
         </div>

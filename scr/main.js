@@ -3,7 +3,7 @@ import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
 import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
 import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
-import { loadBattlefield } from "./render/mapThemes.js";
+import { getMapTheme, loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
@@ -35,14 +35,13 @@ export async function init() {
 
   loadPlayerData();
   ensurePlayerDataShape();
-  loadBattlefield();
-  loadTowerSprites();
-  loadZombieSprites();
   let data = await api.getState({ restartWave: true });
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
   }
   applyFullGameData(data);
+  for (const skin of new Set(["default", ...Object.values(playerData.skins.equipped)])) loadTowerSprites(skin);
+  for (const skin of new Set(["default", ...Object.values(playerData.zombieSkin.equipped)])) loadZombieSprites(skin);
   saveGame();
   initSoundSystem();
   syncVolumes();
@@ -69,7 +68,7 @@ export async function init() {
   startGameLoop();
 }
 
-let battlefieldShown = false;
+let displayedMap = null;
 
 function enterChallenge(id) {
   return switchView(true, id);
@@ -81,7 +80,7 @@ async function leaveChallenge() {
   useChallengeField(false);
   applyFullGameData(result.state);
   saveGame();
-  battlefieldShown = false;
+  displayedMap = null;
   return result.summary;
 }
 
@@ -100,7 +99,8 @@ async function switchView(battle, mission = null) {
     deploy.setAttribute("aria-busy", "true");
     updateUI();
     try {
-      await loadBattlefield();
+      const map = getMapTheme();
+      await loadBattlefield(map);
       if (mission) {
         flushPlayTime();
         const result = await api.startChallenge(mission);
@@ -113,8 +113,8 @@ async function switchView(battle, mission = null) {
       if (state.wavePrepping) showWavePreview();
       // Paint before removing hidden. This also works when the RAF is paused by a dialog.
       // Retain the last complete frame when resuming a live battle.
-      if (!battlefieldShown || state.planning) drawInitialBattlefield();
-      battlefieldShown = true;
+      if (displayedMap !== map || state.planning) drawInitialBattlefield();
+      displayedMap = map;
     } catch (error) {
       if (mission && state !== loadingField) await leaveChallenge();
       console.error("Battlefield rendering failed", error);

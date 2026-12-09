@@ -3,6 +3,8 @@ import { loadZombieSprites } from "../render/outpostSprites.js";
 import { getZombieSkinDrawFn } from "../render/zombieSkins/index.js";
 import { animateVisible } from "./previewAnimation.js";
 
+const portraits = new WeakMap();
+
 function previewRenderer(canvas, type, skin) {
   const ctx = canvas.getContext("2d");
   const cfg = ENEMY_BASE[type];
@@ -25,11 +27,14 @@ function previewRenderer(canvas, type, skin) {
 
 export function drawZombiePortrait(canvas, type, skin = "default") {
   const draw = previewRenderer(canvas, type, skin);
+  portraits.set(canvas, draw);
   draw();
-  loadZombieSprites().then(() => { if (canvas.isConnected) draw(); });
+  loadZombieSprites(skin).then(() => {
+    if (canvas.isConnected && portraits.get(canvas) === draw) draw();
+  });
 }
 
 export function animateZombiePreview(canvas, skin, type) {
   const draw = previewRenderer(canvas, type, skin);
-  animateVisible(canvas, () => draw(.045), loadZombieSprites());
+  animateVisible(canvas, () => draw(.045), loadZombieSprites(skin));
 }

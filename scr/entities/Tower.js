@@ -1,7 +1,7 @@
 // src/entities/Tower.js
 import { state } from "../core/state.js";
 import { TOWER_TYPES, TOWER_MUZZLE, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
-import { drawTowerUnit } from "../render/towerSkins/index.js";
+import { drawTowerUnit, equippedTowerSkin } from "../render/towerSkins/index.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { playSFX } from "../systems/soundSystem.js";
@@ -116,8 +116,9 @@ export class Tower {
     return TOWER_TYPES[this.type].maxLevel || MAX_TOWER_LEVEL;
   }
 
-  getBulletColor() {
-    return this.muzzleColor || "#222";
+  getBulletColor(skin = equippedTowerSkin(this.type)) {
+    if (skin === "Songkran") return "#63e3f2";
+    return skin === "obsidian" ? "#00bfff" : "#222";
   }
 
   update(dt) {
@@ -213,18 +214,21 @@ export class Tower {
       }
 
       const cfg = TOWER_TYPES[this.type];
+      const skin = equippedTowerSkin(this.type);
+      const projectileColor = this.getBulletColor(skin);
+      const effectColor = skin === "Songkran" ? projectileColor : this.color;
       if (cfg.chainCount) {
-        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, this.color));
+        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, effectColor));
       } else {
         const m = muzzleFn ? muzzleFn(this) : null;
         const radius = m?.r ?? 2.5;
-        state.bullets.push(new Bullet(bx, by, target, this.damage, this.getBulletColor(), radius, this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
+        state.bullets.push(new Bullet(bx, by, target, this.damage, projectileColor, radius, this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
       }
 
       this.cooldown = this.cooldownMax;
       this.fireAnim = 0.08;
-      spawnMuzzleFlash(bx, by, this.angle, this.color);
-      if (cfg.chainCount) { spawnRing(target.x, target.y, 18, 0.18, this.color); }
+      spawnMuzzleFlash(bx, by, this.angle, effectColor);
+      if (cfg.chainCount) { spawnRing(target.x, target.y, 18, 0.18, effectColor); }
       playSFX("shoot");
     }
   }

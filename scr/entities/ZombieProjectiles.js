@@ -4,7 +4,7 @@ import { devState } from "../systems/devState.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 
 export class ZombieBullet {
-  constructor(x, y, target, damage, angle) {
+  constructor(x, y, target, damage, angle, skin) {
     this.x = x; this.y = y;
     this.target = target;
     this.damage = damage;
@@ -13,6 +13,7 @@ export class ZombieBullet {
     // (ดู AUDIT.md ข้อ 8) กระสุนยิงตรงไปตามมุมตอนยิงเหมือนของเดิมจริง ๆ
     this.vx = Math.cos(angle) * this.speed;
     this.vy = Math.sin(angle) * this.speed;
+    this.sprayAngle = skin === "Songkran" ? angle : null;
     this.hit = false;
   }
 
@@ -40,6 +41,15 @@ export class ZombieBullet {
   }
 
   draw(ctx) {
+    if (this.sprayAngle !== null) {
+      ctx.fillStyle = "#ff806f";
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y, 5, 2.8, this.sprayAngle, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#e0f9ff";
+      ctx.fillRect(this.x - 1, this.y - 1, 2, 1.5);
+      return;
+    }
     ctx.fillStyle = "#ff6666";
     ctx.beginPath();
     ctx.arc(this.x, this.y, 2.5, 0, Math.PI * 2);
@@ -48,7 +58,7 @@ export class ZombieBullet {
 }
 
 export class ZombieLightning {
-  constructor(x, y, target, damage) {
+  constructor(x, y, target, damage, skin) {
     this.x = x; this.y = y;
     this.damage = damage;
     this.life = 0.12;
@@ -56,6 +66,7 @@ export class ZombieLightning {
     this.chainRange = 120;
     this.maxChains = 2;
     this.chainTargets = [];
+    this.color = skin === "Songkran" ? "#ffb9ab" : "#ff88ff";
     this.calculateChains(target);
   }
 
@@ -97,9 +108,9 @@ export class ZombieLightning {
 
   draw(ctx) {
     if (this.chainTargets.length === 0) return;
-    ctx.strokeStyle = "#ff88ff";
+    ctx.strokeStyle = this.color;
     ctx.lineWidth = 3;
-    ctx.shadowColor = "#ff88ff";
+    ctx.shadowColor = this.color;
     ctx.shadowBlur = 12;
     let prev = { x: this.x, y: this.y };
     for (const t of this.chainTargets) {
