@@ -10,7 +10,7 @@ import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { drawZombiePortrait } from "./zombiePreview.js";
-import { attackLabel, movementLabel, zombieTraits } from "./zombieLabels.js";
+import { zombieTraits } from "./zombieLabels.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -35,9 +35,11 @@ function buildItem(group) {
   canvas.width = ICON_SIZE;
   canvas.height = ICON_SIZE;
   const key = group.key;
+  const cfg = ENEMY_BASE[key];
+  const traits = zombieTraits(cfg);
   canvas.setAttribute("aria-hidden", "true");
   item.setAttribute("role", "img");
-  item.setAttribute("aria-label", `${ENEMY_BASE[key].name} ${group.count} ตัว · ${movementLabel[group.type]} · ${attackLabel[group.attackMode]}`);
+  item.setAttribute("aria-label", `${cfg.name} ${group.count} ตัว · ${traits.label}`);
   item.title = item.getAttribute("aria-label");
   drawZombiePortrait(canvas, key, playerData.zombieSkin.equipped[key]);
   iconWrap.appendChild(canvas);
@@ -60,7 +62,7 @@ function buildItem(group) {
 
   const meta = document.createElement("div");
   meta.className = "wave-preview-meta";
-  meta.innerHTML = (group.isBoss ? icon("boss") : "") + zombieTraits(group.type, group.attackMode);
+  meta.innerHTML = (group.isBoss ? icon("boss") : "") + traits.html;
   item.appendChild(meta);
 
   return item;

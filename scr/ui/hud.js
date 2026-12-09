@@ -98,7 +98,7 @@ export function updateUI() {
     const type = zombieTypeOf(target);
     if (ui.targetQuickTraits.dataset.type !== type) {
       ui.targetQuickTraits.dataset.type = type;
-      ui.targetQuickTraits.innerHTML = zombieTraits(target.moveType, target.attackMode);
+      ui.targetQuickTraits.innerHTML = zombieTraits(ENEMY_BASE[type]).html;
       write(ui.targetQuickName, ENEMY_BASE[type].name);
     }
     write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp));

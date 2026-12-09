@@ -55,6 +55,29 @@
 .i-skin { --art-x: 80%; }     .i-store { --art-x: 85%; }
 .i-heal { --art-x: 90%; }     .i-armor { --art-x: 95%; }
 .i-boss { --art-x: 100%; }
+
+.ico[data-pace] {
+  -webkit-mask: none;
+  mask: none;
+  background: transparent url(art/zombie-movement.png) var(--pace-x) center / 600% 100% no-repeat;
+}
+.i-ground[data-pace="slow"]   { --pace-x: 0%; }
+.i-ground[data-pace="steady"] { --pace-x: 20%; }
+.i-ground[data-pace="fast"]   { --pace-x: 40%; }
+.i-air[data-pace="slow"]      { --pace-x: 60%; }
+.i-air[data-pace="steady"]    { --pace-x: 80%; }
+.i-air[data-pace="fast"]      { --pace-x: 100%; }
+
+[data-strength="light"]  { color: #7edec0; }
+[data-strength="medium"] { color: #ffcb67; }
+[data-strength="heavy"]  { color: #ff897f; }
+.ico[data-strength] {
+  background: currentColor;
+  -webkit-mask: url(art/field-icons.png) var(--art-x) center / 2100% 100% no-repeat;
+  mask: url(art/field-icons.png) var(--art-x) center / 2100% 100% no-repeat;
+}
+.i-ranged[data-strength] { transform: rotate(45deg); }
+
 .ico.i-challenge-coin, .ico.i-challenge-gem { position: relative; -webkit-mask: none; mask: none; }
 /* The arena token is a notched copper ticket. Its stamp stays legible on field pickups. */
 .i-challenge-coin {
