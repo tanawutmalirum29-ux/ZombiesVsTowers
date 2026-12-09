@@ -25,11 +25,16 @@ import { initWaveController, spawnWave } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
-export async function init() {
+export async function init({ signal } = {}) {
+  signal?.throwIfAborted();
   if (new URLSearchParams(location.search).has("debug")) {
     const { initDebugConsole } = await import("./systems/debugConsole.js");
+    signal?.throwIfAborted();
     initDebugConsole();
   }
+  // Resolve required metadata before reading or changing the player's saved state.
+  await loadZombieAttackManifest({ signal });
+  signal?.throwIfAborted();
   const canvas = document.getElementById("game");
   setCanvas(canvas);
   setZombieMapConfig(canvas);
@@ -37,11 +42,12 @@ export async function init() {
   loadPlayerData();
   ensurePlayerDataShape();
   let data = await api.getState({ restartWave: true });
+  signal?.throwIfAborted();
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
+    signal?.throwIfAborted();
   }
   applyFullGameData(data);
-  await loadZombieAttackManifest();
   for (const skin of new Set(["default", ...Object.values(playerData.skins.equipped)])) loadTowerSprites(skin);
   for (const skin of equippedZombieSkins()) {
     loadZombieSprites(skin);

@@ -1,5 +1,90 @@
 import { test, expect } from "@playwright/test";
 
+test("reloading while the startup module is pending cannot start the obsolete document", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().startsWith("Game startup failed")) errors.push(message.text());
+  });
+  let first = true;
+  await page.route("**/scr/main.js", async route => {
+    if (!first) return route.continue();
+    first = false;
+    const response = await route.fetch();
+    // Hold module evaluation, then complete the obsolete import in the same
+    // beforeunload turn that previously started a fetch on a departing document.
+    await route.fulfill({ response, body: `await new Promise(resolve => {
+      window.releaseStartupModule = resolve;
+      window.addEventListener("beforeunload", resolve, { once: true });
+    });\n${await response.text()}` });
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => typeof window.releaseStartupModule === "function");
+  await expect(page.locator("#deployBtn")).toBeDisabled();
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    name: "Reload survivor", wave: 34, best_wave: 51, money: 4321, diamonds: 85,
+  })));
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(page.locator(".boot-error")).toHaveCount(0);
+  const save = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect([save.name, save.wave, save.money, save.diamonds]).toEqual(["Reload survivor", 34, 4321, 85]);
+  expect(errors).toEqual([]);
+});
+
+test("reloading during the manifest request cancels startup and preserves the next document's save", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().startsWith("Game startup failed")) errors.push(message.text());
+  });
+  let signalRequested;
+  const requested = new Promise(resolve => { signalRequested = resolve; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let first = true;
+  await page.route("**/zombie-attacks/manifest.json", async route => {
+    if (!first) return route.continue();
+    first = false;
+    signalRequested();
+    await gate;
+    await route.continue();
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await requested;
+    await expect(page.locator("#deployBtn")).toBeDisabled();
+    await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+      name: "Manifest survivor", wave: 34, best_wave: 51, money: 4321, diamonds: 85,
+    })));
+    await page.reload();
+    release();
+    await expect(page.locator("#deployBtn")).toBeEnabled();
+    await expect(page.locator(".boot-error")).toHaveCount(0);
+    const save = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+    expect([save.name, save.wave, save.money, save.diamonds]).toEqual(["Manifest survivor", 34, 4321, 85]);
+    expect(errors).toEqual([]);
+  } finally { release(); }
+});
+
+test("a live manifest failure stays visible and the retry action recovers startup", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  let requests = 0;
+  await page.route("**/zombie-attacks/manifest.json", route => {
+    if (++requests === 1) return route.fulfill({ status: 503, contentType: "text/plain", body: "Unavailable" });
+    return route.continue();
+  });
+  await page.goto("/");
+  await expect(page.locator(".boot-error")).toContainText("Cannot load zombie attack manifest");
+  await expect(page.locator("#deployBtn")).toBeDisabled();
+  await page.locator(".boot-error").getByRole("button", { name: "ลองอีกครั้ง" }).click();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(page.locator(".boot-error")).toHaveCount(0);
+  expect(requests).toBe(2);
+  expect(errors).toEqual([]);
+});
+
 test("all 28 attack sheets render every frame with centered, mirrored sockets and return to locomotion", async ({ page }, testInfo) => {
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();

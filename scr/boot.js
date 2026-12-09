@@ -1,5 +1,21 @@
 // Module scripts are deferred. A late network response can arrive after DOMContentLoaded.
-import("./main.js").then(({ init }) => init()).catch(error => {
+// A reload can also begin before the dynamic import finishes. Stop that obsolete startup
+// before it can fetch assets or write saved state from the departing document.
+const startup = new AbortController();
+const abortStartup = () => startup.abort();
+const resumeStartup = event => {
+  // A cached document may return after its unfinished startup was cancelled.
+  if (event.persisted && startup.signal.aborted) location.reload();
+};
+window.addEventListener("beforeunload", abortStartup);
+window.addEventListener("pagehide", abortStartup);
+window.addEventListener("pageshow", resumeStartup);
+
+import("./main.js").then(({ init }) => {
+  startup.signal.throwIfAborted();
+  return init({ signal: startup.signal });
+}).catch(error => {
+  if (startup.signal.aborted) return;
   console.error("Game startup failed", error);
   const panel = document.createElement("section");
   panel.className = "boot-error";
@@ -14,4 +30,8 @@ import("./main.js").then(({ init }) => init()).catch(error => {
   retry.onclick = () => location.reload();
   panel.append(title, message, retry);
   document.body.append(panel);
+}).finally(() => {
+  window.removeEventListener("beforeunload", abortStartup);
+  window.removeEventListener("pagehide", abortStartup);
+  if (!startup.signal.aborted) window.removeEventListener("pageshow", resumeStartup);
 });

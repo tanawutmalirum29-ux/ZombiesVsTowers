@@ -5,11 +5,14 @@ const clips = new Map();
 const sheets = new Map();
 let manifestReady;
 
-export function loadZombieAttackManifest() {
+export function loadZombieAttackManifest({ signal } = {}) {
+  signal?.throwIfAborted();
   manifestReady ??= (async () => {
-    const response = await fetch(new URL("manifest.json", assetRoot));
+    const response = await fetch(new URL("manifest.json", assetRoot), { signal });
+    signal?.throwIfAborted();
     if (!response.ok) throw new Error("Cannot load zombie attack manifest");
     const manifest = await response.json();
+    signal?.throwIfAborted();
     const { layout } = manifest;
     if (layout.frameCount !== 20 || layout.columns !== 5 || layout.rows !== 4 ||
         layout.frameWidth !== 192 || layout.frameHeight !== 192 || layout.firstFrame !== 0 ||
