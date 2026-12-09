@@ -115,9 +115,10 @@ const seedCount = Number(process.argv[3] || 8);
 for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
   let n = seed;
   Math.random = () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 2 ** 32);
-  storage.delete("tvz_local_player");
+  storage.clear();
   resetState();
   let row = await api.getState();
+  if (row.wave !== 1 || row.money !== 100) throw new Error("Trial did not start on a fresh account");
   let attempt = 1;
   while (row.wave <= 150 && attempt <= 3) {
     await plan(row);
