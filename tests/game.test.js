@@ -610,3 +610,34 @@ test("auto aim shares targets based on guaranteed damage in flight and honors ma
   assert.equal(near.incomingDamage, 0);
   assert.equal(near.hp, 0);
 });
+
+test("walkers animate on entering and wandering, planted feet stop and flyers keep hovering", async () => {
+  const { Zombie, setZombieMapConfig } = await import("../scr/entities/Zombie.js");
+  setZombieMapConfig({ width: 400, height: 775 });
+  const walker = new Zombie("ground", 50, 70, 3, 1, false, "melee", 0, null, 0, "ground_melee");
+  walker.y = 0;
+  const initial = walker.animTime;
+  walker.update(.05);
+  assert.ok(walker.animTime > initial && walker.moving);
+  assert.equal(walker.vy, 0);
+  walker.inWanderZone = true;
+  const entered = walker.animTime;
+  walker.update(.05);
+  assert.ok(walker.animTime > entered);
+
+  state.towers = [{ x: walker.x + 12, y: walker.y, hp: 100 }];
+  walker.attackTimer = 1;
+  const planted = walker.animTime;
+  walker.update(.05);
+  assert.equal(walker.animTime, planted);
+  assert.equal(walker.moving, false);
+
+  const flyer = new Zombie("air", 50, 85, 3, 1, false, "melee", 0, null, 0, "air_melee");
+  flyer.x = walker.x;
+  flyer.y = walker.y;
+  flyer.attackTimer = 1;
+  const hover = flyer.animTime;
+  flyer.update(.05);
+  assert.equal(flyer.moving, false);
+  assert.ok(flyer.animTime > hover);
+});

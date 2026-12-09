@@ -34,11 +34,31 @@ export function spawnDeathBurst(x, y, color = "#d44", boss = false) {
   if (boss) addScreenShake(2.2);
 }
 
-export function spawnMuzzleFlash(x, y, angle = 0, color = "#fff") {
-  const { particles } = state.effects;
-  if (!enabled) return;
-  particles.push({ x, y, vx: Math.cos(angle) * 12, vy: Math.sin(angle) * 12, life: 0.07, max: 0.07, size: 5, color, gravity: 0, flash: true });
-  if (particles.length > MAX_PARTICLES) particles.shift();
+// Draw in head space so the flash stays attached through rotation and recoil.
+export function drawMuzzleFlash(ctx, port, paint, strength) {
+  ctx.save();
+  ctx.translate(port.x, port.y);
+  ctx.globalAlpha *= Math.min(1, strength);
+  ctx.fillStyle = paint.color;
+  ctx.beginPath();
+  if (paint.shape === "water") {
+    ctx.ellipse(4 * strength, 0, 7 * strength, 3 * strength, 0, 0, Math.PI * 2);
+    ctx.moveTo(10 * strength, -3);
+    ctx.arc(10 * strength, -3, 1.4 * strength, 0, Math.PI * 2);
+  } else if (paint.shape === "arc" || paint.shape === "shard") {
+    ctx.moveTo(-2, 0); ctx.lineTo(2, -4 * strength); ctx.lineTo(10 * strength, 0);
+    ctx.lineTo(2, 4 * strength); ctx.closePath();
+  } else {
+    ctx.moveTo(-1, 0); ctx.lineTo(2, -3.6 * strength); ctx.lineTo(5, -1.6 * strength);
+    ctx.lineTo(13 * strength, 0); ctx.lineTo(5, 1.6 * strength); ctx.lineTo(2, 3.6 * strength);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.fillStyle = paint.core;
+  ctx.beginPath();
+  ctx.ellipse(1.8 * strength, 0, 4 * strength, 1.3 * strength, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 export function spawnRing(x, y, radius = 12, duration = 0.25, color = "#fff") {
@@ -87,10 +107,8 @@ export function drawVFX(ctx) {
     ctx.save();
     ctx.globalAlpha = a;
     ctx.fillStyle = p.color;
-    if (p.flash) ctx.shadowBlur = 12;
-    ctx.shadowColor = p.color;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, p.size * (p.flash ? a : 1), 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }

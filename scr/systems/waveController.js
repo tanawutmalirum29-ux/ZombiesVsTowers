@@ -69,6 +69,9 @@ export function resetWave() {
     tower.waitingRespawn = false;
     tower.respawnProgress = 1;
     tower.spawnAnim = 1;
+    tower.fireAnim = 0;
+    tower.healFx = 0;
+    tower.shotIndex = -1;
     tower.hp = tower.maxHp;
     tower.cooldown = 0;
     tower.angle = tower.spawnAngle;

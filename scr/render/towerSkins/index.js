@@ -1,6 +1,8 @@
 // scr/render/towerSkins/index.js
 import { playerData } from "../../systems/playerData.js";
-import { drawEmplacement, drawOutpostTower } from "../outpostSprites.js";
+import { drawEmplacement, drawOutpostTower, towerAtlasReady } from "../outpostSprites.js";
+import { FIRE_DURATION, headRecoil, TOWER_MUZZLE, rotatePort, towerShotPaint } from "../../data/towerWeapons.js";
+import { drawMuzzleFlash, getVFXEnabled } from "../../systems/vfxSystem.js";
 import * as base from "./base.js";
 import * as evo1 from "./evo1.js";
 import * as songkran from "./songkran.js";
@@ -52,30 +54,50 @@ const fallbackHeads = {
 
 export const TOWER_DRAW_REGISTRY = Object.fromEntries(
   Object.entries(fallbackHeads).map(([type, fallback]) => [type, (ctx, tower, skin = equippedTowerSkin(type)) => {
-    if (type === "normal" && skin === "obsidian") return base.drawNormalTower(ctx, tower);
-    if (!drawOutpostTower(ctx, tower, skin)) {
-      const draw = skin === "Songkran" ? songkranFallbacks[type] ?? fallback : fallback;
-      draw(ctx, tower);
-    }
+    if (drawOutpostTower(ctx, tower, skin)) return;
+    const draw = skin === "Songkran" ? songkranFallbacks[type] ?? fallback : fallback;
+    // Both render paths recoil as one head. The shared flash supplies the skin colours.
+    ctx.save();
+    ctx.translate(-headRecoil(tower), 0);
+    draw(ctx, tower.fireAnim > 0 ? { ...tower, fireAnim: 0 } : tower);
+    ctx.restore();
   }])
 );
+
+export function towerPort(tower, skin) {
+  return TOWER_MUZZLE[tower.type](tower, skin, towerAtlasReady(tower.type, skin));
+}
 
 export function drawTowerUnit(ctx, tower, angle, skin = equippedTowerSkin(tower.type)) {
   ctx.save();
   drawEmplacement(ctx, tower, skin);
   if (!tower.dead) {
-    if (tower.healFx > 0) {
-      ctx.strokeStyle = `rgba(156, 244, 181, ${tower.healFx / .4})`;
-      ctx.lineWidth = 2;
+    ctx.save();
+    ctx.rotate(angle);
+    TOWER_DRAW_REGISTRY[tower.type]?.(ctx, tower, skin);
+    if (tower.fireAnim > 0 && getVFXEnabled()) {
+      const port = towerPort(tower, skin);
+      drawMuzzleFlash(ctx, port, towerShotPaint(tower.type, skin), tower.fireAnim / FIRE_DURATION);
+    }
+    ctx.restore();
+
+    if (tower.healFx > 0 && getVFXEnabled()) {
+      const source = rotatePort(towerPort(tower, skin), angle);
+      const paint = towerShotPaint(tower.type, skin);
+      ctx.globalAlpha *= Math.min(1, tower.healFx / .4);
+      ctx.lineCap = "round";
       for (const { dx, dy } of tower.healFxTargets) {
         ctx.beginPath();
-        ctx.moveTo(0, 0);
+        ctx.moveTo(source.x, source.y);
         ctx.lineTo(dx, dy);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = paint.color;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = paint.core;
         ctx.stroke();
       }
     }
-    ctx.rotate(angle);
-    TOWER_DRAW_REGISTRY[tower.type]?.(ctx, tower, skin);
   }
   ctx.restore();
 }

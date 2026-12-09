@@ -1,11 +1,12 @@
 // src/entities/Tower.js
 import { state } from "../core/state.js";
-import { TOWER_TYPES, TOWER_MUZZLE, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
-import { drawTowerUnit, equippedTowerSkin } from "../render/towerSkins/index.js";
+import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
+import { drawTowerUnit, equippedTowerSkin, towerPort } from "../render/towerSkins/index.js";
+import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { playSFX } from "../systems/soundSystem.js";
-import { spawnMuzzleFlash, spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
+import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
 
 export function getTowerTarget(tower) {
   let candidates = state.zombies.filter(z => {
@@ -102,6 +103,7 @@ export class Tower {
     this.spawnAnim = 1;
     this.spawnAngle = -Math.PI / 2;
     this.fireAnim = 0;
+    this.shotIndex = -1;
     this.destroyAnim = 0;
     this.shake = 0;
 
@@ -117,8 +119,12 @@ export class Tower {
   }
 
   getBulletColor(skin = equippedTowerSkin(this.type)) {
-    if (skin === "Songkran") return "#63e3f2";
-    return skin === "obsidian" ? "#00bfff" : "#222";
+    return towerShotPaint(this.type, skin).color;
+  }
+
+  muzzlePosition(skin, port = towerPort(this, skin)) {
+    const offset = rotatePort(port, this.angle);
+    return { x: this.x + offset.x, y: this.y + offset.y };
   }
 
   update(dt) {
@@ -203,32 +209,25 @@ export class Tower {
     if (this.cooldown > 0) { this.cooldown -= dt; return; }
 
     if (target) {
-      const muzzleFn = TOWER_MUZZLE[this.type] || TOWER_MUZZLE[this.type.replace(/_evo1$/, "")];
-      let bx = this.x, by = this.y;
-      if (muzzleFn) {
-        const m = muzzleFn(this);
-        if (m) {
-          bx += Math.cos(this.angle) * m.x - Math.sin(this.angle) * m.y;
-          by += Math.sin(this.angle) * m.x + Math.cos(this.angle) * m.y;
-        }
-      }
-
       const cfg = TOWER_TYPES[this.type];
       const skin = equippedTowerSkin(this.type);
-      const projectileColor = this.getBulletColor(skin);
-      const effectColor = skin === "Songkran" ? projectileColor : this.color;
+      const paint = towerShotPaint(this.type, skin);
+      this.shotIndex++;
+      this.fireAnim = FIRE_DURATION;
+      const port = towerPort(this, skin);
+      // Sight down the active barrel, including its lateral offset on multi-gun heads.
+      const distance = Math.hypot(target.x - this.x, target.y - this.y);
+      const correction = distance > Math.abs(port.y) ? Math.asin(port.y / distance) : 0;
+      this.angle = this.targetAngle - correction;
+      const { x: bx, y: by } = this.muzzlePosition(skin, port);
       if (cfg.chainCount) {
-        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, effectColor));
+        state.bullets.push(new LightningBullet(bx, by, target, this.damage, cfg, paint, () => this.muzzlePosition(skin)));
+        spawnRing(target.x, target.y, 18, .18, paint.color);
       } else {
-        const m = muzzleFn ? muzzleFn(this) : null;
-        const radius = m?.r ?? 2.5;
-        state.bullets.push(new Bullet(bx, by, target, this.damage, projectileColor, radius, this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
+        state.bullets.push(new Bullet(bx, by, target, this.damage, paint, port.r,
+          this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
       }
-
       this.cooldown = this.cooldownMax;
-      this.fireAnim = 0.08;
-      spawnMuzzleFlash(bx, by, this.angle, effectColor);
-      if (cfg.chainCount) { spawnRing(target.x, target.y, 18, 0.18, effectColor); }
       playSFX("shoot");
     }
   }
@@ -291,6 +290,8 @@ export class Tower {
 export function destroyTower(tower) {
   if (tower.destroying || tower.dead) return;
   tower.currentTarget = null;
+  tower.fireAnim = 0;
+  tower.healFx = 0;
   tower.destroying = true;
   tower.destroyAnim = 0.6;
   tower.shake = 1;
