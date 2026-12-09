@@ -322,6 +322,7 @@ test("each zombie and skin covers a complete cycle of distinct sprite cels", asy
 
 test("shots use the active painted barrel at any heading and keep the equipped colours", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
   const result = await page.evaluate(async () => {
     const { Tower } = await import("/scr/entities/Tower.js");
     const { state } = await import("/scr/core/state.js");
