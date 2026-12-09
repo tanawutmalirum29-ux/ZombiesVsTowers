@@ -1,27 +1,20 @@
-import { getChallengeDefinition } from "../data/challenges.js";
+import { CHALLENGES } from "../data/challenges.js";
 import { api } from "../systems/api.js";
 import { dialogHeader } from "./dialogs.js";
 import { icon, rewardAmounts } from "./gameIcons.js";
-import { towerName } from "./towerLabels.js";
 
 function recordLine(best) {
   return `${Number(best.score).toLocaleString("th-TH")} คะแนน · ${Number(best.elapsedSeconds).toFixed(1)} วิ`;
 }
 
 function missionCard(mission) {
-  const kit = Object.entries(mission.inventory).map(([type, count]) => `${towerName(type)} ×${count}`).join(" · ");
   return `<article class="challenge-card" data-mission="${mission.id}">
     <div class="mission-art" aria-hidden="true"><i class="mission-emblem"></i></div>
     <div class="mission-body">
       <div class="mission-heading"><h3 lang="en">${mission.name}</h3><span>เลเวล <b>${mission.level}</b></span></div>
       <p class="mission-rule">${mission.description}</p>
-      <div class="mission-kit">${icon("store")}<span>${kit}</span></div>
-      <div class="mission-track">
-        <label>ผ่านแล้ว <b>${mission.wavesCleared.toLocaleString("th-TH")} เลเวล</b></label>
-        <small>ผ่านเลเวลนี้เพื่อไปเลเวล ${mission.level + 1} · ไม่มีเพดาน${mission.boss ? " · เวฟบอส" : ""}</small>
-      </div>
       <details class="mission-notes"><summary>รายละเอียดเลเวล</summary>
-        <p>เหรียญจากศัตรู ×${mission.rewardMultiplier} ใช้เฉพาะสนามนี้ · บอสทุก 10 เลเวล · คะแนนตั้งต้น ${mission.scoreBase.toLocaleString("th-TH")} ลดลง 20 คะแนนต่อวินาทีที่เล่น</p>
+        <p>เหรียญท้าทายจากศัตรู ×${mission.rewardMultiplier} · บอสทุก 10 เลเวล · คะแนนตั้งต้น ${mission.scoreBase.toLocaleString("th-TH")} ลดลง 20 คะแนนต่อวินาทีที่เล่น</p>
       </details>
       <div class="mission-loot"><span>รางวัลผ่านเลเวล</span>${rewardAmounts(mission.rewardMoney, mission.rewardDiamonds)}</div>
       <button type="button" class="mission-launch" data-play="${mission.id}" aria-label="เล่น ${mission.name} เลเวล ${mission.level}">${icon("play")} เข้าสนาม</button>
@@ -29,16 +22,16 @@ function missionCard(mission) {
   </article>`;
 }
 
-function resultBanner(result) {
-  if (!result) return "";
-  const mission = getChallengeDefinition(result.id, result.level);
-  const detail = result.success ? `${recordLine(result)} · รับ ${rewardAmounts(result.rewardMoney, result.rewardDiamonds)}` : result.reason;
-  return `<section class="mission-result" role="status">${icon(result.success ? "trophy" : "shield")}
-    <div><strong>${result.success ? "ผ่านเลเวล" : "จบรอบ"} · ${mission.name} · เลเวล ${mission.level}</strong>
-    <p>ผ่านรอบนี้ ${result.wavesCompleted} เลเวล · ${detail}</p></div></section>`;
+function resultBanner(summary) {
+  if (!summary) return "";
+  const rewards = rewardAmounts(summary.rewards.money, summary.rewards.diamonds, { showUnit: true });
+  return `<section class="mission-result" role="status">${icon(rewards ? "trophy" : "shield")}
+    <div><strong>สรุปรอบ · ${CHALLENGES[summary.id].name}</strong>
+    <p>ผ่านรอบนี้ ${summary.wavesCompleted} เลเวล${summary.reason ? ` · ${summary.reason} (เลเวล ${summary.level})` : ""}</p>
+    <p>${rewards ? `รางวัลที่ส่งกลับฐาน ${rewards}` : "ยังไม่ได้รับรางวัลในรอบนี้"}</p></div></section>`;
 }
 
-export async function openChallengePage(enterBattle, result = null) {
+export async function openChallengePage(enterBattle, summary = null) {
   if (document.getElementById("challengePage")) return;
   const overlay = document.createElement("div");
   overlay.id = "challengePage";
@@ -46,8 +39,8 @@ export async function openChallengePage(enterBattle, result = null) {
   overlay.style.display = "grid";
   overlay.innerHTML = `<div class="panel challenge-panel menu-panel">
     ${dialogHeader("โหมดท้าทาย", "closeChallengeBtn")}
-    ${resultBanner(result)}
-    <p id="challengeStatus" role="status">แต่ละเวฟคือหนึ่งเลเวล เล่นต่อได้ไม่จำกัด เมื่อกลับมาเล่นจะเริ่มจากเลเวลล่าสุดที่ยังไม่ผ่านบนสนามว่าง ความคืบหน้าแยกตามภารกิจ</p>
+    ${resultBanner(summary)}
+    <p id="challengeStatus" role="status">ป้อมของคุณเริ่มที่เลเวล 1 แต่ละภารกิจเล่นต่อจากเลเวลที่ยังไม่ผ่าน</p>
     <div id="challengeList"></div>
     <section class="mission-records"><h3>${icon("trophy")} สถิติเลเวลสูงสุดที่ผ่าน</h3><div id="challengeLeaderboard"></div></section>
   </div>`;

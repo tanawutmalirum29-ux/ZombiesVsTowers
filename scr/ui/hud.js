@@ -7,6 +7,7 @@ import { towerName } from "./towerLabels.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
+import { getCurrency } from "./gameIcons.js";
 
 let ui;
 export function initHud() {
@@ -15,6 +16,16 @@ export function initHud() {
     "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+}
+export function setFieldWalletMode(challenge) {
+  for (const [amount, type] of [[ui.fieldMoney, "money"], [ui.fieldDiamonds, "diamond"]]) {
+    const { className, iconName, unit } = getCurrency(type, challenge);
+    const badge = amount.parentElement;
+    badge.className = className;
+    badge.title = unit;
+    badge.setAttribute("aria-label", unit);
+    badge.querySelector(".ico").className = `ico i-${iconName}`;
+  }
 }
 function write(element, value) {
   const text = String(value);
@@ -41,23 +52,27 @@ export function updateUI() {
   write(ui.fieldMoney, ui.money.textContent);
   write(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
-  ui.waveClock.hidden = state.planning;
-  ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
-  write(ui.timeLabel, state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
-  const deadline = state.challengeSession?.waveDeadline;
-  const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
-  write(ui.time, Math.ceil(Math.max(0, waveRemaining)));
-  write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   const session = state.challengeSession;
+  const planningLimit = state.planning && session?.timeLimitSeconds;
+  ui.waveClock.hidden = state.planning && !planningLimit;
+  ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
+  write(ui.timeLabel, planningLimit ? "เวลาต่อเวฟ" : state.wavePrepping ? "เวฟถัดไปใน" : "เวลาที่เหลือ");
+  const deadline = session?.waveDeadline;
+  const waveRemaining = deadline != null && !state.wavePrepping ? Math.min(state.waveTimeLeft, deadline - state.totalPlayTime) : state.waveTimeLeft;
+  write(ui.time, Math.ceil(Math.max(0, planningLimit || waveRemaining)));
+  write(ui.fieldStatus, state.planning ? "เตรียมการ" : state.wavePrepping ? "พักระหว่างเวฟ" : "กำลังป้องกันฐาน");
   const challenge = CHALLENGES[session?.id];
-  const clock = session?.timeLimitSeconds;
-  const remaining = session?.waveDeadline == null ? clock : session.waveDeadline - state.totalPlayTime;
-  const timer = clock ? ` · เหลือ ${Math.max(0, Math.ceil(remaining))} วิ` : "";
-  write(ui.mode, challenge ? `${challenge.name} · เลเวล ${session.level} · ผ่านรอบนี้ ${session.wavesCompleted}${timer}` : "");
+  write(ui.mode, challenge ? `#${session.wavesCompleted}` : "");
+  const stackLabel = challenge ? `${challenge.name} · ผ่านรอบนี้ ${session.wavesCompleted} เลเวล` : "";
+  if (ui.mode.title !== stackLabel) {
+    ui.mode.title = stackLabel;
+    ui.mode.setAttribute("aria-label", stackLabel);
+  }
+  const full = state.towers.length >= state.towerLimit;
   const lockedType = session?.allowedTowerType;
-  ui.quickBuildBtn.hidden = state.towers.length >= state.buildSlots.length || Boolean(lockedType && !state.towerInventory[lockedType]);
+  ui.quickBuildBtn.hidden = full || Boolean(lockedType && !state.towerInventory[lockedType]);
   write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
-  write(ui.slotCount, state.towers.length + " / " + state.buildSlots.length);
+  write(ui.slotCount, state.towers.length + " / " + state.towerLimit);
   const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
   ui.battleAdvisorText.hidden = !prepareAir;
   write(ui.battleAdvisorText, prepareAir
@@ -69,6 +84,7 @@ export function updateUI() {
     const button = ui.slotButtons.children[slot.index];
     if (!button) continue;
     button.toggleAttribute("data-occupied", slot.occupied);
+    button.disabled = full && !slot.occupied;
     const label = "ช่อง " + (slot.index + 1) + (slot.towerRef ? " " + towerName(slot.towerRef.type) : " วางป้อม");
     if (button.getAttribute("aria-label") !== label) {
       button.setAttribute("aria-label", label);

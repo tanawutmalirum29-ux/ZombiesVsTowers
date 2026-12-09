@@ -9,7 +9,7 @@
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
 import { GACHA_POOLS, poolWeight } from "../data/gachaPools.js";
-import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../data/challenges.js";
+import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave, getTowerLimit } from "../data/challenges.js";
 import { ENEMY_BASE, REWARD_CONFIG } from "../data/waveConfig.js";
 import { EVOLVE_TREE } from "../data/evolveTree.js";
 import { ACHIEVEMENTS, evaluateAchievement } from "../data/achievements.js";
@@ -121,7 +121,7 @@ function loadRow() {
 }
 
 function campaignInventoryRow() {
-  if (challengeRun) throw apiError("สนามท้าทายใช้คลังป้อมประจำภารกิจ");
+  if (challengeRun) throw apiError("จัดการคลังป้อมหลักได้เมื่อกลับฐาน");
   return loadCampaignRow();
 }
 
@@ -236,7 +236,7 @@ function settleChallengeWave(row, failure = null) {
     failure = "ความคืบหน้าถูกเปลี่ยนจากอีกแท็บ กรุณาเข้าสนามใหม่";
   }
   if (failure) {
-    session.finished = true;
+    session.endReason = failure;
     session.waveDeadline = null;
     row.active_wave = null;
     return { ...result, success: false, reason: failure };
@@ -257,6 +257,8 @@ function settleChallengeWave(row, failure = null) {
   Object.assign(result, { success: true, score, isNewBest: true, rewardMoney: mission.rewardMoney, rewardDiamonds: mission.rewardDiamonds });
   // Bank the checkpoint, score and reward before advancing the live attempt.
   saveRow(campaign);
+  session.bankedRewards.money += mission.rewardMoney;
+  session.bankedRewards.diamonds += mission.rewardDiamonds;
   const next = getChallengeDefinition(session.id, challengeLevelFor(session.level));
   Object.assign(session, { level: next.level, wavesCompleted: result.wavesCompleted,
     timeLimitSeconds: next.timeLimitSeconds, waveStartedAt: null, waveDeadline: null });
@@ -366,7 +368,7 @@ export const api = {
     const row = loadRow();
     const waveNumber = row.wave;
     if (row.challenge_session) {
-      if (row.challenge_session.finished) throw apiError("รอบท้าทายจบแล้ว");
+      if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
       if (row.active_wave) throw apiError("เวฟนี้เริ่มแล้ว");
       if (!row.placed_towers.length) throw apiError("วางป้อมก่อนเริ่มเวฟ");
       const session = row.challenge_session;
@@ -493,7 +495,7 @@ export const api = {
   failWave: async () => {
     const row = loadRow();
     if (row.challenge_session) {
-      if (row.challenge_session.finished) throw apiError("รอบท้าทายจบแล้ว");
+      if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
       const deadline = row.challenge_session.waveDeadline;
       const expired = deadline != null && row.total_play_time >= deadline;
       const challengeFailed = settleChallengeWave(row, expired ? "หมดเวลาภารกิจ" : "ป้องกันเวฟไม่สำเร็จ");
@@ -519,6 +521,8 @@ export const api = {
     if (!(inventory[type] > 0)) throw apiError("ไม่มีป้อมชนิดนี้ในคลัง");
     const placedTowers = row.placed_towers || [];
     if (placedTowers.some(t => t.slotIndex === slotIndex)) throw apiError("ช่องนี้มีป้อมอยู่แล้ว");
+    const limit = getTowerLimit(row.challenge_session, 10);
+    if (placedTowers.length >= limit) throw apiError(`สนามนี้วางได้เพียง ${limit} ป้อม`);
 
     inventory[type] -= 1;
     if (canAttackAir(type)) row.air_supply_swap = false;
@@ -820,15 +824,23 @@ export const api = {
     const level = challengeLevelFor(campaign.challenge_progress[id] || 0);
     const mission = getChallengeDefinition(id, level);
     const session = { id, level, timeLimitSeconds: mission.timeLimitSeconds, waveStartedAt: null,
-      waveDeadline: null, wavesCompleted: 0, allowedTowerType: null };
+      waveDeadline: null, wavesCompleted: 0, allowedTowerType: null, bankedRewards: { money: 0, diamonds: 0 } };
+    // Deployed towers are also owned. Borrow their exact forms, without their campaign upgrades.
+    const inventory = { ...campaign.tower_inventory };
+    for (const tower of campaign.placed_towers) {
+      inventory[tower.type] = (inventory[tower.type] || 0) + 1;
+    }
     challengeRun = { ...createDefaultRow(), wave: level, best_wave: level, run_best_wave: level,
-      money: mission.startingMoney, tower_inventory: { ...mission.inventory }, challenge_session: session };
+      money: mission.startingMoney, tower_inventory: inventory, challenge_session: session };
     return { state: toClientState(challengeRun) };
   },
 
   exitChallenge: async () => {
+    const session = challengeRun?.challenge_session;
+    const summary = session ? { id: session.id, level: session.level, wavesCompleted: session.wavesCompleted,
+      rewards: session.bankedRewards, reason: session.endReason } : null;
     challengeRun = null;
-    return { state: toClientState(loadCampaignRow()) };
+    return { state: toClientState(loadCampaignRow()), summary };
   },
 
   getChallengeLeaderboard: async (id, limit = 50, level) => {

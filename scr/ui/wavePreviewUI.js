@@ -78,7 +78,8 @@ export function showWaveRewards(wave, loot, bonus, challengeClear = null) {
   state.lastWaveRewards = { wave, loot, bonus, challengeClear };
   if (!rewardsEl) return;
   rewardsEl.hidden = false;
-  rewardsEl.innerHTML = `${challengeClear ? "เลเวล" : "เวฟ"} ${Number(wave)} · ฆ่าศัตรูได้ ${currencyAmount("money", loot.money)} · ${currencyAmount("diamond", loot.diamonds)}${loot.exp ? ` · ${Number(loot.exp)} EXP` : ""}`;
+  const challenge = Boolean(challengeClear);
+  rewardsEl.innerHTML = `${challenge ? "เลเวล" : "เวฟ"} ${Number(wave)} · ฆ่าศัตรูได้ ${currencyAmount("money", loot.money, false, challenge)} · ${currencyAmount("diamond", loot.diamonds, false, challenge)}${loot.exp ? ` · ${Number(loot.exp)} EXP` : ""}`;
   if (bonus) rewardsEl.insertAdjacentHTML("beforeend", ` · โบนัสบอสครั้งแรก +${currencyAmount("diamond", bonus)}`);
   if (challengeClear) rewardsEl.insertAdjacentHTML("beforeend", ` · ส่งกลับฐาน ${currencyAmount("money", challengeClear.rewardMoney)} · ${currencyAmount("diamond", challengeClear.rewardDiamonds)}`);
 }

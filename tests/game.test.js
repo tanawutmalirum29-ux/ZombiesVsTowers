@@ -413,7 +413,7 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
     assert.deepEqual([start.playerData.level, start.playerData.exp], [2, 2]);
     if (mode) {
       await api.startChallenge(mode);
-      await api.placeTower("rapid", 0);
+      await api.placeTower("normal", 0);
     }
     await api.startWave();
     assert.equal((await api.killZombie(0)).rewardMoney, gold);
@@ -424,11 +424,11 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
   }
 });
 
-test("a temporary arena accepts an advanced paused campaign, enforces its kit and restores the exact save", async () => {
+test("the arena borrows owned forms at level one and keeps the paused campaign intact", async () => {
   seedRow({
     wave: 65, best_wave: 99, prestige_level: 2, money: 4500, diamonds: 70,
-    total_play_time: 630, tower_inventory: { storm: 3 },
-    placed_towers: [{ slotIndex: 0, type: "rapid", level: 4 }, { slotIndex: 1, type: "normal", level: 7 }],
+    total_play_time: 630, tower_inventory: { storm: 3, rapid_evo1: 1 },
+    placed_towers: [{ slotIndex: 0, type: "rapid_evo1", level: 4, totalInvest: 90 }, { slotIndex: 1, type: "normal", level: 7 }],
     challenge_session: { id: "speedrun" }, challenge_best: { speedrun: { score: 1234, elapsedSeconds: 112 } },
   });
   await api.getState({ restartWave: true });
@@ -439,17 +439,21 @@ test("a temporary arena accepts an advanced paused campaign, enforces its kit an
   assert.equal(one.totalPlayTime, 0);
   assert.equal(one.money, 100);
   assert.deepEqual(one.placedTowers, []);
-  assert.equal(one.towerInventory.storm, undefined);
+  assert.deepEqual(one.towerInventory, { storm: 3, rapid_evo1: 2, normal: 1 });
   await assert.rejects(api.startWave(), /วางป้อม/);
-  await api.placeTower("rapid", 1);
+  await assert.rejects(api.placeTower("rapid", 1), /ไม่มีป้อม/);
+  const first = await api.placeTower("rapid_evo1", 1);
+  assert.deepEqual(first.state.placedTowers, [{ slotIndex: 1, type: "rapid_evo1", level: 1, totalInvest: 0 }]);
+  await assert.rejects(api.placeTower("rapid_evo1", 2), /1 ป้อม/);
   await api.sellTower(1);
   await assert.rejects(api.placeTower("normal", 2), /ชนิดเดียว/);
-  await api.placeTower("rapid", 3);
+  await api.placeTower("rapid_evo1", 3);
   await api.upgradeTower(3);
   await api.startWave();
   await api.killZombie(0);
   await api.heartbeat(8);
   assert.equal((await api.completeWave()).state.wave, 2);
+  await assert.rejects(api.placeTower("rapid_evo1", 0), /1 ป้อม/);
   await api.exitChallenge();
   const progressOnly = JSON.parse(stored);
   progressOnly.challenge_progress.one_tower = 1;
@@ -460,9 +464,10 @@ test("a temporary arena accepts an advanced paused campaign, enforces its kit an
   assert.deepEqual(JSON.parse(saved.get("tvz_local_player")), progressOnly);
 
   await api.startChallenge("no_upgrade");
-  await api.placeTower("rapid", 0);
+  await api.placeTower("rapid_evo1", 0);
+  await api.placeTower("normal", 1);
   await assert.rejects(api.upgradeTower(0), /ห้ามอัปเกรด/);
-  await assert.rejects(api.evolve("rapid", 0));
+  await assert.rejects(api.evolve("normal", 1));
   await api.startWave();
   assert.equal((await api.failWave()).challengeFailed.success, false);
   await api.exitChallenge();
@@ -473,7 +478,7 @@ test("a temporary arena accepts an advanced paused campaign, enforces its kit an
 });
 
 test("endless challenges resume the next checkpoint, bank each level once and reset Speedrun timing", async () => {
-  seedRow({ wave: 50, best_wave: 51, total_play_time: 99, money: 500, diamonds: 2,
+  seedRow({ wave: 50, best_wave: 51, total_play_time: 99, money: 500, diamonds: 2, tower_inventory: { rapid: 1 },
     challenge_progress: { speedrun: 9, one_tower: 64 }, challenge_best: { "one_tower/5": { score: 123, elapsedSeconds: 90 } } });
   const campaign = await api.getState();
   const start = (await api.startChallenge("speedrun")).state;
@@ -510,7 +515,12 @@ test("endless challenges resume the next checkpoint, bank each level once and re
     bankDiamonds += definition.rewardDiamonds;
     await assert.rejects(api.completeWave());
   }
-  const restored = (await api.exitChallenge()).state;
+  await api.startWave();
+  await api.killZombie(0);
+  const { state: restored, summary } = await api.exitChallenge();
+  assert.equal(summary.wavesCompleted, 16);
+  assert.deepEqual(summary.rewards, { money: bankMoney, diamonds: bankDiamonds });
+  assert.equal((await api.exitChallenge()).summary, null);
   assert.equal(restored.money, campaign.money + bankMoney);
   assert.equal(restored.diamonds, campaign.diamonds + bankDiamonds);
   assert.equal(restored.wave, campaign.wave);
@@ -526,7 +536,9 @@ test("endless challenges resume the next checkpoint, bank each level once and re
   await api.placeTower("rapid", 0);
   await api.startWave();
   await api.failWave();
-  await api.exitChallenge();
+  const failed = (await api.exitChallenge()).summary;
+  assert.deepEqual(failed.rewards, { money: 0, diamonds: 0 });
+  assert.equal(failed.wavesCompleted, 0);
   assert.equal((await api.startChallenge("speedrun")).state.wave, 26);
   await api.exitChallenge();
 });

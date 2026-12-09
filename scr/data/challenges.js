@@ -14,20 +14,24 @@ export function challengeLevelFor(wavesCleared) {
     ? Math.min(Number.MAX_SAFE_INTEGER - 1, cleared) + 1 : 1;
 }
 
+export function getTowerLimit(session, slotCount) {
+  return session?.id === "one_tower" ? 1 : slotCount;
+}
+
 export const CHALLENGES = {
   one_tower: {
-    name: "One Tower", description: "ป้อมแรกที่วางจะกำหนดชนิดป้อมที่ใช้ได้ตลอดรอบ",
-    inventory: { normal: 8, rapid: 8, soldier: 8 }, specialist: "ground_melee",
+    name: "One Tower", description: "เลือกป้อมชนิดเดียว วางได้ครั้งละ 1 ป้อมตลอดรอบ",
+    specialist: "ground_melee",
     rewardMultiplier: 1.75, rewardMoney: 1000, rewardDiamonds: 5, scoreBase: 12000,
   },
   no_upgrade: {
     name: "No Upgrade", description: "จัดแนวรับด้วยป้อมเลเวล 1 ตลอดทั้งภารกิจ",
-    inventory: { soldier: 4, rapid: 4, artillery: 2 }, specialist: "air_melee",
+    specialist: "air_melee",
     rewardMultiplier: 1.75, rewardMoney: 1200, rewardDiamonds: 5, scoreBase: 13000,
   },
   speedrun: {
     name: "Speedrun",
-    inventory: { rapid: 4, artillery: 3, coil: 3 }, specialist: "swarm_fast",
+    specialist: "swarm_fast",
     timeLimitSeconds: 45, rewardMultiplier: 2, rewardMoney: 1800, rewardDiamonds: 10, scoreBase: 15000,
   },
 };
