@@ -62,17 +62,21 @@ export function renderTowerPopup() {
   if (!list.childElementCount) {
     const message = document.createElement("p");
     message.className = "empty-inventory";
-    message.textContent = state.challengeSession ? "วางป้อมในคลังภารกิจครบแล้ว" : "คลังป้อมว่าง เปิดคลังเสบียงเพื่อสุ่มกำลังเสริม";
+    message.textContent = state.challengeSession ? "วางป้อมจากคลังครบแล้ว" : "คลังป้อมว่าง เปิดคลังเสบียงเพื่อสุ่มกำลังเสริม";
     list.append(message);
   }
 }
 
 export function openTowerPopup() {
+  if (state.towers.length >= state.towerLimit) {
+    state.pendingSlot = null;
+    return;
+  }
   const session = state.challengeSession;
   let instruction = "เลือกป้อมจากคลังเพื่อวางทันที";
   if (session?.id === "one_tower") instruction = session.allowedTowerType
     ? "รอบนี้ใช้เฉพาะ" + towerName(session.allowedTowerType)
-    : "ป้อมแรกที่เลือกจะกำหนดชนิดป้อมตลอดรอบ";
+    : "เลือก 1 ป้อมสำหรับรอบนี้";
   document.getElementById("placementHelp").textContent = `ช่อง ${state.pendingSlot.index + 1} · ${instruction}`;
   renderTowerPopup();
   document.getElementById("towerPopup").style.display = "grid";
@@ -119,6 +123,10 @@ export function refreshTowerInspectAll() {
   if (state.selectedTower) openTowerInspect(state.selectedTower);
 }
 
+function upgradeCostAmount(type, value) {
+  return currencyAmount(type, value, true, Boolean(state.challengeSession));
+}
+
 export function openTowerInspect(tower) {
   if (!tower) return;
   const popup = document.getElementById("towerInspectPopup");
@@ -154,7 +162,7 @@ export function openTowerInspect(tower) {
   const preview = isMax || upgradeLocked ? "" : `
     <div class="tower-upgrade-preview">
       <div class="upgrade-heading"><strong>อัปเป็น Lv.${next.level}</strong>
-        <span class="upgrade-price">ค่าอัป ${currencyAmount(price.type, price.cost, true)}</span></div>
+        <span class="upgrade-price">ค่าอัป ${upgradeCostAmount(price.type, price.cost)}</span></div>
       <div class="upgrade-gains">${tower.isHealer
         ? `<span>${icon("heal")} ฮีล +${((next.healPercent - tower.healPercent) * 100).toFixed(2)}%</span>`
         : `<span>${icon("damage")} ดาเมจ +${(next.damage - tower.damage).toFixed(1)}</span><span>${icon("range")} ระยะ +${(next.range - tower.range).toFixed(1)}</span>`}
@@ -200,8 +208,8 @@ export function openTowerInspect(tower) {
   } else {
     const { type, cost } = price;
     upgrade.disabled = balance < cost;
-    upgrade.innerHTML = `${icon("upgrade")}<span class="command-copy">อัปเกรด${currencyAmount(type, cost, true)}</span>`;
-    if (balance < cost) shortfall.innerHTML = `ขาดอีก ${currencyAmount(type, cost - balance, true)}`;
+    upgrade.innerHTML = `${icon("upgrade")}<span class="command-copy">อัปเกรด${upgradeCostAmount(type, cost)}</span>`;
+    if (balance < cost) shortfall.innerHTML = `ขาดอีก ${upgradeCostAmount(type, cost - balance)}`;
   }
   upgrade.onclick = () => doUpgradeTower(refreshTowerInspectAll);
   const supply = document.getElementById("deployAirSupply");
@@ -234,7 +242,7 @@ export function openSellConfirm(tower) {
     <div class="confirm-box">
       <div class="confirm-icon">${icon("store")}</div>
       <h2 class="confirm-title">คืนป้อมเข้าคลัง?</h2>
-      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${currencyAmount(TOWER_TYPES[tower.type].diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)} จะไม่คืน</div>
+      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${upgradeCostAmount(TOWER_TYPES[tower.type].diamondCost ? "diamond" : "money", tower.totalInvest || 0)} จะไม่คืน</div>
       <div class="confirm-actions">
         <button class="confirm-btn confirm-btn-cancel" id="sellConfirmCancel">ยกเลิก</button>
         <button class="confirm-btn confirm-btn-danger" id="sellConfirmOk">ยืนยันคืนป้อม</button>

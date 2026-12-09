@@ -101,7 +101,7 @@ test("the cover shows just the earned insignia and its stars, and opens the rank
   await expect(catalog.locator(".rank-catalog-next")).toHaveText("คุณได้รับยศสูงสุดแล้ว");
 });
 
-test("a challenge starts with its own kit, exits immediately and leaves a paused campaign intact", async ({ page }) => {
+test("a challenge borrows the player's towers and summarizes an early exit over the paused campaign", async ({ page }) => {
   page.on("pageerror", error => { throw error; });
   await page.goto("/");
   await page.evaluate(() => {
@@ -129,9 +129,10 @@ test("a challenge starts with its own kit, exits immediately and leaves a paused
   await start.click();
   await chooser.getByRole("button", { name: "ปิด" }).click();
   await start.click();
+  await expect(chooser.locator("#challengeList")).not.toContainText(/×8|ผ่านแล้ว|ผ่านเลเวลนี้เพื่อไปเลเวล/);
   await chooser.getByRole("button", { name: "เล่น No Upgrade เลเวล 25" }).click();
   await expect(chooser).toBeHidden();
-  await expect(page.locator("#mode")).toContainText("No Upgrade · เลเวล 25 · ผ่านรอบนี้ 0");
+  await expect(page.locator("#mode")).toHaveText("#0");
   await expect(page.locator("#wave")).toHaveText("25");
   await expect(page.locator("#slotCount")).toHaveText("0 / 10");
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
@@ -143,6 +144,8 @@ test("a challenge starts with its own kit, exits immediately and leaves a paused
   await page.locator("#startWaveBtn").click();
   await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
   await expect(page.locator("#baseView")).toBeVisible();
+  await expect(chooser.locator(".mission-result")).toContainText("ยังไม่ได้รับรางวัลในรอบนี้");
+  await chooser.getByRole("button", { name: "ปิด" }).click();
   expect(await paused()).toEqual(before);
   await page.locator("#deployBtn").click();
   await expect(page.locator("#wave")).toHaveText("34");
@@ -150,20 +153,33 @@ test("a challenge starts with its own kit, exits immediately and leaves a paused
   await expect(page.locator("#waveThreat")).toBeVisible();
 });
 
-test("One Tower locks the first choice and reloading starts a fresh attempt", async ({ page }) => {
+test("One Tower allows one owned tower, including a deployed Evo, and reload starts a fresh attempt", async ({ page }) => {
   await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    diamonds: 200, tower_inventory: { normal: 2 },
+    placed_towers: [{ slotIndex: 3, type: "diamond_cannon_evo1", level: 5, totalInvest: 160 }],
+  })));
+  await page.reload();
   const start = page.locator("#openChallengeBtn");
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
   await page.locator("#quickBuildBtn").click();
-  await page.locator("#towerList button").first().click();
-  await page.locator("#quickBuildBtn").click();
-  await expect(page.locator("#towerList button:disabled")).toHaveCount(2);
+  await page.locator("#towerList").getByRole("button", { name: /ปืนใหญ่เพชร Evo 1/ }).click();
+  await expect(page.locator("#slotCount")).toHaveText("1 / 1");
+  await expect(page.locator("#quickBuildBtn")).toBeHidden();
+  await expect(page.locator("#slotButtons button:disabled")).toHaveCount(9);
+  await selectFirstSlot(page);
+  await expect(page.locator("#inspectTitle")).toContainText("Evo 1");
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.1 /");
+  await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
+  await expect(page.locator(".field-wallet .i-challenge-gem")).toBeVisible();
+  await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-gem")).toHaveCount(3);
+  await expect(page.locator("#popupShortfall")).toContainText("35 เพชรท้าทาย");
   await page.reload();
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
-  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#slotCount")).toHaveText("0 / 1");
   await expect(page.locator("#wave")).toHaveText("01");
 });
 
@@ -174,6 +190,12 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await chooser.getByRole("button", { name: /เล่น Speedrun/ }).click();
   await page.locator("#quickBuildBtn").click();
   await page.locator("#towerList button").first().click();
+  await selectFirstSlot(page);
+  await expect(page.locator(".upgrade-price .i-challenge-coin")).toBeVisible();
+  await expect(page.locator("#popupUpgradeBtn")).toContainText("10 เหรียญท้าทาย");
+  await page.locator("#popupUpgradeBtn").click();
+  await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
     const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
@@ -181,7 +203,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   });
   await expect(chooser).toBeHidden();
   await expect(page.locator("#wave")).toHaveText("13");
-  await expect(page.locator("#mode")).toContainText("เลเวล 13");
+  await expect(page.locator("#mode")).toHaveText("#12");
   await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
   const bank = await page.evaluate(async () => {
     const { getChallengeDefinition } = await import("/scr/data/challenges.js");
@@ -195,6 +217,10 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
     return { actual: [row.money, row.diamonds, row.challenge_progress.speedrun], expected: [money, diamonds, 12] };
   });
   expect(bank.actual).toEqual(bank.expected);
+  const summary = chooser.locator(".mission-result");
+  await expect(summary).toContainText("ผ่านรอบนี้ 12 เลเวล");
+  await expect(summary.locator(".credit .currency-value")).toHaveText((bank.expected[0] - 100).toLocaleString("en-US"));
+  await expect(summary.locator(".crystals .currency-value")).toHaveText(String(bank.expected[1]));
   await page.reload();
   await page.locator("#openChallengeBtn").click();
   await expect(chooser.locator(".mission-record").last()).toContainText("เลเวล 12");
@@ -213,7 +239,8 @@ test("the arena timer ends Speedrun mid-wave without retreating the campaign", a
   await page.locator("#openChallengeBtn").click();
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
   await chooser.getByRole("button", { name: "เล่น Speedrun เลเวล 25" }).click();
-  await expect(page.locator("#mode")).toContainText("45 วิ");
+  await expect(page.locator("#waveClock")).toBeVisible();
+  await expect(page.locator("#time")).toHaveText("45");
   await page.locator("#quickBuildBtn").click();
   await page.locator("#towerList button").first().click();
   await page.locator("#startWaveBtn").click();

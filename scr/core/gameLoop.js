@@ -27,7 +27,9 @@ function drawSlots(ctx) {
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = "bold 11px monospace";
+  const full = state.towers.length >= state.towerLimit;
   for (const slot of state.buildSlots) {
+    if (full && !slot.occupied) continue;
     const { x, y } = slot;
     ctx.fillStyle = slot.occupied ? "#232d22cb" : "#1d2a20eb";
     ctx.fillRect(x - 21, y - 21, 42, 42);

@@ -55,10 +55,31 @@
 .i-skin { --art-x: 80%; }     .i-store { --art-x: 85%; }
 .i-heal { --art-x: 90%; }     .i-armor { --art-x: 95%; }
 .i-boss { --art-x: 100%; }
+.ico.i-challenge-coin, .ico.i-challenge-gem { position: relative; -webkit-mask: none; mask: none; }
+/* The arena token is a notched copper ticket. Its stamp stays legible on field pickups. */
+.i-challenge-coin {
+  clip-path: polygon(0 18%, 100% 18%, 100% 37%, 86% 50%, 100% 63%, 100% 82%, 0 82%, 0 63%, 14% 50%, 0 37%);
+  background: linear-gradient(#ffe2ba 0 29%, #f6a277 29% 65%, #d07f5c 65% 73%, #854a41 73%);
+}
+.i-challenge-coin::after {
+  content: ""; position: absolute; inset: 30% 28%; background: #773d37;
+  clip-path: polygon(0 57%, 50% 0, 100% 57%, 100% 95%, 50% 43%, 0 95%);
+}
+/* A tall amethyst shard with three facets, distinct from the blue campaign diamond. */
+.i-challenge-gem {
+  clip-path: polygon(56% 0, 86% 26%, 76% 69%, 37% 100%, 14% 68%, 22% 29%);
+  background: linear-gradient(106deg, #f8e8ff 0 37%, #c18bea 37% 58%, #8052a8 58%);
+}
+.i-challenge-gem::after {
+  content: ""; position: absolute; inset: 0; background: #e3bcfa;
+  clip-path: polygon(56% 0, 86% 26%, 49% 37%);
+}
 .credit { --currency-ink: var(--coin-color); }
 .crystals { --currency-ink: var(--gem-color); }
+.challenge-credit { --currency-ink: #ffb391; color: var(--currency-ink); }
+.challenge-crystals { --currency-ink: #dbb4ff; color: var(--currency-ink); }
 .currency-amount { display: inline-flex; align-items: center; gap: .26em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.currency-amount:is(.credit, .crystals), .currency-amount .currency-value, .currency-amount .currency-unit {
+.currency-amount, .currency-amount .currency-value, .currency-amount .currency-unit {
   color: var(--currency-ink);
 }
 .currency-amount .currency-value { font-weight: 700; }

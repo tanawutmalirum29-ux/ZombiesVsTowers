@@ -3,6 +3,8 @@
 // เดิม: money, diamonds, wave, towers, zombies ฯลฯ ประกาศลอยๆ ทุกไฟล์แก้ตรงได้หมด
 // ใหม่: import { state } from "./state.js" แล้วแก้ผ่าน object เดียว ลด bug จากชนกันของชื่อตัวแปร
 
+import { getTowerLimit } from "../data/challenges.js";
+
 export const WAVE_TIME_LIMIT = 60;
 
 // v3 หมายเหตุ: ของเดิมพอเวฟจบ (server ยืนยันแล้ว) จะเรียก spawnWave() เวฟถัดไปทันที ไม่มีช่วงพักเลย
@@ -72,6 +74,7 @@ function createField() {
     zombieProjectiles: [],
 
     buildSlots: buildSlotLayout(),
+    get towerLimit() { return getTowerLimit(this.challengeSession, this.buildSlots.length); },
     effects: { particles: [], rings: [], shake: 0, blood: [], stains: [], damage: [] },
   };
 }

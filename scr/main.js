@@ -6,7 +6,7 @@ import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
 import { loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
-import { initHud, updateUI } from "./ui/hud.js";
+import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
 import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards } from "./ui/wavePreviewUI.js";
 import { ensurePlayerDataShape, loadPlayerData, playerData } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
@@ -53,10 +53,7 @@ export async function init() {
   initWavePreviewUI();
   initInputHandler(canvas);
   initControls();
-  initWaveController(async result => {
-    await switchView(false);
-    await openChallengePage(enterChallenge, result);
-  });
+  initWaveController(() => switchView(false));
   initDialogs(() => {
     updateUI();
     refreshProfileUI();
@@ -85,12 +82,14 @@ async function leaveChallenge() {
   applyFullGameData(result.state);
   saveGame();
   battlefieldShown = false;
+  return result.summary;
 }
 
 async function switchView(battle, mission = null) {
   closeProfilePage();
   if (state.inBattle === battle || state.battleLoading) return;
   const wasChallenge = Boolean(state.challengeSession);
+  let summary;
   if (battle) {
     const loadingField = state;
     const deploy = document.getElementById("deployBtn");
@@ -129,7 +128,7 @@ async function switchView(battle, mission = null) {
       updateUI();
     }
   } else if (wasChallenge) {
-    await leaveChallenge();
+    summary = await leaveChallenge();
   } else {
     flushPlayTime();
   }
@@ -137,6 +136,7 @@ async function switchView(battle, mission = null) {
   state.inBattle = battle;
   state.lastTime = performance.now();
   document.body.dataset.mode = state.challengeSession ? "challenge" : "campaign";
+  setFieldWalletMode(Boolean(state.challengeSession));
   const fieldReturn = document.getElementById("fieldReturn");
   fieldReturn.title = state.challengeSession ? "ออกจากชาเลนจ์" : "กลับฐาน";
   fieldReturn.setAttribute("aria-label", fieldReturn.title);
@@ -154,6 +154,7 @@ async function switchView(battle, mission = null) {
     ? document.querySelector("#quickBuildBtn:not([hidden])") || document.querySelector("#slotPicker summary")
     : document.getElementById(wasChallenge ? "openChallengeBtn" : "deployBtn");
   focusTarget.focus({ preventScroll: true });
+  if (summary) await openChallengePage(enterChallenge, summary);
   return true;
 }
 

@@ -235,7 +235,8 @@ body[data-view="battle"] .topbar { display: none; }
 .slot-buttons { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
 .slot-buttons button { display: grid; place-items: center; min-height: clamp(34px,5.6dvh,56px); padding: 0; border: 1px dashed #587049; border-radius: 3px; background: #222c20; color: #b5c3aa; font: 500 12px var(--font-mono); }
 .slot-buttons button[data-occupied] { color: var(--phosphor); background: #2e3e24; border-style: solid; }
-.slot-buttons button:hover { border-color: var(--phosphor); }
+.slot-buttons button:hover:enabled { border-color: var(--phosphor); }
+.slot-buttons button:disabled { opacity: .45; }
 .field-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .field-actions button { padding: 6px; min-height: 44px; font-size: 14px; gap: 7px; }
 .field-actions .build-action, .field-actions .primary-action { grid-column: 1/-1; }
@@ -470,7 +471,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .depot-rolls button span { gap: 5px; font: 500 12px var(--font-mono); }
 .depot-rolls button:disabled { border: 1px dashed var(--line-strong); cursor: default; }
 .depot-rolls button:disabled > b { color: var(--ink-1); }
-.wallet .ico:is(.i-coin, .i-gem), .depot-wallet .ico { font-size: 19px; }
+.wallet .ico, .depot-wallet .ico { font-size: 19px; }
 .depot-feature p .ico, .gacha-info-stats .ico, .evo-stat-label .ico { font-size: 18px; vertical-align: -.22em; }
 .depot-shortfall { margin-top: 12px; }
 @media (max-width: 420px) {

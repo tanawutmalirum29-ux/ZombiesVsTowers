@@ -67,14 +67,8 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
 .challenge-panel { --menu-width: 58rem; }
 .mission-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .mission-heading > span { color: var(--signal); font-size: 13px; white-space: nowrap; }
-.mission-heading b, .mission-track b { font: 500 13px var(--font-mono); }
-.mission-track { margin-top: auto; font-size: 12px; color: var(--signal); }
-.mission-track label { display: flex; justify-content: space-between; gap: 8px; margin: 0; color: var(--ink-1); font-size: 12px; }
-.mission-track progress { appearance: none; display: block; width: 100%; height: 4px; margin-top: 4px; border: 0; background: #394236; color: var(--signal); }
-.mission-track progress::-webkit-progress-bar { background: #394236; }
-.mission-track progress::-webkit-progress-value { background: var(--signal); }
-.mission-track progress::-moz-progress-bar { background: var(--signal); }
-.mission-notes { color: var(--ink-1); font-size: 13px; }
+.mission-heading b { font: 500 13px var(--font-mono); }
+.mission-notes { margin-top: auto; color: var(--ink-1); font-size: 13px; }
 .mission-notes summary { display: flex; align-items: center; gap: 6px; cursor: pointer; min-height: 32px; list-style: none; }
 .mission-notes summary::-webkit-details-marker { display: none; }
 .mission-notes summary::after { content: ""; width: 6px; height: 6px; border: solid var(--signal); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
@@ -140,9 +134,7 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
 }
 .mission-body { display: flex; flex: 1; flex-direction: column; gap: 8px; padding: 14px; }
 .mission-body h3 { margin: 0; color: var(--ink-0); font: 900 clamp(24px, 2.4vw, 32px)/1 var(--display); }
-.mission-rule, .mission-kit, .mission-loot { margin: 0; font-size: 14px; line-height: 1.45; }
-.mission-kit { display: flex; align-items: baseline; gap: 6px; color: var(--ink-1); font-size: 12px; }
-.mission-kit .ico { align-self: flex-start; margin-top: .25em; color: var(--signal); }
+.mission-rule, .mission-loot { margin: 0; font-size: 14px; line-height: 1.45; }
 .mission-loot { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; padding-top: 10px; border-top: 1px solid var(--line); }
 .mission-loot > span:first-child { flex-basis: 100%; font-size: 12px; color: var(--ink-1); }
 .challenge-card .mission-launch {
