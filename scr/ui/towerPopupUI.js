@@ -1,6 +1,6 @@
 import { icon, currencyAmount } from "./gameIcons.js";
 // scr/ui/towerPopupUI.js
-import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
+import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
 import { showToast } from "./toast.js";
 import { state } from "../core/state.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
@@ -36,12 +36,12 @@ export function renderTowerPopup() {
         <span class="tower-stock" aria-label="มี ${state.towerInventory[type]} ป้อม">×${state.towerInventory[type]}</span>
       </span>
       <span class="tower-choice-specs">
-        <span>${icon(isHealer ? "heart" : "damage")}${isHealer ? "ฮีล" : "ดาเมจ"} <b>${isHealer ? (t.healPercent * 100).toFixed(1) + "%" : t.damage}</b></span>
+        <span>${icon(isHealer ? "heal" : "damage")}${isHealer ? "ฮีล" : "ดาเมจ"} <b>${isHealer ? (t.healPercent * 100).toFixed(1) + "%" : t.damage}</b></span>
         <span>${icon("timer")}คูลดาวน์ <b>${t.cooldown} วิ</b></span>
         <span>${icon("range")}ระยะ <b>${t.range}</b></span>
         <span>${icon("heart")}HP <b>${t.hp}</b></span>
       </span>
-      <span class="tower-choice-target"><i class="ico i-target" aria-hidden="true"></i>${isHealer ? t.healCount + " ป้อมร่วมทีม" : targetLabel[t.target] || t.target}</span>
+      <span class="tower-choice-target">${icon("target")} เป้าหมาย ${isHealer ? t.healCount + " ป้อมร่วมทีม" : targetCoverage(t.target)}</span>
     `;
 
     card.onclick = async () => {
@@ -123,12 +123,14 @@ export function openTowerInspect(tower) {
   const cfg = TOWER_TYPES[tower.type];
   const maxLevel = cfg.maxLevel || MAX_TOWER_LEVEL;
   const isMax = tower.level >= maxLevel;
+  const price = getUpgradeCost(tower);
+  const balance = price.type === "money" ? state.confirmedMoney : state.confirmedDiamonds;
   document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}</small>`;
   animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
 
   const targetSettings = tower.isHealer ? "" : `
     ${tower.targetType === "both" ? `
-      <fieldset><legend>โจมตีกลุ่มใดก่อน</legend><div class="tower-modes">
+      <fieldset><legend>กลุ่มที่โจมตีก่อน</legend><div class="tower-modes">
         <button class="mode-btn" data-priority="ground">${icon("ground")}พื้นดิน</button>
         <button class="mode-btn" data-priority="air">${icon("air")}อากาศ</button>
       </div></fieldset>` : ""}
@@ -143,11 +145,12 @@ export function openTowerInspect(tower) {
   applyTowerUpgrade(next);
   const preview = isMax ? "" : `
     <div class="tower-upgrade-preview">
-      <strong>เมื่ออัปเกรด</strong>
-      <span>${tower.isHealer
-        ? `ฮีล +${((next.healPercent - tower.healPercent) * 100).toFixed(2)}%`
-        : `ดาเมจ +${(next.damage - tower.damage).toFixed(1)} · ระยะ +${(next.range - tower.range).toFixed(1)}`}
-        · คูลดาวน์ ${next.cooldownMax.toFixed(2)} วิ</span>
+      <div class="upgrade-heading"><strong>อัปเป็น Lv.${next.level}</strong>
+        <span class="upgrade-price">ค่าอัป ${currencyAmount(price.type, price.cost, true)}</span></div>
+      <div class="upgrade-gains">${tower.isHealer
+        ? `<span>${icon("heal")} ฮีล +${((next.healPercent - tower.healPercent) * 100).toFixed(2)}%</span>`
+        : `<span>${icon("damage")} ดาเมจ +${(next.damage - tower.damage).toFixed(1)}</span><span>${icon("range")} ระยะ +${(next.range - tower.range).toFixed(1)}</span>`}
+        <span>${icon("timer")} คูลดาวน์ ${next.cooldownMax.toFixed(2)} วิ</span></div>
     </div>`;
 
   stats.innerHTML = `
@@ -157,10 +160,10 @@ export function openTowerInspect(tower) {
         <div class="popup-hp-bar"><div class="popup-hp-fill" id="popupHpFill"></div></div>
       </div>
       <dl class="tower-readings">
-        <div><dt>${icon(tower.isHealer ? "heart" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
+        <div><dt>${icon(tower.isHealer ? "heal" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
         <div><dt>${icon("timer")} คูลดาวน์</dt><dd>${tower.cooldownMax.toFixed(2)} วิ</dd></div>
         <div><dt>${icon("range")} ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
-        <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetLabel[tower.targetType] || tower.targetType}</dd></div>
+        <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetCoverage(tower.targetType)}</dd></div>
       </dl>
       ${preview}
     </div>
@@ -182,13 +185,11 @@ export function openTowerInspect(tower) {
   shortfall.textContent = "";
   if (isMax) {
     upgrade.disabled = true;
-    upgrade.textContent = "ถึงเลเวลสูงสุดแล้ว";
+    upgrade.innerHTML = `${icon("upgrade")}<span>เลเวลสูงสุด</span>`;
   } else {
-    const { type, cost } = getUpgradeCost(tower);
-    const money = type === "money";
-    const balance = money ? state.confirmedMoney : state.confirmedDiamonds;
+    const { type, cost } = price;
     upgrade.disabled = balance < cost;
-    upgrade.innerHTML = `<span>${icon("plus")} อัปเกรด</span>${currencyAmount(type, cost)}`;
+    upgrade.innerHTML = `${icon("upgrade")}<span class="command-copy">อัปเกรด${currencyAmount(type, cost, true)}</span>`;
     if (balance < cost) shortfall.innerHTML = `ขาดอีก ${currencyAmount(type, cost - balance, true)}`;
   }
   upgrade.onclick = () => doUpgradeTower(refreshTowerInspectAll);

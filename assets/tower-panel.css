@@ -48,7 +48,10 @@
   font: 500 12px var(--font-mono);
   color: var(--ink-1);
 }
-#inspectSprite { width: clamp(44px, 8vmin, 70px); height: auto; }
+#inspectSprite {
+  width: clamp(48px, 8vmin, 66px); height: auto; image-rendering: pixelated;
+  border: 1px solid #44543b; border-radius: var(--r-sm); background: #202a20;
+}
 #placementHelp { margin: 3px 0 0; }
 .tower-dismiss {
   display: grid;
@@ -125,6 +128,9 @@
 .tower-choice-specs b { margin-inline-start: auto; color: var(--ink-0); }
 .tower-choice-target { display: flex; align-items: center; gap: 6px; }
 .tower-choice-target .ico { color: var(--phosphor); }
+.tower-choice-specs .ico, .tower-choice-target .ico { font-size: 20px; }
+.target-coverage { display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; }
+.target-coverage .ico { font-size: 22px; }
 
 #inspectStats {
   display: grid;
@@ -140,42 +146,68 @@
   margin: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--line);
-  border: 1px solid var(--line);
+  gap: 6px;
 }
-.tower-readings > div { padding: 6px 10px; background: var(--steel-1); }
-.tower-readings dd { margin: 1px 0 0; color: var(--ink-0); font-weight: 700; }
-.tower-upgrade-preview { border-inline-start: 2px solid var(--phosphor); padding-inline-start: 9px; }
-.tower-upgrade-preview strong, .tower-upgrade-preview span { display: block; }
-.tower-upgrade-preview strong { color: var(--phosphor); font-size: 12px; }
-.tower-upgrade-preview span { font-size: 13px; color: var(--ink-1); }
+.tower-readings > div {
+  position: relative; display: grid; align-content: center; min-height: 58px; padding: 5px 7px 5px 48px;
+  border: 1px solid var(--line); border-radius: 4px; background: #1b231e;
+}
+.tower-readings dt { font-size: 13px; line-height: 1.3; }
+.tower-readings dt .ico { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 28px; }
+.tower-readings dd { margin: 0; color: var(--ink-0); font-size: 17px; font-weight: 700; line-height: 1.35; }
+.tower-health .ico { font-size: 18px; }
+.tower-upgrade-preview { padding: 8px 10px; border: 1px solid #445238; border-radius: 4px; background: #1c251b; }
+.upgrade-heading, .upgrade-price, .upgrade-gains, .upgrade-gains > span { display: flex; align-items: center; }
+.upgrade-heading { justify-content: space-between; flex-wrap: wrap; gap: 3px 8px; }
+.upgrade-heading > strong { color: var(--phosphor); font-size: 14px; }
+.upgrade-price { gap: 6px; font-size: 13px; }
+.upgrade-gains { flex-wrap: wrap; gap: 2px 12px; margin-top: 4px; }
+.upgrade-gains > span { gap: 4px; font-size: 12px; color: var(--ink-1); }
+.upgrade-gains .ico { font-size: 17px; }
 .tower-inspect-settings fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
 .tower-inspect-settings legend { padding: 0; margin-bottom: 5px; font-weight: 700; }
 .tower-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
-.tower-modes .mode-btn { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.tower-modes .mode-btn {
+  display: flex; align-items: center; justify-content: start; gap: 7px;
+  min-height: 45px; padding: 5px 9px; color: var(--ink-0); font-size: 14px;
+  background: #1b231e; border-color: #3a473c;
+}
+.tower-modes .ico { font-size: 24px; }
+.tower-modes .mode-btn[aria-pressed="true"] { background: #2c3b26; border-color: #a4d66c; box-shadow: inset 3px 0 #b9eb77; }
+.tower-modes .mode-btn[aria-pressed="true"]::after { content: "✓"; margin-inline-start: auto; color: var(--phosphor); }
 .tower-readings dt .ico, .tower-health .ico { vertical-align: -.1em; }
 .tower-inspect-footer {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 8px var(--panel-space);
-  border-top: 1px solid var(--line-strong);
-  background: #111811;
+  gap: 8px; padding: 10px var(--panel-space);
+  border-top: 1px solid #485542; background: #111811;
 }
 .tower-command {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
-  gap: 2px 6px; min-height: 46px; padding: 5px;
-  border: 1px solid #718356; border-radius: var(--r-sm);
-  background: #283421; color: var(--ink-0); font-weight: 600; line-height: 1.25;
+  display: flex; align-items: center; justify-content: center; gap: 9px; min-width: 0;
+  min-height: 62px; padding: 5px 7px; border: 1px solid var(--command-edge);
+  border-bottom: 3px solid var(--command-edge); border-radius: 5px;
+  background: var(--command-bg); color: #f5f6eb; font-size: 16px; font-weight: 700; line-height: 1.2;
 }
-.tower-command > .ico, .tower-command .i-plus { color: var(--phosphor); }
-.tower-command:hover:not(:disabled), .tower-command:focus-visible { background: #35462b; border-color: var(--phosphor); }
-.tower-command:disabled { opacity: .65; }
+#popupUpgradeBtn { --command-edge: #7ca64d; --command-bg: #27391f; }
+#popupSkinBtn { --command-edge: #9b78bb; --command-bg: #32273e; }
+#popupSellBtn { --command-edge: #ad8b58; --command-bg: #382e23; }
+.tower-command > .ico { font-size: 32px; }
+.tower-command .command-copy { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
+.tower-command .currency-amount {
+  padding: 2px 4px; border-radius: 3px; background: #141b13; font-size: 12px;
+}
+.tower-command:hover:not(:disabled) { filter: brightness(1.18); }
+.tower-command:disabled { border-style: dashed; color: #b7c1af; cursor: default; }
 #popupShortfall { grid-column: 1 / -1; color: var(--hazard); font-size: 13px; }
 #popupShortfall:empty { display: none; }
-@media (max-width: 460px) {
-  .tower-command { flex-direction: column; font-size: 12px; }
+@media (max-width: 600px) {
+  .tower-inspect-footer { gap: 5px; padding-inline: 8px; }
+  .tower-command {
+    display: grid; grid-template-rows: 26px auto; align-content: start;
+    align-items: start; justify-items: center; gap: 3px; padding: 5px 1px; font-size: 13px;
+  }
+  .tower-command > .ico { font-size: 26px; }
+  .tower-command .command-copy { display: grid; justify-items: center; gap: 1px; }
 }
 
 #towerSkinSelector .tower-skin-panel { width: min(100%, 46rem); }

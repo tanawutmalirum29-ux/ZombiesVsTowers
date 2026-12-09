@@ -42,9 +42,9 @@
   box-shadow: 0 0 10px 0 var(--hazard-dim);
 }
 
-.achievement-card--claimed { opacity: 0.6; }
+.achievement-card--claimed .achievement-card-icon { opacity: 0.6; }
 
-.achievement-card--locked { opacity: 0.75; }
+.achievement-card--locked .achievement-card-icon { opacity: 0.75; }
 
 .achievement-card-icon {
   flex: none;

@@ -95,19 +95,33 @@
 
 /* ===== TABS (ประเภทซอมบี้) ===== */
 .zombie-tabs {
-  display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
-  gap: 4px; margin-bottom: 10px;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
 }
 .zombie-tab {
-  display: grid; place-items: center; min-width: 0; min-height: 44px; padding: 0;
+  display: grid; justify-items: center; min-width: 0; min-height: 44px; padding: 2px 0 4px;
   border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   background: var(--steel-1); cursor: pointer;
 }
-.zombie-tab canvas { display: block; width: min(100%, 48px); height: auto; image-rendering: pixelated; }
+.zombie-tab canvas { display: block; width: min(100%, 64px); height: auto; image-rendering: pixelated; }
 .zombie-tab:hover { border-color: var(--ink-1); }
 .zombie-tab[aria-pressed="true"] { background: #2b3923; border-color: var(--phosphor); box-shadow: inset 0 -2px var(--phosphor); }
 #zombieTypeName { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 16px; }
-#zombieTypeName span { display: inline-flex; color: var(--ink-1); }
+.enemy-traits { display: inline-flex; align-items: center; justify-content: center; gap: 4px; vertical-align: middle; }
+.zombie-tab .enemy-traits { padding: 1px 5px; border-radius: 3px; background: #111914; }
+.zombie-tab .enemy-traits .ico { font-size: 17px; }
+#zombieTypeName .ico { font-size: 22px; }
+.trait-guide { margin: 7px 0 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--ink-1); }
+.trait-guide summary { width: fit-content; min-height: 32px; padding-block: 6px; cursor: pointer; }
+.trait-guide > div, .trait-guide span { display: flex; align-items: center; gap: 5px; }
+.trait-guide > div { flex-wrap: wrap; gap: 6px 14px; padding: 0 0 7px; }
+.trait-guide .ico { font-size: 20px; }
+@media (max-width: 500px) {
+  .zombie-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+@media (max-width: 359px) {
+  .zombie-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 
 /* ===== SCROLL AREA / GRID ===== */
 .zombie-scroll-area {

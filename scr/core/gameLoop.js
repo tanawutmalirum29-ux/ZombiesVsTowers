@@ -8,7 +8,6 @@ import { destroyTower } from "../entities/Tower.js";
 import { updateZombies, resolveZombieDeaths, drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
-import { updateMoneyPopups, updateDiamondPopups } from "../systems/dropSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
 import { spawnWave, advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
 import { updateUI } from "../ui/hud.js";
@@ -97,8 +96,6 @@ function frame(time) {
     }
     resolveZombieDeaths();
     drawZombiesLayer();
-    updateMoneyPopups(dt, ctx);
-    updateDiamondPopups(dt, ctx);
     updateDamagePopups(dt);
     drawDamagePopups(ctx);
     for (const group of projectiles) {

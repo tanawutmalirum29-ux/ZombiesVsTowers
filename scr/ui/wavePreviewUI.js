@@ -10,7 +10,7 @@ import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { drawZombiePortrait } from "./zombiePreview.js";
-import { ATTACK_SYMBOL, attackLabel, movementLabel } from "./zombieLabels.js";
+import { attackLabel, movementLabel, zombieTraits } from "./zombieLabels.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -46,15 +46,8 @@ function buildItem(group) {
   if (group.armored) {
     const badge = document.createElement("span");
     badge.className = "wave-preview-badge wave-preview-badge--armor";
-    badge.innerHTML = icon("shield");
+    badge.innerHTML = icon("armor");
     badge.title = "มีเกราะ — ต้องมีป้อมเจาะเกราะ";
-    iconWrap.appendChild(badge);
-  }
-  if (group.type === "air") {
-    const badge = document.createElement("span");
-    badge.className = "wave-preview-badge wave-preview-badge--air";
-    badge.innerHTML = icon("air");
-    badge.title = "ศัตรูอากาศ — ต้องมีป้อมยิงอากาศ";
     iconWrap.appendChild(badge);
   }
 
@@ -67,7 +60,7 @@ function buildItem(group) {
 
   const meta = document.createElement("div");
   meta.className = "wave-preview-meta";
-  meta.innerHTML = (group.isBoss ? icon("rank") : "") + icon(ATTACK_SYMBOL[group.attackMode]);
+  meta.innerHTML = (group.isBoss ? icon("boss") : "") + zombieTraits(group.type, group.attackMode);
   item.appendChild(meta);
 
   return item;

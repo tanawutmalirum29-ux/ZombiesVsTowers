@@ -191,9 +191,26 @@ body[data-view="battle"] .topbar { display: none; }
   grid-area: stage; align-self: stretch; margin: 0; padding: 0; width: 100%; max-width: none;
   min-width: 0; min-height: 0; container-type: size;
 }
-#gameStage::before, #game { width: min(100cqw, calc(100cqh * 400 / 775)); aspect-ratio: 400/775; }
+#gameStage::before, #game, #fieldLoot { width: min(100cqw, calc(100cqh * 400 / 775)); aspect-ratio: 400/775; }
 #gameStage::before { inset: auto; opacity: .7; z-index: 1; --cf-c: var(--phosphor); }
 #game { height: auto; max-width: 100%; max-height: none; border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 30px #0005; }
+#fieldLoot {
+  position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  pointer-events: none; overflow: hidden; border-radius: 3px;
+}
+.field-pickup {
+  position: absolute; inset-inline: 0; transform: translateY(-100%); display: flex; padding-inline: 2px;
+}
+.field-pickup::before, .field-pickup::after { content: ""; flex-basis: 0; }
+.field-pickup::before { flex-grow: var(--map-x); }
+.field-pickup::after { flex-grow: calc(1 - var(--map-x)); }
+.field-pickup-values {
+  max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 2px 7px; padding: 2px 5px; border: 1px solid #8a7956; border-radius: 5px;
+  background: #101710f2; box-shadow: 0 2px 4px #0009; font: 500 13px/1 var(--font-mono);
+}
+.field-pickup .ico { font-size: 22px; }
+.field-pickup .currency-value::before { content: "+"; }
 .field-intel .wave-preview-panel, .focus-card {
   position: relative; inset: auto; margin-top: 12px; padding: 10px 0 0;
   border: 0; border-top: 1px solid var(--line); background: transparent; border-radius: 0; box-shadow: none;
@@ -452,7 +469,10 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .depot-rolls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .depot-rolls button { justify-content: space-between; padding-inline: 12px; }
 .depot-rolls button span { gap: 5px; font: 500 12px var(--font-mono); }
-.depot-rolls button:disabled { opacity: .55; }
+.depot-rolls button:disabled { border: 1px dashed var(--line-strong); cursor: default; }
+.depot-rolls button:disabled > b { color: var(--ink-1); }
+.wallet .ico:is(.i-coin, .i-gem), .depot-wallet .ico { font-size: 19px; }
+.depot-feature p .ico, .gacha-info-stats .ico, .evo-stat-label .ico { font-size: 18px; vertical-align: -.22em; }
 .depot-shortfall { margin-top: 12px; }
 @media (max-width: 420px) {
   .depot-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }

@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { selectFirstSlot } from "./slotPicker.js";
+import { selectFirstSlot, selectSlot } from "./slotPicker.js";
 
 test("the default art covers every tower and enemy, including individual wave variants", async ({ page }) => {
   await page.goto("/");
@@ -60,10 +60,19 @@ test("a new player can preview and equip skins from a placed starter tower", asy
   await page.locator("#towerList button").first().click();
   await selectFirstSlot(page);
   await expect(page.locator("#popupUpgradeBtn .i-coin")).toBeVisible();
+  await expect(page.locator(".upgrade-price")).toHaveText(/ค่าอัป\s*\d+\s*เหรียญ/);
+  const walletGold = await page.locator("#money").evaluate(b => getComputedStyle(b).color);
+  await expect(page.locator(".upgrade-price .currency-value")).toHaveCSS("color", walletGold);
   const commands = page.locator(".tower-inspect-footer button");
   await expect(commands).toHaveCount(3);
   const row = await commands.evaluateAll(buttons => buttons.map(b => [b.offsetTop, b.offsetHeight, b.offsetWidth]));
   expect(row.every(([top, height, width]) => top === row[0][0] && height === row[0][1] && Math.abs(width - row[0][2]) <= 1)).toBe(true);
+  for (const button of await commands.all()) {
+    await expect(button).toBeInViewport({ ratio: .99 });
+    const image = button.locator(":scope > .ico");
+    await expect(image).toHaveCSS("background-image", /field-icons\.png/);
+    expect((await image.boundingBox()).width).toBeGreaterThanOrEqual(24);
+  }
   await page.locator("#popupSkinBtn").click();
   const preview = page.locator(".tower-skin-preview");
   await expect(preview.first()).toBeVisible();
@@ -126,11 +135,18 @@ test("the wardrobe lists every field portrait and equips a single zombie variant
   });
   expect(roster.types).toEqual(roster.roster);
   expect(roster.pictures).toBe(roster.roster.length);
+  await expect(page.locator("#zombieTabs .enemy-traits > i")).toHaveCount(2 * roster.roster.length);
+  await page.locator(".trait-guide summary").click();
+  await expect(page.locator(".trait-guide")).toContainText("ระยะไกล");
+  await page.locator(".trait-guide summary").click();
   await page.locator("#zombieTabs [data-type=air_swarm]").click();
+  const portrait = page.locator("#zombieTabs [data-type=air_swarm] canvas");
+  const initial = await portrait.evaluate(canvas => canvas.toDataURL());
   await expect(page.locator("#zombieTypeName .i-air")).toBeVisible();
   await expect(page.locator("#zombieTypeName .i-damage")).toBeVisible();
   await page.locator('.zombie-equip-btn[data-name="Songkran"]').click();
   await expect(page.locator('.zombie-card.equipped')).toHaveAttribute("data-name", "Songkran");
+  await expect.poll(() => portrait.evaluate(canvas => canvas.toDataURL())).not.toBe(initial);
   await page.locator("#zombieTabs [data-type=air_melee]").click();
   await expect(page.locator('.zombie-card.equipped')).toHaveAttribute("data-name", "default");
   await page.locator("#zombieTabs [data-type=siege_ground]").click();
@@ -139,6 +155,7 @@ test("the wardrobe lists every field portrait and equips a single zombie variant
 });
 
 test("coin and gem drops use the wallet art, and target choices have distinct symbols", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
     diamonds: 100, placed_towers: [{ slotIndex: 0, type: "diamond_cannon", level: 1 }],
@@ -146,33 +163,96 @@ test("coin and gem drops use the wallet art, and target choices have distinct sy
   await page.reload();
   const colors = await page.locator(".topbar .wallet b").evaluateAll(values => values.map(el => getComputedStyle(el).color));
   expect(new Set(colors).size).toBe(2);
-  const currencies = await page.evaluate(async () => {
-    const { MoneyPopup, DiamondPopup } = await import("/scr/systems/dropSystem.js");
-    const { loadResourceSprites } = await import("/scr/render/outpostSprites.js");
-    await loadResourceSprites();
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-    const calls = [];
-    const draw = ctx.drawImage.bind(ctx);
-    ctx.drawImage = (image, ...args) => {
-      calls.push([new URL(image.src).pathname, args[0]]);
-      draw(image, ...args);
-    };
-    new MoneyPopup(80, 50, 12).draw(ctx);
-    new DiamondPopup(80, 28, 2).draw(ctx);
-    return { map: calls, wallet: getComputedStyle(document.querySelector(".wallet .i-coin")).backgroundImage };
-  });
-  expect(currencies.map).toEqual([["/assets/art/resources.png", 0], ["/assets/art/resources.png", 16]]);
-  expect(currencies.wallet).toContain("/assets/art/resources.png");
   await page.locator("#deployBtn").click();
   await selectFirstSlot(page);
   await expect(page.locator("#popupUpgradeBtn .i-gem")).toBeVisible();
+  await expect(page.locator(".upgrade-price .currency-value")).toHaveCSS("color", colors[1]);
   await expect(page.locator(".tower-readings dt .ico")).toHaveCount(4);
   const choices = page.locator(".tower-modes button");
   const symbols = await choices.evaluateAll(buttons => buttons.map(b => b.querySelector("i")?.className));
   expect(new Set(symbols).size).toBe(6);
+  const art = await page.locator(".tower-modes .ico, .tower-readings dt .ico").evaluateAll(icons =>
+    icons.map(icon => [getComputedStyle(icon).backgroundImage, getComputedStyle(icon).backgroundPositionX, icon.offsetWidth]));
+  expect(art.every(([image, , width]) => image.includes("field-icons.png") && width >= 24), JSON.stringify(art)).toBe(true);
+  expect(new Set(art.map(([, frame]) => frame)).size).toBe(10);
   await page.locator('[data-priority="ground"]').click();
   await page.locator('[data-mode="maxHpHigh"]').click();
   await expect(page.locator('[data-priority="ground"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-mode="maxHpHigh"]')).toHaveAttribute("aria-pressed", "true");
+  await page.locator("#popupCloseBtn").click();
+  await page.locator("#startWaveBtn").click();
+  // Resolve a real scheduled enemy with a deterministic gem roll. Read the same
+  // kill's wallet delta and the UI before a second kill can change either.
+  const drop = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { advanceSpawns } = await import("/scr/systems/waveController.js");
+    const { resolveZombieDeaths } = await import("/scr/systems/zombieRuntime.js");
+    advanceSpawns(2);
+    const enemy = state.zombies[0];
+    enemy.hp = 0;
+    const before = [state.money, state.diamonds];
+    const random = Math.random;
+    try { Math.random = () => .96; resolveZombieDeaths(); }
+    finally { Math.random = random; }
+    await Promise.resolve();
+    const card = document.querySelector(".field-pickup");
+    const appearance = i => [getComputedStyle(i).backgroundImage, getComputedStyle(i).backgroundPositionX];
+    return {
+      credited: [state.money - before[0], state.diamonds - before[1]],
+      amounts: [...card.querySelectorAll(".currency-value")].map(v => Number(v.textContent.replaceAll(",", ""))),
+      colors: [...card.querySelectorAll(".currency-value")].map(v => getComputedStyle(v).color),
+      sprites: [...card.querySelectorAll(".ico")].map(appearance),
+      sizes: [...card.querySelectorAll(".ico")].map(i => i.getBoundingClientRect().width),
+      wallet: [...document.querySelectorAll(".topbar .wallet .ico")].map(appearance),
+      aligned: ["left", "top", "width", "height"].every(key => Math.abs(
+        document.querySelector("#fieldLoot").getBoundingClientRect()[key] - document.querySelector("#game").getBoundingClientRect()[key]) < 1),
+    };
+  });
+  expect(drop.amounts).toEqual(drop.credited);
+  expect(drop.credited.every(n => n > 0)).toBe(true);
+  expect(drop.colors).toEqual(colors);
+  expect(drop.sprites).toEqual(drop.wallet);
+  expect(drop.sizes.every(width => width >= 20)).toBe(true);
+  expect(drop.aligned).toBe(true);
+});
+
+test("unaffordable upgrades and rewards retain the currency colours shown in the wallet", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    money: 0, diamonds: 0, placed_towers: [
+      { slotIndex: 0, type: "normal", level: 1 }, { slotIndex: 1, type: "diamond_cannon", level: 1 },
+      { slotIndex: 2, type: "normal", level: 50 },
+    ],
+  })));
+  await page.reload();
+  const colours = await page.locator(".topbar .wallet b").evaluateAll(values => values.map(el => getComputedStyle(el).color));
+  async function verifyAmounts(root, type, expected) {
+    const values = root.locator(`.currency-amount.${type} .currency-value`);
+    await expect(values.first()).toBeVisible();
+    expect(await values.evaluateAll(nodes => [...new Set(nodes.map(n => getComputedStyle(n).color))])).toEqual([expected]);
+  }
+  await page.locator("#deployBtn").click();
+  for (const [slot, type] of ["credit", "crystals"].entries()) {
+    await selectSlot(page, slot);
+    await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
+    for (const section of [".upgrade-price", "#popupUpgradeBtn", "#popupShortfall"]) {
+      await verifyAmounts(page.locator(section), type, colours[slot]);
+    }
+    await page.locator("#popupCloseBtn").click();
+  }
+  await selectSlot(page, 2);
+  await expect(page.locator("#popupUpgradeBtn")).toHaveText("เลเวลสูงสุด");
+  await expect(page.locator("#popupUpgradeBtn .currency-amount")).toHaveCount(0);
+  await page.locator("#popupCloseBtn").click();
+  await page.locator("#battleView [data-action=base]").click();
+  await page.locator("#gachaBtn").click();
+  await page.locator('[data-select-pool="diamond"]').click();
+  for (const [index, type] of ["credit", "crystals"].entries()) {
+    await verifyAmounts(page.locator("#gachaContainer"), type, colours[index]);
+  }
+  await page.locator("#closeGachaBtn").click();
+  await page.locator("#baseView [data-action=daily]").click();
+  for (const [index, type] of ["credit", "crystals"].entries()) {
+    await verifyAmounts(page.locator("#dailyRewardGrid"), type, colours[index]);
+  }
 });

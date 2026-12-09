@@ -806,7 +806,6 @@ a, input, select, .tower-card, .gacha-card, .zombie-row, .map-theme-btn {
 }
 
 .wave-preview-badge--armor { left: -4px; }
-.wave-preview-badge--air { right: -4px; }
 
 .wave-preview-count {
   position: absolute;
@@ -822,7 +821,8 @@ a, input, select, .tower-card, .gacha-card, .zombie-row, .map-theme-btn {
 }
 
 .wave-preview-meta {
-  font-size: 10px;
+  display: flex; align-items: center; justify-content: center; gap: 2px;
+  font-size: 15px;
   color: var(--ink-1);
   font-family: var(--font-mono);
 }
@@ -839,6 +839,7 @@ a, input, select, .tower-card, .gacha-card, .zombie-row, .map-theme-btn {
   border-radius: var(--r-sm);
 }
 .prestige-summary strong { color: var(--phosphor); font-family: var(--font-mono); }
+.prestige-summary strong.credit { color: var(--coin-color); }
 .prestige-warning {
   padding: 12px;
   margin-bottom: 14px;

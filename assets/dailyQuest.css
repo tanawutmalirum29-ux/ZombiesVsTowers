@@ -50,9 +50,9 @@
   box-shadow: 0 0 10px 0 var(--hazard-dim);
 }
 
-.daily-quest-card--claimed { opacity: 0.6; }
+.daily-quest-card--claimed .daily-quest-card-icon { opacity: 0.6; }
 
-.daily-quest-card--progress { opacity: 0.9; }
+.daily-quest-card--progress .daily-quest-card-icon { opacity: 0.9; }
 
 .daily-quest-card-icon {
   flex: none;

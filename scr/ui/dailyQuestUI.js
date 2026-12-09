@@ -1,4 +1,4 @@
-import { icon, rewardAmounts } from "./gameIcons.js";
+import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyQuestUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 4 — Frontend: หน้าเควสประจำวัน
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + list ธรรมดา, เปิดจากปุ่มในหน้าโปรไฟล์,
@@ -104,7 +104,9 @@ function renderDailyQuestList() {
           <div class="daily-quest-progress-bar">
             <div class="daily-quest-progress-fill" style="width:${pct}%"></div>
           </div>
-          <div class="daily-quest-card-progress-text">${Math.min(q.progress, q.target)} / ${q.target}</div>
+          <div class="daily-quest-card-progress-text">${q.type === "money"
+            ? `${currencyAmount("money", Math.min(q.progress, q.target))} / ${currencyAmount("money", q.target)}`
+            : `${Math.min(q.progress, q.target)} / ${q.target}`}</div>
           <div class="daily-quest-card-reward">${rewardAmounts(q.reward.money, q.reward.diamonds)}</div>
         </div>
         ${btnHtml}

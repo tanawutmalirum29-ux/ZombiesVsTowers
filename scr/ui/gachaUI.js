@@ -2,7 +2,7 @@ import { icon, currencyAmount } from "./gameIcons.js";
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
 import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
-import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
+import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
 import { state } from "../core/state.js";
 import { GACHA_POOLS, poolWeight, poolChance } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
@@ -30,7 +30,7 @@ function canAfford(pool, amount) {
 }
 function statLine(t) {
   const isHealer = typeof t.healPercent === "number";
-  const attack = isHealer ? `${icon("heart")} ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม` : `${icon("damage")} ${t.damage} ดาเมจ`;
+  const attack = isHealer ? `${icon("heal")} ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม` : `${icon("damage")} ${t.damage} ดาเมจ`;
   return `${attack} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
 }
 
@@ -61,7 +61,7 @@ function renderActivePool() {
       <div class="depot-preview"><canvas data-type="${type}" width="72" height="72"></canvas></div>
       <div><small>ป้อมเด่นในตู้นี้</small><h3>${towerName(type)}</h3>
         <strong style="color:${tier.color}">★ ${tier.label}</strong>
-        <p>${icon("target")} ${targetLabel[tower.target]} · ${roleInfo(type)[1]}</p><p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
+        <p>${icon("target")} ${targetCoverage(tower.target)} · ${roleInfo(type)[1]}</p><p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
     </div>
     <div class="depot-odds"><span>ป้อมในตู้ ${pool.towers.length} ชนิด</span>
       <button class="gacha-info-btn" data-info="${activePoolKey}">ดูอัตราสุ่ม <i class="ico i-arrow"></i></button></div>
@@ -170,7 +170,7 @@ export function openGachaInfo(poolKey) {
   overlay.innerHTML=`<div class="gacha-info-box">
     ${dialogHeader(`อัตราสุ่ม · ${meta.title}`, "gachaInfoCloseBtn")}
     <p>อัตราพื้นฐานต่อครั้ง${poolKey === "diamond" && !playerData.firstDiamondUsed ? ` · หากเลือกสลับผู้เยียวยา ผลแรกจะเป็นปืนใหญ่เพชร ${(poolChance(pool, "healer") + poolChance(pool, "diamond_cannon")).toFixed(2)}% และผู้เยียวยา 0%` : ""}</p>
-    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${icon("target")} ${targetLabel[t.target]} · ${roleInfo(type)[1]}<br>${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
+    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${icon("target")} ${targetCoverage(t.target)} · ${roleInfo(type)[1]}<br>${statLine(t)} · ${icon("heart")} HP ${t.hp}</div></div></div>`;}).join("")}</div>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelectorAll(".gacha-preview").forEach(c=>animateTowerPreview(c,c.dataset.type));
