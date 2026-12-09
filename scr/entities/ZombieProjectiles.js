@@ -18,16 +18,24 @@ export class ZombieBullet {
   }
 
   update(dt) {
-    if (!this.target || this.target.dead) { this.hit = true; return; }
+    if (this.hit) return;
+    if (!this.target || this.target.dead || this.target.destroying || this.target.hp <= 0 ||
+        !state.towers.includes(this.target)) { this.hit = true; return; }
 
     const dx = this.target.x - this.x;
     const dy = this.target.y - this.y;
-    const dist = Math.hypot(dx, dy);
+    const stepX = this.vx * dt;
+    const stepY = this.vy * dt;
+    const distanceSquared = stepX * stepX + stepY * stepY;
+    const along = distanceSquared > 0
+      ? Math.max(0, Math.min(1, (dx * stepX + dy * stepY) / distanceSquared)) : 0;
+    const reachesTarget = Math.hypot(dx - stepX * along, dy - stepY * along) < 10;
+    // Swept collision retains impact damage even if a slow frame crosses the target.
+    this.x += stepX * (reachesTarget ? along : 1);
+    this.y += stepY * (reachesTarget ? along : 1);
 
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-
-    if (dist < 10) {
+    if (reachesTarget) {
+      this.hit = true;
       let finalDamage = this.damage;
       let isCrit = false;
       if (Math.random() < 0.05) { finalDamage *= 1.6; isCrit = true; }
@@ -36,7 +44,6 @@ export class ZombieBullet {
       if (!devState.DEV_TOWER_IMMORTAL) this.target.hp -= finalDamage;
 
       spawnDamage(this.target.x, this.target.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
-      this.hit = true;
     }
   }
 

@@ -2,6 +2,7 @@ import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
 import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
+import { loadZombieAttackManifest, loadZombieAttackSprites } from "./render/zombieAttacks.js";
 import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
 import { getMapTheme, loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
@@ -24,11 +25,16 @@ import { initWaveController, spawnWave } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
-export async function init() {
+export async function init({ signal } = {}) {
+  signal?.throwIfAborted();
   if (new URLSearchParams(location.search).has("debug")) {
     const { initDebugConsole } = await import("./systems/debugConsole.js");
+    signal?.throwIfAborted();
     initDebugConsole();
   }
+  // Resolve required metadata before reading or changing the player's saved state.
+  await loadZombieAttackManifest({ signal });
+  signal?.throwIfAborted();
   const canvas = document.getElementById("game");
   setCanvas(canvas);
   setZombieMapConfig(canvas);
@@ -36,12 +42,17 @@ export async function init() {
   loadPlayerData();
   ensurePlayerDataShape();
   let data = await api.getState({ restartWave: true });
+  signal?.throwIfAborted();
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
+    signal?.throwIfAborted();
   }
   applyFullGameData(data);
   for (const skin of new Set(["default", ...Object.values(playerData.skins.equipped)])) loadTowerSprites(skin);
-  for (const skin of new Set(["default", ...Object.values(playerData.zombieSkin.equipped)])) loadZombieSprites(skin);
+  for (const skin of equippedZombieSkins()) {
+    loadZombieSprites(skin);
+    loadZombieAttackSprites(skin);
+  }
   saveGame();
   initSoundSystem();
   syncVolumes();
@@ -69,6 +80,10 @@ export async function init() {
 }
 
 let displayedMap = null;
+
+function equippedZombieSkins() {
+  return new Set(["default", ...Object.values(playerData.zombieSkin.equipped)]);
+}
 
 function enterChallenge(id) {
   return switchView(true, id);
@@ -100,7 +115,11 @@ async function switchView(battle, mission = null) {
     updateUI();
     try {
       const map = getMapTheme();
-      await loadBattlefield(map);
+      await Promise.all([
+        loadBattlefield(map),
+        // Re-read the loadout here: skins may have changed while the lobby was open.
+        ...[...equippedZombieSkins()].map(skin => loadZombieAttackSprites(skin)),
+      ]);
       if (mission) {
         flushPlayTime();
         const result = await api.startChallenge(mission);

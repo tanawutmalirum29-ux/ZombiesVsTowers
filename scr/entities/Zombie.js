@@ -4,6 +4,8 @@ import { devState } from "../systems/devState.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
 import { ZOMBIE_ART } from "../render/zombieMotion.js";
+import { getZombieAttackClip, zombieAttackSockets } from "../render/zombieAttacks.js";
+import { spawnImpact } from "../systems/vfxSystem.js";
 import { destroyTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
 
@@ -60,6 +62,8 @@ export class Zombie {
     this.stopRange = this.attackRange;
     this.attackCooldown = attackMode === "lightning" ? 2.1 : attackMode === "ranged" ? 1.5 : 0.5;
     this.attackTimer = 0;
+    this.attackAnimation = null;
+    this.attackSequence = 0;
 
     this.critChance = isBoss ? 0.10 : 0.05;
     this.critDamage = 1.8;
@@ -85,7 +89,7 @@ export class Zombie {
     let closest = null;
     let minDist = Infinity;
     for (const t of towers) {
-      if (t.dead || t.hp <= 0) continue;
+      if (t.dead || t.destroying || t.hp <= 0) continue;
       const dist = Math.hypot(t.x - this.x, t.y - this.y);
       if (dist < minDist) { minDist = dist; closest = t; }
     }
@@ -101,7 +105,14 @@ export class Zombie {
   }
 
   update(dt) {
+    if (this.dead || this.hp <= 0) {
+      this.attackAnimation = null;
+      return;
+    }
+    this.attackTimer = Math.max(0, this.attackTimer - dt);
     const x = this.x, y = this.y;
+    // Simulation owns the event, so a skipped render frame cannot lose or repeat a hit.
+    this.advanceAttack(dt);
     this.updateBehavior(dt);
     // Wander and entry movement change position directly without setting vx/vy.
     const dx = this.x - x, dy = this.y - y;
@@ -113,6 +124,82 @@ export class Zombie {
     this.animTime += 2 * Math.PI * motionTime / this.motionPeriod;
   }
 
+  startAttack() {
+    const type = zombieTypeOf(this);
+    const clip = getZombieAttackClip(type, equippedZombieSkin(type));
+    if (!clip) return; // The manifest is loaded before the battle can start.
+    this.attackAnimation = {
+      clip,
+      elapsed: 0,
+      frame: 0,
+      eventFired: false,
+      target: this.targetTower,
+      facing: Math.cos(this.aimAngle) < -.18 ? -1 : 1,
+      socketIndex: this.attackSequence++ % clip.sockets.length,
+      damage: this.attackDamage,
+    };
+    this.vx = 0;
+    this.vy = 0;
+    this.attackTimer = this.attackCooldown;
+  }
+
+  advanceAttack(dt) {
+    const attack = this.attackAnimation;
+    if (!attack) return;
+    const { clip } = attack;
+    const previous = attack.elapsed * clip.fps;
+    attack.elapsed += dt;
+    const next = attack.elapsed * clip.fps;
+    attack.frame = Math.min(clip.layout.frameCount - 1, Math.floor(next + 1e-9));
+
+    if (!attack.eventFired && previous <= clip.event.frame && next + 1e-9 >= clip.event.frame) {
+      // Consume even a cancelled event: a new target must never inherit this windup.
+      attack.eventFired = true;
+      this.resolveAttack(attack, Math.max(0, attack.elapsed - clip.event.frame / clip.fps));
+    }
+    // Check the event first, including when one update skips the entire remaining clip.
+    if (next + 1e-9 >= clip.layout.frameCount) this.attackAnimation = null;
+  }
+
+  resolveAttack(attack, elapsedSinceEvent) {
+    const target = attack.target;
+    if (!target || target.dead || target.destroying || target.hp <= 0 || !state.towers.includes(target)) return;
+    const { clip, damage } = attack;
+    const socket = zombieAttackSockets(this, attack)[attack.socketIndex];
+    const skin = clip.skin;
+    switch (clip.event.type) {
+      case "hit": {
+        let finalDamage = damage;
+        let isCrit = false;
+        if (Math.random() < this.critChance) { finalDamage *= this.critDamage; isCrit = true; }
+        if (!devState.DEV_TOWER_IMMORTAL) target.hp -= finalDamage;
+        spawnDamage(target.x, target.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
+        spawnImpact(socket.x, socket.y, { color: skin === "Songkran" ? "#ffb9ab" : "#e6a059", count: 4, speed: 24 });
+        break;
+      }
+      case "release": {
+        // Dual muzzles alternate one projectile per attack. Aim from that socket, not
+        // the body centre: the old centre angle would miss with an off-axis muzzle.
+        const angle = Math.atan2(target.y - socket.y, target.x - socket.x);
+        const bullet = new ZombieBullet(socket.x, socket.y, target, damage, angle, skin);
+        bullet.spawnRemainder = elapsedSinceEvent;
+        state.zombieProjectiles.push(bullet);
+        break;
+      }
+      case "discharge": {
+        const lightning = new ZombieLightning(socket.x, socket.y, target, damage, skin);
+        lightning.spawnRemainder = elapsedSinceEvent;
+        state.zombieProjectiles.push(lightning);
+        break;
+      }
+    }
+    if (!devState.DEV_TOWER_IMMORTAL && target.hp <= 0) {
+      destroyTower(target);
+      if (this.targetTower === target) this.targetTower = null;
+      this.retargetDelay = 0.25;
+    }
+  }
+
   updateBehavior(dt) {
     if (this.electricTime > 0) this.electricTime -= dt;
 
@@ -121,6 +208,14 @@ export class Zombie {
     // ได้เร็วกว่าอัตราฟื้นในนัดเดียว (ดูป้อม seismic ใน towerTypes.js)
     if (this.regenPercent > 0 && this.hp > 0) {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.regenPercent * dt);
+    }
+
+    if (this.attackAnimation) {
+      // Keep the committed pose and sockets planted through windup and recovery.
+      this.vx = 0;
+      this.vy = 0;
+      this.retargetDelay = Math.max(0, this.retargetDelay - dt);
+      return;
     }
 
     if (this.retargetDelay > 0) {
@@ -136,7 +231,8 @@ export class Zombie {
       this.updateSpeed();
     }
 
-    if (!this.targetTower || this.targetTower.dead || this.targetTower.hp <= 0) {
+    if (!this.targetTower || this.targetTower.dead || this.targetTower.destroying ||
+        this.targetTower.hp <= 0 || !state.towers.includes(this.targetTower)) {
       this.targetTower = this.findTarget();
       if (this.targetTower) {
         this.inWanderZone = false;
@@ -179,7 +275,6 @@ export class Zombie {
     const dy = this.targetTower.y - this.y;
     const dist = Math.hypot(dx, dy);
     this.aimAngle = Math.atan2(dy, dx);
-    this.attackTimer -= dt;
 
     const approachBuffer = 6;
     if (dist > this.stopRange + approachBuffer) {
@@ -200,43 +295,8 @@ export class Zombie {
     this.vx *= 0.8; this.vy *= 0.8;
     this.x += this.vx * dt; this.y += this.vy * dt;
 
-    if (this.attackTimer > 0) return;
-
-    switch (this.attackMode) {
-      case "melee": {
-        let finalDamage = this.attackDamage;
-        let isCrit = false;
-        if (Math.random() < this.critChance) { finalDamage *= this.critDamage; isCrit = true; }
-        if (!devState.DEV_TOWER_IMMORTAL) this.targetTower.hp -= finalDamage;
-        spawnDamage(this.targetTower.x, this.targetTower.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
-        break;
-      }
-      case "ranged": {
-        const half = this.isBoss ? 22 : 13;
-        const gunBaseY = -half * 0.05;
-        const muzzleLength = 34;
-        const sway = Math.sin(this.animTime * 1.2) * 0.08;
-        const shootAngle = this.aimAngle;
-        const muzzleX = this.x + Math.cos(shootAngle) * muzzleLength - Math.sin(sway) * gunBaseY;
-        const muzzleY = this.y + Math.sin(shootAngle) * muzzleLength + Math.cos(sway) * gunBaseY;
-        const skin = equippedZombieSkin(zombieTypeOf(this));
-        state.zombieProjectiles.push(new ZombieBullet(muzzleX, muzzleY, this.targetTower, this.attackDamage, shootAngle, skin));
-        break;
-      }
-      case "lightning": {
-        const skin = equippedZombieSkin(zombieTypeOf(this));
-        state.zombieProjectiles.push(new ZombieLightning(this.x, this.y, this.targetTower, this.attackDamage, skin));
-        break;
-      }
-    }
-
-    this.attackTimer = this.attackCooldown;
-
-    if (!devState.DEV_TOWER_IMMORTAL && this.targetTower.hp <= 0) {
-      destroyTower(this.targetTower);
-      this.targetTower = null;
-      this.retargetDelay = 0.25;
-    }
+    if (this.attackTimer > 1e-9) return;
+    this.startAttack();
   }
 
   draw(ctx) {

@@ -1,5 +1,6 @@
 import { TOWER_HEADS, TOWER_TILE, TOWER_HEAD_SIZE, headRecoil } from "../data/towerWeapons.js";
 import { ZOMBIE_ART, POSES, POSE_TILE, POSE_COLUMNS, SOURCE_TILE, poseFrame } from "./zombieMotion.js";
+import { drawZombieAttackFrame, zombieAttackReady } from "./zombieAttacks.js";
 
 const towerFrames = new Map(Object.keys(TOWER_HEADS).map((type, i) => [type, i]));
 
@@ -92,15 +93,16 @@ export function drawEmplacement(ctx, tower, skin) {
 export function drawOutpostZombie(ctx, z, family, skin) {
   const art = ZOMBIE_ART[z.subtype] ?? ZOMBIE_ART[family];
   const sheet = spriteSheet(zombieSheets, skin);
-  if ((!sheet.image && !sheet.portraits) || !art) return false;
-
   const preview = z.preview === true;
+  const attacking = !preview && zombieAttackReady(z.attackAnimation?.clip);
+  if ((!sheet.image && !sheet.portraits && !attacking) || !art) return false;
+
   const air = z.moveType === "air";
   const size = preview ? Math.min(ctx.canvas.width, ctx.canvas.height) * SOURCE_TILE / POSE_TILE : art.size;
   const angle = z.aimAngle || 0;
   const moving = preview || (z.moving ?? (Math.hypot(z.vx || 0, z.vy || 0) > 4));
   const pose = moving || air ? poseFrame(z.animTime || 0) : 0;
-  const strike = !preview && z.attackTimer > z.attackCooldown - .14
+  const strike = !preview && !z.attackAnimation && z.attackTimer > z.attackCooldown - .14
     ? Math.max(0, (z.attackTimer - z.attackCooldown + .14) / .14) : 0;
   const reach = z.attackMode === "melee" ? 2.5 : -1.5;
   const halfHeight = size * art.halfHeight;
@@ -113,19 +115,23 @@ export function drawOutpostZombie(ctx, z, family, skin) {
     ctx.ellipse(0, halfHeight + (air ? 3 : -1), size * (air ? .18 : .27), air ? 2 : 3, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.save();
-  ctx.translate(Math.cos(angle) * strike * reach, (air && !preview ? -3 : 0) + Math.sin(angle) * strike * reach);
-  if (!preview && Math.cos(angle) < -.18) ctx.scale(-1, 1);
-  if (sheet.image) {
-    const padded = size * POSE_TILE / SOURCE_TILE;
-    drawTile(ctx, sheet.image, art.row * POSES + pose, POSE_COLUMNS, POSE_TILE, -padded / 2, -padded / 2, padded, padded);
+  if (attacking) {
+    drawZombieAttackFrame(ctx, z);
   } else {
-    const stride = Math.sin(z.animTime || 0);
-    if (air) ctx.translate(0, stride * 1.5);
-    else if (moving) ctx.rotate(stride * .025);
-    drawTile(ctx, sheet.portraits, art.row, 4, SOURCE_TILE, -size / 2, -size / 2, size, size);
+    ctx.save();
+    ctx.translate(Math.cos(angle) * strike * reach, (air && !preview ? -3 : 0) + Math.sin(angle) * strike * reach);
+    if (!preview && Math.cos(angle) < -.18) ctx.scale(-1, 1);
+    if (sheet.image) {
+      const padded = size * POSE_TILE / SOURCE_TILE;
+      drawTile(ctx, sheet.image, art.row * POSES + pose, POSE_COLUMNS, POSE_TILE, -padded / 2, -padded / 2, padded, padded);
+    } else {
+      const stride = Math.sin(z.animTime || 0);
+      if (air) ctx.translate(0, stride * 1.5);
+      else if (moving) ctx.rotate(stride * .025);
+      drawTile(ctx, sheet.portraits, art.row, 4, SOURCE_TILE, -size / 2, -size / 2, size, size);
+    }
+    ctx.restore();
   }
-  ctx.restore();
 
   if (!preview) {
     const width = z.isBoss ? 40 : 23;
