@@ -1,4 +1,4 @@
-import { icon } from "./gameIcons.js";
+import { currencyAmount, icon } from "./gameIcons.js";
 import { getPlayerRank, getPlayerRankCatalog } from "../data/playerRanks.js";
 import { dialogHeader } from "./dialogs.js";
 // scr/ui/profileUI.js
@@ -290,11 +290,11 @@ async function openPrestigePopup() {
       <p>เกิดใหม่เพื่อเริ่มรอบการเล่นใหม่ พร้อมโบนัสถาวร</p>
       <div class="prestige-summary">
         <div>Prestige ปัจจุบัน <strong>${info.prestigeLevel}</strong></div>
-        <div>โบนัสเงิน <strong>+${pct}%</strong></div>
+        <div>โบนัสเงิน <strong class="credit">${icon("coin")} +${pct}%</strong></div>
         <div>เวฟสูงสุดรอบนี้ <strong>${info.runBestWave} / ${info.requiredBestWave}</strong></div>
       </div>
       <div class="prestige-warning">
-        เริ่มที่เวฟ 1 ด้วยเงิน 100<br>
+        เริ่มที่เวฟ 1 ด้วย ${currencyAmount("money", 100, true)}<br>
         ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร แต้มตู้ สกิน และสถิติสูงสุดตลอดชีพ
       </div>
       <div class="button-group">

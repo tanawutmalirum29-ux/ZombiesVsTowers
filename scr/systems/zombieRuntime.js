@@ -5,7 +5,8 @@ import { playerData, savePlayerData } from "./playerData.js";
 import { updateUI } from "../ui/hud.js";
 import { spawnDamage, addExp } from "./damageSystem.js";
 import { calcExpFromReward } from "./waveScaling.js";
-import { rollDiamondDrop, MoneyPopup, DiamondPopup } from "./dropSystem.js";
+import { rollDiamondDrop } from "./dropSystem.js";
+import { showFieldLoot } from "../ui/fieldLoot.js";
 import { api } from "./api.js";
 import { playSFX } from "./soundSystem.js";
 import { spawnDeathBurst } from "./vfxSystem.js";
@@ -36,8 +37,7 @@ async function creditRealKill(z) {
     savePlayerData();
   }
 
-  state.effects.money.push(new MoneyPopup(z.x, z.y, result.rewardMoney));
-  if (result.rewardDiamonds > 0) state.effects.diamonds.push(new DiamondPopup(z.x, z.y - 21, result.rewardDiamonds));
+  showFieldLoot(z.x, z.y, result.rewardMoney, result.rewardDiamonds);
   if (result.rewardExp) spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
   updateUI();
@@ -48,17 +48,16 @@ async function creditRealKill(z) {
 function creditDevOnlyKill(z) {
   state.money += z.reward;
   state.confirmedMoney = state.money;
-  state.effects.money.push(new MoneyPopup(z.x, z.y, z.reward));
   playerData.totalMoneyEarned += z.reward;
 
   const expGain = calcExpFromReward(z.reward, z.isBoss);
   addExp(expGain);
   const drop = rollDiamondDrop(z.isBoss);
+  showFieldLoot(z.x, z.y, z.reward, drop);
   spawnDamage(z.x, z.y - (drop ? 43 : 22), `+${expGain} EXP`, "exp");
   if (drop > 0) {
     state.diamonds += drop;
     state.confirmedDiamonds = state.diamonds;
-    state.effects.diamonds.push(new DiamondPopup(z.x, z.y - 21, drop));
   }
 }
 

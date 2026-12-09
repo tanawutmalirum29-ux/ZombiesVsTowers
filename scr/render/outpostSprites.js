@@ -18,8 +18,6 @@ let towerAtlas;
 let zombieAtlas;
 let towerReady;
 let zombieReady;
-let resourceAtlas;
-let resourceReady;
 
 async function loadAtlas(filename) {
   const image = new Image();
@@ -41,15 +39,6 @@ export function loadTowerSprites() {
 export function loadZombieSprites() {
   zombieReady ??= loadAtlas("outpost-zombies.webp").then(image => { zombieAtlas = image; });
   return zombieReady;
-}
-
-export function loadResourceSprites() {
-  resourceReady ??= loadAtlas("resources.png").then(image => { resourceAtlas = image; });
-  return resourceReady;
-}
-
-export function drawResourceSprite(ctx, type, x, y, size) {
-  if (resourceAtlas) drawTile(ctx, resourceAtlas, type === "diamond" ? 1 : 0, 2, 16, x, y, size, size);
 }
 
 function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {

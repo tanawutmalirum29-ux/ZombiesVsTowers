@@ -72,7 +72,7 @@ function createField() {
     zombieProjectiles: [],
 
     buildSlots: buildSlotLayout(),
-    effects: { particles: [], rings: [], shake: 0, blood: [], stains: [], damage: [], money: [], diamonds: [] },
+    effects: { particles: [], rings: [], shake: 0, blood: [], stains: [], damage: [] },
   };
 }
 

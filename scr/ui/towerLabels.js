@@ -1,3 +1,5 @@
+import { icon } from "./gameIcons.js";
+
 const TOWER_NAME = {
   normal: "ป้อมพื้นฐาน", rapid: "ป้อมยิงเร็ว", soldier: "ทหาร", gunner: "มือปืน",
   sharpshooter1: "มือซุ่มยิง I", sharpshooter2: "มือซุ่มยิง II", lightning: "สายฟ้า", crusher: "ทำลายเกราะ",
@@ -14,6 +16,11 @@ export function towerName(type) {
 }
 
 export const targetLabel = { ground: "พื้นดิน", air: "อากาศ", both: "พื้นดินและอากาศ", tower: "ป้อมร่วมทีม" };
+
+export function targetCoverage(type) {
+  const symbols = type === "both" ? ["ground", "air"] : [type === "tower" ? "heal" : type];
+  return `<span class="target-coverage" role="img" aria-label="${targetLabel[type]}" title="${targetLabel[type]}">${symbols.map(icon).join("")}</span>`;
+}
 
 const TOWER_ROLE = {
   normal: ['ป้อมพื้นฐาน', 'ใช้งานได้ทั่วไป'], rapid: ['ยิงเร็ว', 'ฝูงตัวบาง / ศัตรูเคลื่อนที่เร็ว'],

@@ -4,7 +4,7 @@ import { ZOMBIE_TYPES, zombieSkinsFor } from "../render/zombieSkins/index.js";
 import { equipZombieSkin } from "../systems/unlockSystem.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { icon } from "./gameIcons.js";
-import { ATTACK_SYMBOL, attackLabel, movementLabel } from "./zombieLabels.js";
+import { ATTACK_SYMBOL, attackLabel, movementLabel, zombieTraits } from "./zombieLabels.js";
 import { animateZombiePreview, drawZombiePortrait } from "./zombiePreview.js";
 import { showToast } from "./toast.js";
 
@@ -37,9 +37,12 @@ export function openZombieSkinPage() {
         <button class="zombie-close-x" id="closeZombieSkinBtn" aria-label="ปิด">${icon("close")}</button>
       </div>
 
-      <div class="zombie-tabs" id="zombieTabs" role="group" aria-label="เลือกชนิดซอมบี้"></div>
-
       <div class="zombie-scroll-area">
+        <div class="zombie-tabs" id="zombieTabs" role="group" aria-label="เลือกชนิดซอมบี้"></div>
+        <details class="trait-guide"><summary>ความหมายสัญลักษณ์</summary>
+          <div>${Object.entries(movementLabel).map(([type, label]) => `<span>${icon(type)} ${label}</span>`).join("")}
+          ${Object.entries(attackLabel).map(([mode, label]) => `<span>${icon(ATTACK_SYMBOL[mode])} ${label}</span>`).join("")}</div>
+        </details>
         <h3 id="zombieTypeName"></h3>
         <div class="zombie-grid" id="zombieGrid"></div>
       </div>
@@ -67,12 +70,14 @@ function renderTabs(overlay) {
     const cfg = ENEMY_BASE[type];
     const label = `${cfg.name} · ${movementLabel[cfg.type]} · ${attackLabel[cfg.attackMode]}`;
     return `<button class="zombie-tab" data-type="${type}" aria-label="${label}" title="${label}" aria-pressed="${type === activeType}">
-      <canvas width="52" height="52" aria-hidden="true"></canvas>
+      <canvas width="68" height="60" aria-hidden="true"></canvas>
+      ${zombieTraits(cfg.type, cfg.attackMode)}
     </button>`;
   }).join("");
 
   for (const btn of tabs.querySelectorAll("button")) {
-    drawZombiePortrait(btn.querySelector("canvas"), btn.dataset.type);
+    const type = btn.dataset.type;
+    drawZombiePortrait(btn.querySelector("canvas"), type, playerData.zombieSkin.equipped[type]);
     btn.addEventListener("click", () => {
       if (activeType === btn.dataset.type) return;
       tabs.querySelector('[aria-pressed="true"]').setAttribute("aria-pressed", "false");
@@ -87,8 +92,7 @@ function renderGrid(overlay) {
   const grid = overlay.querySelector("#zombieGrid");
   const type = activeType;
   const cfg = ENEMY_BASE[type];
-  const badge = (symbol, label) => `<span role="img" title="${label}" aria-label="${label}">${icon(symbol)}</span>`;
-  overlay.querySelector("#zombieTypeName").innerHTML = `${cfg.name} ${badge(cfg.type, movementLabel[cfg.type])} ${badge(ATTACK_SYMBOL[cfg.attackMode], attackLabel[cfg.attackMode])}`;
+  overlay.querySelector("#zombieTypeName").innerHTML = `${cfg.name} ${zombieTraits(cfg.type, cfg.attackMode)}`;
   const owned = playerData.zombieSkin.owned[type] || [];
   const equipped = playerData.zombieSkin.equipped[type] || "default";
 
@@ -128,8 +132,11 @@ function renderGrid(overlay) {
       if (btn.disabled) return;
       btn.disabled = true;
       const equipped = await equipZombieSkin(btn.dataset.type, btn.dataset.name);
-      if (equipped) showToast(`สวมสกิน "${skinMeta(btn.dataset.name).label}" แล้ว`, "#3ddc84");
-      else showToast("บันทึกสกินไม่สำเร็จ กรุณาลองอีกครั้ง");
+      if (equipped) {
+        const portrait = overlay.querySelector(`#zombieTabs [data-type="${type}"] canvas`);
+        drawZombiePortrait(portrait, type, btn.dataset.name);
+        showToast(`สวมสกิน "${skinMeta(btn.dataset.name).label}" แล้ว`, "#3ddc84");
+      } else showToast("บันทึกสกินไม่สำเร็จ กรุณาลองอีกครั้ง");
       renderGrid(overlay);
     });
   });

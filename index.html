@@ -8,6 +8,7 @@
   <title>Zombies vs Towers · Deadgrid Arcade</title>
   <link rel="icon" type="image/png" href="assets/art/favicon.png">
   <link rel="preload" as="image" href="assets/art/outpost.webp">
+  <link rel="preload" as="image" href="assets/art/field-icons.png">
   <link rel="preload" as="image" href="assets/art/battlefield.webp">
   <link rel="preload" as="font" href="assets/fonts/barlow-condensed-900.woff" type="font/woff" crossorigin>
   <link rel="stylesheet" href="assets/fonts/fonts.css">
@@ -135,7 +136,7 @@
           <div id="wavePreviewList" class="wave-preview-list"></div>
         </div>
         <div id="targetQuickCard" class="focus-card" hidden>
-          <strong id="targetQuickName"></strong><span id="targetQuickMeta"></span>
+          <strong><span id="targetQuickName"></span> <span id="targetQuickTraits"></span></strong><span id="targetQuickMeta"></span>
           <div class="threat-track" aria-hidden="true"><i id="targetQuickHp"></i></div>
           <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย"><i class="ico i-close" aria-hidden="true"></i></button>
         </div>
@@ -143,6 +144,7 @@
 
       <div id="gameStage">
         <canvas id="game" width="400" height="775" aria-label="สนามป้องกันฐาน เลือกช่องวางป้อมได้ในเมนูตำแหน่งป้อม"></canvas>
+        <div id="fieldLoot" aria-hidden="true"></div>
       </div>
 
       <aside class="field-controls" aria-label="จัดแนวป้อม">
@@ -178,11 +180,11 @@
       <button class="tower-dismiss" type="button" id="popupCloseBtn" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button>
     </header>
     <div id="inspectStats"></div>
-    <footer class="tower-inspect-footer">
-      <span id="popupShortfall"></span>
+    <footer class="tower-inspect-footer" aria-label="จัดการป้อม">
       <button class="tower-command" id="popupUpgradeBtn" type="button">อัปเกรด</button>
-      <button class="tower-command campaign-only" id="popupSkinBtn" type="button"><i class="ico i-skin" aria-hidden="true"></i>เปลี่ยนสกิน</button>
-      <button class="tower-command" id="popupSellBtn" type="button"><i class="ico i-store" aria-hidden="true"></i>คืนป้อมเข้าคลัง</button>
+      <button class="tower-command campaign-only" id="popupSkinBtn" type="button"><i class="ico i-skin" aria-hidden="true"></i><span>เปลี่ยนสกิน</span></button>
+      <button class="tower-command" id="popupSellBtn" type="button"><i class="ico i-store" aria-hidden="true"></i><span>คืนป้อมเข้าคลัง</span></button>
+      <span id="popupShortfall" role="status"></span>
     </footer>
   </div>
 </div>

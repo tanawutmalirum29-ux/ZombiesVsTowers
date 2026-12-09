@@ -60,13 +60,13 @@
 .daily-reward-cell--today .daily-reward-cell-day { color: var(--phosphor); }
 
 /* เคยรับไปแล้ว (ในรอบปัจจุบัน) — จางลงหน่อย ให้รู้ว่าผ่านไปแล้ว */
-.daily-reward-cell--done {
+.daily-reward-cell--done .daily-reward-cell-icon {
   opacity: 0.6;
 }
 .daily-reward-cell--done .daily-reward-cell-day { color: var(--green); }
 
 /* ยังมาไม่ถึง — จางกว่าเพื่อน ไม่ได้ล็อกจริง แค่บอกว่ายังไม่ใช่วันนี้ */
-.daily-reward-cell--upcoming {
+.daily-reward-cell--upcoming .daily-reward-cell-icon {
   opacity: 0.75;
 }
 

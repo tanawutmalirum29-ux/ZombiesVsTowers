@@ -35,14 +35,34 @@
 .i-ranged { mask-position: -33em 0; }
 .i-bolt { mask-position: -34em 0; }
 
-:root { --coin-color: #ffd475; --gem-color: #82e5ff; }
-.ico.i-coin, .ico.i-gem {
+:root { --coin-color: #ffd064; --gem-color: #67deff; }
+/* Coloured 24 px field art. Positions are relative to the rendered icon size. */
+.ico:is(.i-coin, .i-gem, .i-damage, .i-timer, .i-target, .i-range, .i-heart,
+        .i-ground, .i-air, .i-nearest, .i-low-hp, .i-heavy, .i-light, .i-ranged,
+        .i-bolt, .i-upgrade, .i-skin, .i-store, .i-heal, .i-armor, .i-boss) {
+  -webkit-mask: none;
   mask: none;
-  background: url(art/resources.png) left center / 2em 1em no-repeat;
+  background: transparent url(art/field-icons.png) var(--art-x) center / 2100% 100% no-repeat;
 }
-.ico.i-gem { background-position: right center; }
+.i-coin { --art-x: 0%; }      .i-gem { --art-x: 5%; }
+.i-damage { --art-x: 10%; }   .i-timer { --art-x: 15%; }
+.i-target { --art-x: 20%; }   .i-range { --art-x: 25%; }
+.i-heart { --art-x: 30%; }    .i-ground { --art-x: 35%; }
+.i-air { --art-x: 40%; }      .i-nearest { --art-x: 45%; }
+.i-low-hp { --art-x: 50%; }   .i-heavy { --art-x: 55%; }
+.i-light { --art-x: 60%; }    .i-ranged { --art-x: 65%; }
+.i-bolt { --art-x: 70%; }     .i-upgrade { --art-x: 75%; }
+.i-skin { --art-x: 80%; }     .i-store { --art-x: 85%; }
+.i-heal { --art-x: 90%; }     .i-armor { --art-x: 95%; }
+.i-boss { --art-x: 100%; }
+.credit { --currency-ink: var(--coin-color); }
+.crystals { --currency-ink: var(--gem-color); }
 .currency-amount { display: inline-flex; align-items: center; gap: .26em; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.currency-amount .ico { font-size: 1.1em; }
+.currency-amount:is(.credit, .crystals), .currency-amount .currency-value, .currency-amount .currency-unit {
+  color: var(--currency-ink);
+}
+.currency-amount .currency-value { font-weight: 700; }
+.currency-amount .ico { font-size: max(16px, 1.2em); }
 .currency-unit-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;

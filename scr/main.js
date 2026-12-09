@@ -1,7 +1,7 @@
 import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
-import { loadTowerSprites, loadZombieSprites, loadResourceSprites } from "./render/outpostSprites.js";
+import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
 import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
 import { loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
@@ -38,7 +38,6 @@ export async function init() {
   loadBattlefield();
   loadTowerSprites();
   loadZombieSprites();
-  loadResourceSprites();
   let data = await api.getState({ restartWave: true });
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
@@ -134,6 +133,7 @@ async function switchView(battle, mission = null) {
   } else {
     flushPlayTime();
   }
+  if (!battle) document.getElementById("fieldLoot").replaceChildren();
   state.inBattle = battle;
   state.lastTime = performance.now();
   document.body.dataset.mode = state.challengeSession ? "challenge" : "campaign";

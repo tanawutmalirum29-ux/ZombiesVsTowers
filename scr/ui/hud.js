@@ -4,6 +4,8 @@ import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
+import { zombieTraits } from "./zombieLabels.js";
+import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 
 let ui;
@@ -11,7 +13,7 @@ export function initHud() {
   const ids = ["money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
     "startWaveBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
-    "slotButtons","targetQuickCard","targetQuickName","targetQuickMeta","targetQuickHp"];
+    "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 }
 function write(element, value) {
@@ -77,7 +79,12 @@ export function updateUI() {
   const target = state.focusedZombie;
   ui.targetQuickCard.hidden = !target || target.dead || target.hp <= 0;
   if (!ui.targetQuickCard.hidden) {
-    write(ui.targetQuickName, target.isBoss ? "บอส" : target.moveType === "air" ? "ซอมบี้บิน" : "ซอมบี้พื้นดิน");
+    const type = zombieTypeOf(target);
+    if (ui.targetQuickTraits.dataset.type !== type) {
+      ui.targetQuickTraits.dataset.type = type;
+      ui.targetQuickTraits.innerHTML = zombieTraits(target.moveType, target.attackMode);
+      write(ui.targetQuickName, ENEMY_BASE[type].name);
+    }
     write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp));
     ui.targetQuickHp.style.width = Math.max(0, 100 * target.hp / target.maxHp) + "%";
   }

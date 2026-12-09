@@ -51,7 +51,7 @@ function buildStatsHtml(before, after) {
   const isHealer = typeof before.healPercent === "number";
   if (isHealer) {
     return (
-      statRow("heart", "ฮีล", before.healPercent * 100, after.healPercent * 100, { suffix: "%" }) +
+      statRow("heal", "ฮีล", before.healPercent * 100, after.healPercent * 100, { suffix: "%" }) +
       statRow("target", "จำนวนเป้าฮีล", before.healCount, after.healCount, { decimals: 0 }) +
       statRow("timer", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
       statRow("heart", "HP", before.hp, after.hp, { decimals: 0 })
@@ -59,7 +59,7 @@ function buildStatsHtml(before, after) {
   }
   const crit = before.chainCount ? 1 : 1 + (before.critChance ?? 0.05) * ((before.critDamage ?? 2) - 1);
   return (
-    statRow("target", "ดาเมจ/วินาทีต่อป้อม", before.damage / before.cooldown * crit, after.damage / after.cooldown * crit) +
+    statRow("damage", "ดาเมจ/วินาทีต่อป้อม", before.damage / before.cooldown * crit, after.damage / after.cooldown * crit) +
     statRow("damage", "ดาเมจ", before.damage, after.damage) +
     statRow("range", "ระยะ", before.range, after.range, { decimals: 0 }) +
     statRow("timer", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
