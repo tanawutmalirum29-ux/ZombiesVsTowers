@@ -1,4 +1,4 @@
-import { rewardAmounts } from "./gameIcons.js";
+import { icon, rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyRewardUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 2 — Frontend: popup รางวัลรายวัน
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + list/grid ธรรมดา ไม่มีแท็บ/แคนวาส)
@@ -87,13 +87,13 @@ function renderDailyRewardPanel() {
     if (r.day <= daysCompletedInCycle) cellState = "done";
     else if (r.day === previewCycleDay) cellState = alreadyClaimedToday ? "done" : "today";
 
-    const icon = r.day === DAILY_LOGIN_REWARDS.length ? "🏆" : cellState === "done" ? "✅" : "🎁";
+    const symbol = r.day === DAILY_LOGIN_REWARDS.length ? "trophy" : cellState === "done" ? "check" : "gift";
     const amount = rewardAmounts(r.money, r.diamonds);
 
     return `
       <div class="daily-reward-cell daily-reward-cell--${cellState}">
         <div class="daily-reward-cell-day">วัน ${r.day}</div>
-        <div class="daily-reward-cell-icon">${icon}</div>
+        <div class="daily-reward-cell-icon">${icon(symbol)}</div>
         <div class="daily-reward-cell-amount">${amount}</div>
       </div>
     `;
@@ -104,7 +104,7 @@ function renderDailyRewardPanel() {
     : `กำลังจะต่อ streak เป็นวันที่ ${previewStreak} (วันที่ ${previewCycleDay} ของรอบ)`;
 
   claimBtn.disabled = alreadyClaimedToday || claiming;
-  claimBtn.textContent = alreadyClaimedToday ? "รับแล้ววันนี้ ✅" : claiming ? "กำลังรับ..." : "รับรางวัล";
+  claimBtn.innerHTML = alreadyClaimedToday ? icon("check") + " รับแล้ววันนี้" : claiming ? "กำลังรับ..." : "รับรางวัล";
 }
 
 export function openDailyRewardPage() {

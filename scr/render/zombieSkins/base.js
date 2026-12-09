@@ -397,13 +397,13 @@ export function drawAirMelee(ctx, z) {
   function drawWing(dir) {
     ctx.save();
     ctx.scale(dir, 1);
-    ctx.translate(0, -half * 0.35); // 🔼 ยกปีกขึ้น
+    ctx.translate(0, -half * 0.35); // ยกปีกขึ้น
     ctx.rotate(flap);
 
     ctx.fillStyle = "rgba(120,180,180,0.45)";
     ctx.beginPath();
     ctx.moveTo(-2, 0);
-    ctx.lineTo(half * 1.15, -half * 0.35); // ➕ ยาวขึ้นนิด
+    ctx.lineTo(half * 1.15, -half * 0.35); // ยาวขึ้นนิด
     ctx.lineTo(half * 1.35, half * 0.15);
     ctx.lineTo(half * 0.85, half * 0.45);
     ctx.closePath();
@@ -464,7 +464,7 @@ export function drawAirMelee(ctx, z) {
 
   // ===== LEGS (เล็ก ไร้แรง) =====
   ctx.strokeStyle = "#2b4a3f";
-  ctx.lineWidth = 1.6; // 👈 ทำให้ผอม
+  ctx.lineWidth = 1.6; // ทำให้ผอม
 
   ctx.beginPath();
   ctx.moveTo(-half * 0.25, half * 1.05);
@@ -610,7 +610,7 @@ export function drawBossGroundMelee(ctx, z) {
 
   ctx.save();
   ctx.translate(z.x, z.y + bob);
-  ctx.rotate(-0.08); // 🔥 ค่อม
+  ctx.rotate(-0.08); // ค่อม
 
   // ===== LEGS (ลาก หนัก) =====
   ctx.strokeStyle = "#2a3b2a";

@@ -73,7 +73,7 @@ export function checkNewlyUnlockedAchievements() {
 
     notified.add(def.id);
     changed = true;
-    showToast(`🏆 ปลดล็อกความสำเร็จ: ${def.name}`, "#ffb238");
+    showToast(`ปลดล็อกความสำเร็จ · ${def.name}`, "#ffb238", null, "trophy");
   }
 
   if (changed) saveNotifiedSet();

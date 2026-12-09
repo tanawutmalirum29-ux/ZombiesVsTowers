@@ -5,7 +5,7 @@ import { playerData, savePlayerData } from "./playerData.js";
 import { updateUI } from "../ui/hud.js";
 import { spawnDamage, addExp } from "./damageSystem.js";
 import { calcExpFromReward } from "./waveScaling.js";
-import { rollDiamondDrop, MoneyPopup, DiamondPopup, moneyPopups, diamondPopups } from "./dropSystem.js";
+import { rollDiamondDrop, MoneyPopup, DiamondPopup } from "./dropSystem.js";
 import { api } from "./api.js";
 import { playSFX } from "./soundSystem.js";
 import { spawnDeathBurst } from "./vfxSystem.js";
@@ -14,6 +14,7 @@ import { spawnDeathBurst } from "./vfxSystem.js";
 // เงิน/เพชร/exp จริงทันที (server เป็นคนสุ่ม/คำนวณให้ ไม่ใช่ client เดาเอง) แล้วค่อยโชว์ popup
 // ตามตัวเลขจริงที่ server ยืนยันกลับมา ไม่ใช่ preview ที่อาจไม่ตรงกับที่ได้จริงอีกต่อไป
 async function creditRealKill(z) {
+  const field = state;
   let result;
   try {
     result = await api.killZombie(z.groupIndex);
@@ -23,18 +24,21 @@ async function creditRealKill(z) {
     return;
   }
 
+  if (state !== field) return;
   state.money = result.state.money;
   state.confirmedMoney = result.state.money;
   state.diamonds = result.state.diamonds;
   state.confirmedDiamonds = result.state.diamonds;
-  playerData.level = result.state.playerData.level;
-  playerData.exp = result.state.playerData.exp;
-  playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
-  savePlayerData();
+  if (!state.challengeSession) {
+    playerData.level = result.state.playerData.level;
+    playerData.exp = result.state.playerData.exp;
+    playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
+    savePlayerData();
+  }
 
-  moneyPopups.push(new MoneyPopup(z.x, z.y, result.rewardMoney));
-  if (result.rewardDiamonds > 0) diamondPopups.push(new DiamondPopup(z.x, z.y - 21, result.rewardDiamonds));
-  spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
+  state.effects.money.push(new MoneyPopup(z.x, z.y, result.rewardMoney));
+  if (result.rewardDiamonds > 0) state.effects.diamonds.push(new DiamondPopup(z.x, z.y - 21, result.rewardDiamonds));
+  if (result.rewardExp) spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
   updateUI();
 }
@@ -44,7 +48,7 @@ async function creditRealKill(z) {
 function creditDevOnlyKill(z) {
   state.money += z.reward;
   state.confirmedMoney = state.money;
-  moneyPopups.push(new MoneyPopup(z.x, z.y, z.reward));
+  state.effects.money.push(new MoneyPopup(z.x, z.y, z.reward));
   playerData.totalMoneyEarned += z.reward;
 
   const expGain = calcExpFromReward(z.reward, z.isBoss);
@@ -54,7 +58,7 @@ function creditDevOnlyKill(z) {
   if (drop > 0) {
     state.diamonds += drop;
     state.confirmedDiamonds = state.diamonds;
-    diamondPopups.push(new DiamondPopup(z.x, z.y - 21, drop));
+    state.effects.diamonds.push(new DiamondPopup(z.x, z.y - 21, drop));
   }
 }
 

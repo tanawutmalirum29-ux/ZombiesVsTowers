@@ -29,6 +29,7 @@
   <link rel="stylesheet" href="assets/command.css">
   <link rel="stylesheet" href="assets/dialog-layout.css">
   <link rel="stylesheet" href="assets/tower-panel.css">
+  <link rel="stylesheet" href="assets/field-dialogs.css">
 </head>
 <body data-view="base">
 <div id="appShell" inert>
@@ -100,15 +101,15 @@
 
   <main id="battleView" class="field-content" hidden>
     <header class="field-top">
-      <button class="back-button" data-action="base" aria-label="กลับฐาน" title="กลับฐาน"><i class="ico i-back"></i><span>กลับฐาน</span></button>
-      <h1>สนามรบ</h1>
+      <button id="fieldReturn" class="back-button" data-action="base" aria-label="กลับฐาน" title="กลับฐาน"><i class="ico i-back" aria-hidden="true"></i><span class="campaign-only">กลับฐาน</span><span class="challenge-only">ออกจากชาเลนจ์</span></button>
+      <h1><span class="campaign-only">สนามรบ</span><span class="challenge-only">สนามท้าทาย</span></h1>
       <div class="wallet field-wallet">
         <span class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="fieldMoney">100</b></span>
         <span class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="fieldDiamonds">0</b></span>
       </div>
       <div class="field-tools">
         <button class="icon-button" data-action="guide" aria-label="วิธีเล่น" title="วิธีเล่น"><i class="ico i-book"></i></button>
-        <button class="icon-button" data-action="profile" aria-label="โปรไฟล์" title="โปรไฟล์"><i class="ico i-shield"></i></button>
+        <button class="icon-button campaign-only" data-action="profile" aria-label="โปรไฟล์" title="โปรไฟล์"><i class="ico i-shield"></i></button>
         <button class="icon-button" data-action="settings" aria-label="ตั้งค่า" title="ตั้งค่า"><i class="ico i-gear"></i></button>
       </div>
     </header>
@@ -136,7 +137,7 @@
         <div id="targetQuickCard" class="focus-card" hidden>
           <strong id="targetQuickName"></strong><span id="targetQuickMeta"></span>
           <div class="threat-track" aria-hidden="true"><i id="targetQuickHp"></i></div>
-          <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย">×</button>
+          <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย"><i class="ico i-close" aria-hidden="true"></i></button>
         </div>
       </aside>
 
@@ -152,8 +153,8 @@
         <div class="field-actions">
           <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i><span id="buildLabel">วางป้อมแรก</span></button>
           <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
-          <button class="ghost-action" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
-          <button class="ghost-action" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
+          <button class="ghost-action campaign-only" data-action="gacha"><i class="ico i-gift"></i>สุ่มป้อม</button>
+          <button class="ghost-action campaign-only" data-action="evolve"><i class="ico i-gem"></i>วิวัฒนาการ</button>
         </div>
       </aside>
     </div>
@@ -164,7 +165,7 @@
   <div class="tower-popup-panel">
     <header class="tower-panel-head">
       <div><h2>เลือกป้อมประจำการ</h2><p id="placementHelp"></p></div>
-      <button class="tower-dismiss" type="button" id="towerPopupCloseBtn" aria-label="ปิด">×</button>
+      <button class="tower-dismiss" type="button" id="towerPopupCloseBtn" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button>
     </header>
     <div id="towerList" class="tower-list"></div>
   </div>
@@ -174,24 +175,29 @@
     <header class="tower-panel-head">
       <canvas id="inspectSprite" width="92" height="92" aria-hidden="true"></canvas>
       <h2 id="inspectTitle">รายละเอียดป้อม</h2>
-      <button class="tower-dismiss" type="button" id="popupCloseBtn" aria-label="ปิด">×</button>
+      <button class="tower-dismiss" type="button" id="popupCloseBtn" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button>
     </header>
     <div id="inspectStats"></div>
     <footer class="tower-inspect-footer">
       <span id="popupShortfall"></span>
       <button class="tower-command" id="popupUpgradeBtn" type="button">อัปเกรด</button>
-      <button class="tower-command" id="popupSkinBtn" type="button"><i class="ico i-skin" aria-hidden="true"></i>เปลี่ยนสกิน</button>
+      <button class="tower-command campaign-only" id="popupSkinBtn" type="button"><i class="ico i-skin" aria-hidden="true"></i>เปลี่ยนสกิน</button>
       <button class="tower-command" id="popupSellBtn" type="button"><i class="ico i-store" aria-hidden="true"></i>คืนป้อมเข้าคลัง</button>
     </footer>
   </div>
 </div>
 <div id="helpOverlay" class="help-overlay" style="display:none">
-  <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด">×</button></div>
-    <ol class="guide-steps">
+  <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด"><i class="ico i-close" aria-hidden="true"></i></button></div>
+    <ol class="guide-steps campaign-only">
       <li><strong>สร้างแนวป้องกัน</strong><p>แตะช่องว่างบนสนามหรือปุ่มวางป้อม แล้วเลือกป้อมจากคลัง ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม</p></li>
       <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน เมื่อชนะจะเห็นศัตรูเวฟถัดไป 3 วินาที ถ้าหมดเวลาจะถอย 5 เวฟ โดยเริ่มต่ำสุดที่เวฟ 1</p></li>
       <li><strong>เสริมกำลัง</strong><p>แตะป้อมเพื่ออัปเกรดหรือคืนคลัง ใช้เหรียญจากการกำจัดศัตรูเพื่อสุ่มป้อมเพิ่ม</p></li>
-    </ol><p class="guide-note"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>
+    </ol>
+    <ol class="guide-steps challenge-only">
+      <li><strong>จัดป้อมจากคลังภารกิจ</strong><p>ทุกครั้งที่เข้า สนามจะว่าง เลือกวางป้อมตามกติกาแล้วกดเริ่มเวฟ</p></li>
+      <li><strong>ผ่านเวฟเพื่อเพิ่มระดับภารกิจ</strong><p>เวฟที่ผ่านสะสมข้ามรอบในภารกิจนั้น สนามยาว 10 ถึง 12 เวฟตามระดับ เวลานับตั้งแต่เริ่มเวฟแรกและพักเมื่อเปิดเมนูหรือสลับแท็บ</p></li>
+      <li><strong>รับรางวัลเมื่อชนะ</strong><p>รางวัลจบภารกิจจะส่งกลับฐาน กดออกจากชาเลนจ์เพื่อจบรอบได้ทันที</p></li>
+    </ol><p class="guide-note campaign-only"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>
   </div>
 </div>
 <div id="gachaPage" class="gacha-overlay"><div id="gachaContainer" class="gacha-box"></div></div>

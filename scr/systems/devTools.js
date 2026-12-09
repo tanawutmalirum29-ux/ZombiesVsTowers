@@ -1,3 +1,4 @@
+import { icon } from "../ui/gameIcons.js";
 // src/systems/devTools.js
 import { state } from "../core/state.js";
 import { devState } from "./devState.js";
@@ -39,7 +40,7 @@ function createDevUI() {
   });
 
   wrapper.innerHTML = `
-    <button id="dev-toggle">🛠 DEV</button>
+    <button id="dev-toggle">${icon("gear")} DEV</button>
     <div id="dev-ui" style="max-height:0;overflow:hidden;margin-top:6px;background:#181818;border:1px solid #444;transition:max-height 0.35s cubic-bezier(.4,0,.2,1);">
       <div id="dev-scroll" style="max-height:40vh;overflow-y:auto;padding:6px;">
         <select id="dev-speed-select">
@@ -49,15 +50,15 @@ function createDevUI() {
           <option value="3">3x</option>
           <option value="5">5x</option>
         </select>
-        <button id="dev-clear">⚡ ชนะเวฟทันที</button>
-        <button id="dev-pause">⏸ หยุดเกม</button>
-        <button id="dev-immortal">🛡 ป้อมอมตะ</button>
+        <button id="dev-clear">${icon("bolt")} ชนะเวฟทันที</button>
+        <button id="dev-pause">${icon("pause")} หยุดเกม</button>
+        <button id="dev-immortal">${icon("shield")} ป้อมอมตะ</button>
         <input id="dev-wave-input" type="number" min="1" placeholder="เวฟ" style="width:60px">
-        <button id="dev-jump-wave">⏭ ไปเวฟ</button>
+        <button id="dev-jump-wave">${icon("arrow")} ไปเวฟ</button>
         <hr>
         <input id="dev-amount-input" type="number" placeholder="จำนวน" style="width:80px">
-        <button id="dev-add-money">➕ เงิน</button>
-        <button id="dev-add-diamond">💎 เพชร</button>
+        <button id="dev-add-money">${icon("plus")} เงิน</button>
+        <button id="dev-add-diamond">${icon("gem")} เพชร</button>
         <hr>
         <select id="devTowerType"></select>
         <select id="devTowerLevel" style="width:60px">
@@ -65,8 +66,8 @@ function createDevUI() {
           <option value="7">Lv 7</option><option value="15">Lv 15</option>
           <option value="30" selected>Lv 30</option>
         </select>
-        <button id="dev-summon-tower">🧙‍♂️ เสกป้อม</button>
-        <button id="dev-clear-tower">🗑 ลบป้อมทั้งหมด</button>
+        <button id="dev-summon-tower">${icon("turret")} เสกป้อม</button>
+        <button id="dev-clear-tower">${icon("store")} ลบป้อมทั้งหมด</button>
         <hr>
         <select id="devZombieType"><option value="ground">ground</option><option value="air">air</option></select>
         <select id="devZombieMode"><option value="melee">melee</option><option value="ranged">ranged</option><option value="lightning">lightning</option></select>
@@ -76,7 +77,7 @@ function createDevUI() {
         HP <input id="devZombieHP" type="number" placeholder="auto" style="width:60px">
         SPD <input id="devZombieSpeed" type="number" placeholder="auto" style="width:60px">
         DMG <input id="devZombieDmg" type="number" placeholder="auto" style="width:60px">
-        <button id="dev-summon-zombie">☠️ เสกซอมบี้</button>
+        <button id="dev-summon-zombie">${icon("skull")} เสกซอมบี้</button>
       </div>
     </div>
   `;

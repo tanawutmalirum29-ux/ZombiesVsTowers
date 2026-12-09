@@ -11,6 +11,7 @@ export function getRarityTier(rarity) {
   return { key: "legendary", label: "เลเจนดารี", stars: 5, color: "#ffb238", glow: "rgba(255,178,56,.6)" };
 }
 
-export function starString(n) {
-  return "★".repeat(n) + "☆".repeat(5 - n);
+export function rarityStars(n) {
+  const stars = Array.from({ length: 5 }, (_, i) => `<i class="ico i-star${i < n ? "" : " star-empty"}"></i>`);
+  return `<span class="rarity-stars" role="img" aria-label="${n} ดาว">${stars.join("")}</span>`;
 }

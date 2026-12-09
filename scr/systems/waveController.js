@@ -10,29 +10,39 @@ import { hideWavePreview, showWaveRewards } from "../ui/wavePreviewUI.js";
 import { playSFX } from "./soundSystem.js";
 import { showToast } from "../ui/toast.js";
 
-let queue = [];
-let spawnElapsed = 0;
+let onChallengeEnd;
+export function initWaveController(handleChallengeEnd) {
+  onChallengeEnd = handleChallengeEnd;
+}
 let runId = 0;
 
 export async function failWave(onDone) {
   if (state.isGameOver) return;
+  const field = state;
   state.isGameOver = true;
   playSFX("fail");
+  flushPlayTime();
   try {
     const result = await api.failWave();
+    if (state !== field) return;
+    if (result.challengeFailed) {
+      await onChallengeEnd(result.challengeFailed);
+      return;
+    }
     applyFullGameData(result.state);
     saveGame();
-    const reason = result.challengeFailed ? "ภารกิจท้าทายล้มเหลว" : "หมดเวลา";
-    showToast(`${reason} · กลับไปจัดป้อมที่เวฟ ${result.state.wave}`, "#ffc575");
+    showToast(`หมดเวลา · กลับไปจัดป้อมที่เวฟ ${result.state.wave}`, "#ffc575");
   } finally {
-    resetWave();
-    onDone?.();
+    if (state === field) {
+      resetWave();
+      onDone?.();
+    }
   }
 }
 
 export function cancelWaveSpawns() {
   runId++;
-  queue = [];
+  state.spawnQueue = [];
   clearTimeout(state.spawnTimer);
   state.spawnTimer = null;
   state.waveStarting = false;
@@ -74,6 +84,7 @@ export async function spawnWave() {
   if ((!state.planning && !state.wavePrepping) || state.waveStarting) return;
   cancelWaveSpawns();
   const currentRun = runId;
+  const field = state;
   state.zombiesTotalThisWave = 0;
   hideWavePreview();
   state.planning = false;
@@ -82,16 +93,16 @@ export async function spawnWave() {
   state.waveTimeLeft = WAVE_TIME_LIMIT;
   try {
     const data = await api.startWave();
-    if (currentRun !== runId) return;
-    queue = buildSpawnSchedule(data.wave, data.enemies);
-    spawnElapsed = 0;
-    state.zombiesTotalThisWave = queue.length;
-    state.zombiesPendingSpawn = queue.length;
+    if (field !== state || currentRun !== runId) return;
+    state.spawnQueue = buildSpawnSchedule(data.wave, data.enemies);
+    state.spawnElapsed = 0;
+    state.zombiesTotalThisWave = state.spawnQueue.length;
+    state.zombiesPendingSpawn = state.spawnQueue.length;
     state.waveStarting = false;
     playSFX("button");
     updateUI();
   } catch (error) {
-    if (currentRun !== runId) return;
+    if (field !== state || currentRun !== runId) return;
     resetWave();
     showToast(error.message);
   }
@@ -99,10 +110,11 @@ export async function spawnWave() {
 
 // Spawning uses simulation time, just like movement and the wave deadline.
 export function advanceSpawns(dt) {
+  const queue = state.spawnQueue;
   if (!queue.length) return;
-  spawnElapsed += dt;
+  state.spawnElapsed += dt;
   let nextSpawn = queue.length - state.zombiesPendingSpawn;
-  while (nextSpawn < queue.length && queue[nextSpawn].at <= spawnElapsed + 1e-9) {
+  while (nextSpawn < queue.length && queue[nextSpawn].at <= state.spawnElapsed + 1e-9) {
     const { enemy, groupIndex } = queue[nextSpawn++];
     if (enemy.isBoss) playSFX("boss");
     const reward = calcRewardByWave(enemy.rewardWave ?? state.wave, enemy.rewardIsBoss ?? false);
@@ -110,24 +122,28 @@ export function advanceSpawns(dt) {
       enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null));
   }
   state.zombiesPendingSpawn = queue.length - nextSpawn;
-  if (!state.zombiesPendingSpawn) queue = [];
+  if (!state.zombiesPendingSpawn) state.spawnQueue = [];
 }
 
 export async function completeWaveOnServer(onDone) {
+  const field = state;
   try {
     flushPlayTime();
     const result = await api.completeWave();
+    if (state !== field) return;
+    if (result.challengeCompleted) {
+      await onChallengeEnd(result.challengeCompleted);
+      return;
+    }
     applyFullGameData(result.state);
     state.nextWavePreview = result.nextWavePreview || [];
     saveGame();
     showWaveRewards(result.state.wave - 1, result.waveLoot, result.firstClearDiamonds);
     if (result.airSupplyGranted) showToast("ได้รับป้อมยิงเร็ว 1 ตัว จัดป้อมยิงอากาศก่อนเริ่มเวฟ 12");
-    if (result.challengeCompleted) {
-      showToast(result.challengeCompleted.success ? "ผ่านภารกิจท้าทายแล้ว" : result.challengeCompleted.reason);
-    }
     onDone?.();
     updateUI();
   } catch (error) {
+    if (state !== field) return;
     resetWave();
     showToast(error.message);
   }

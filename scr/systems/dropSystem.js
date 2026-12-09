@@ -1,3 +1,4 @@
+import { state } from "../core/state.js";
 import { drawResourceSprite } from "../render/outpostSprites.js";
 
 // src/systems/dropSystem.js
@@ -26,8 +27,6 @@ export function rollDiamondDrop(isBoss) {
   }
 }
 
-export const diamondPopups = [];
-export const moneyPopups = [];
 
 class ResourcePopup {
   constructor(x, y, amount, vy, life, color, type) {
@@ -68,6 +67,7 @@ export class MoneyPopup extends ResourcePopup {
 }
 
 export function updateDiamondPopups(dt, ctx) {
+  const diamondPopups = state.effects.diamonds;
   for (let i = diamondPopups.length - 1; i >= 0; i--) {
     const d = diamondPopups[i];
     d.update(dt);
@@ -77,6 +77,7 @@ export function updateDiamondPopups(dt, ctx) {
 }
 
 export function updateMoneyPopups(dt, ctx) {
+  const moneyPopups = state.effects.money;
   for (let i = moneyPopups.length - 1; i >= 0; i--) {
     const m = moneyPopups[i];
     m.update(dt);

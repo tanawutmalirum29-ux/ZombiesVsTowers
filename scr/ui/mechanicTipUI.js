@@ -10,7 +10,7 @@
 // popup นี้เลยไม่ pause เกมเหมือนกัน แค่โผล่มาอธิบายสั้นๆ ครั้งเดียวต่อผู้เล่นแล้วปิดเองได้ ไม่บล็อก dock/เมนูอื่น
 // เหมือนเฟซ 1 (ตัวนี้เป็นแค่ข้อมูล ไม่ใช่การบังคับทำ action เหมือนวางป้อมแรก)
 //
-// ไอคอน 🛡/🪽 ใช้ตัวเดียวกับ scr/ui/wavePreviewUI.js (หัวข้อ 1 เฟซ 2) ให้ความหมายตรงกันทั้งเกม
+import { icon } from "./gameIcons.js";
 import { state } from "../core/state.js";
 import { ENEMY_BASE, ARMOR_SCOUT_WAVE } from "../data/waveConfig.js";
 
@@ -19,7 +19,7 @@ const TIPS = [
     id: "air",
     flagKey: "tvz_mechanic_tip_air",
     unlockWave: ENEMY_BASE.air_melee.unlockWave,
-    icon: "🪽",
+    icon: "air",
     title: "ศัตรูอากาศมาแล้ว!",
     desc: "ซอมบี้ปีกบินข้ามป้อมภาคพื้นได้ ถ้าป้อมทั้งหมดที่มีเล็งได้แค่พื้นดิน มันจะบินทะลุเข้ามาเรื่อยๆ โดยไม่โดนยิงเลย ต้องมีป้อมที่เล็งเป้าอากาศได้อย่างน้อย 1 ตัว",
   },
@@ -27,7 +27,7 @@ const TIPS = [
     id: "armor",
     flagKey: "tvz_mechanic_tip_armor",
     unlockWave: ARMOR_SCOUT_WAVE,
-    icon: "🛡",
+    icon: "shield",
     title: "ซอมบี้เกราะมาแล้ว!",
     desc: "เกราะลดดาเมจที่โดนต่อนัดโดยตรง ป้อมทั่วไปยิงโดนตัวแต่ดาเมจหายไปเยอะ ต้องมีป้อมดาเมจต่อนัดสูงอย่างทหาร หรือป้อมเจาะเกราะ ไม่งั้นยิงเท่าไหร่ก็เอาไม่ลง",
   },
@@ -74,7 +74,7 @@ function createOverlay() {
 }
 
 function renderTip(tip) {
-  document.getElementById("mechanicTipIcon").textContent = tip.icon;
+  document.getElementById("mechanicTipIcon").innerHTML = icon(tip.icon);
   document.getElementById("mechanicTipTitle").textContent = tip.title;
   document.getElementById("mechanicTipDesc").textContent = tip.desc;
 }

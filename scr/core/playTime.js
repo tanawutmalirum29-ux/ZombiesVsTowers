@@ -1,17 +1,17 @@
 import { api } from "../systems/api.js";
 import { state } from "./state.js";
 
-let unrecorded = 0;
 export function recordPlayTime(seconds) {
-  unrecorded += seconds;
+  state.unrecordedPlayTime += seconds;
   state.totalPlayTime += seconds;
-  if (unrecorded >= 10) flushPlayTime();
+  if (state.unrecordedPlayTime >= 10) flushPlayTime();
 }
-export function pendingPlayTime() { return unrecorded; }
+export function pendingPlayTime() { return state.unrecordedPlayTime; }
 export function flushPlayTime() {
-  const seconds = unrecorded;
+  const field = state;
+  const seconds = field.unrecordedPlayTime;
   if (seconds <= 0) return;
-  unrecorded = 0;
+  field.unrecordedPlayTime = 0;
   // The local API writes synchronously, including on pagehide.
-  api.heartbeat(seconds).catch(() => { unrecorded += seconds; });
+  api.heartbeat(seconds).catch(() => { field.unrecordedPlayTime += seconds; });
 }

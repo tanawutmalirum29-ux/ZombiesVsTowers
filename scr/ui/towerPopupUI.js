@@ -25,6 +25,8 @@ export function renderTowerPopup() {
     const card = document.createElement("button");
     card.type = "button";
     card.className = "tower-card";
+    const allowed = state.challengeSession?.allowedTowerType;
+    card.disabled = Boolean(allowed && type !== allowed);
 
     card.innerHTML = `
       <span class="tower-choice-head">
@@ -60,13 +62,18 @@ export function renderTowerPopup() {
   if (!list.childElementCount) {
     const message = document.createElement("p");
     message.className = "empty-inventory";
-    message.textContent = "คลังป้อมว่าง เปิดคลังเสบียงเพื่อสุ่มกำลังเสริม";
+    message.textContent = state.challengeSession ? "วางป้อมในคลังภารกิจครบแล้ว" : "คลังป้อมว่าง เปิดคลังเสบียงเพื่อสุ่มกำลังเสริม";
     list.append(message);
   }
 }
 
 export function openTowerPopup() {
-  document.getElementById("placementHelp").textContent = "ช่อง " + (state.pendingSlot.index + 1) + " · เลือกป้อมจากคลังเพื่อวางทันที";
+  const session = state.challengeSession;
+  let instruction = "เลือกป้อมจากคลังเพื่อวางทันที";
+  if (session?.id === "one_tower") instruction = session.allowedTowerType
+    ? "รอบนี้ใช้เฉพาะ" + towerName(session.allowedTowerType)
+    : "ป้อมแรกที่เลือกจะกำหนดชนิดป้อมตลอดรอบ";
+  document.getElementById("placementHelp").textContent = `ช่อง ${state.pendingSlot.index + 1} · ${instruction}`;
   renderTowerPopup();
   document.getElementById("towerPopup").style.display = "grid";
   document.getElementById("towerList").scrollTop = 0;
@@ -141,7 +148,8 @@ export function openTowerInspect(tower) {
 
   const next = { ...tower };
   applyTowerUpgrade(next);
-  const preview = isMax ? "" : `
+  const upgradeLocked = state.challengeSession?.id === "no_upgrade";
+  const preview = isMax || upgradeLocked ? "" : `
     <div class="tower-upgrade-preview">
       <strong>เมื่ออัปเกรด</strong>
       <span>${tower.isHealer
@@ -166,7 +174,7 @@ export function openTowerInspect(tower) {
     </div>
     <div class="tower-inspect-settings">
       ${targetSettings}
-      ${playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
+      ${!state.challengeSession && playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
         ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${currencyAmount(cfg.diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)}</button>` : ""}
     </div>`;
 
@@ -180,7 +188,10 @@ export function openTowerInspect(tower) {
   const upgrade = document.getElementById("popupUpgradeBtn");
   const shortfall = document.getElementById("popupShortfall");
   shortfall.textContent = "";
-  if (isMax) {
+  if (upgradeLocked) {
+    upgrade.disabled = true;
+    upgrade.innerHTML = icon("lock") + " จำกัดที่เลเวล 1";
+  } else if (isMax) {
     upgrade.disabled = true;
     upgrade.textContent = "ถึงเลเวลสูงสุดแล้ว";
   } else {
@@ -220,7 +231,7 @@ export function openSellConfirm(tower) {
   overlay.className = "confirm-overlay";
   overlay.innerHTML = `
     <div class="confirm-box">
-      <div class="confirm-icon">🎒</div>
+      <div class="confirm-icon">${icon("store")}</div>
       <h2 class="confirm-title">คืนป้อมเข้าคลัง?</h2>
       <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${currencyAmount(TOWER_TYPES[tower.type].diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)} จะไม่คืน</div>
       <div class="confirm-actions">
@@ -264,7 +275,7 @@ export function openTowerSkinSelector() {
   let html = `<div class="tower-skin-panel">
     <header class="tower-panel-head">
       <h2 class="tower-skin-title">สกิน ${towerName(towerType)}</h2>
-      <button type="button" class="tower-dismiss" aria-label="ปิด">×</button>
+      <button type="button" class="tower-dismiss" aria-label="ปิด">${icon("close")}</button>
     </header><div class="tower-skin-list">`;
   skinList.forEach(skin => {
     const isUnlocked = skin.id === "default" || unlocked.includes(skin.id);
@@ -274,7 +285,7 @@ export function openTowerSkinSelector() {
         <canvas class="tower-skin-preview" data-preview-skin="${skin.id}" width="76" height="76" aria-hidden="true"></canvas>
         <span class="tower-skin-name">${skin.name}</span>
         <button class="tower-skin-btn" data-skin="${skin.id}" ${!isUnlocked || isEquipped ? "disabled" : ""}>
-          ${!isUnlocked ? "🔒 ล็อค" : isEquipped ? "✔ ใช้อยู่" : "ใช้"}
+          ${!isUnlocked ? icon("lock") + " ล็อก" : isEquipped ? icon("check") + " ใช้อยู่" : "ใช้"}
         </button>
       </div>`;
   });

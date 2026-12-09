@@ -2,6 +2,7 @@
 // ROADMAP.md หัวข้อ 3 เฟซ 2 — หน้าจอกระดานผู้นำ (เข้าถึงจากปุ่มในหน้าโปรไฟล์ ไม่เพิ่มปุ่ม dock ใหม่)
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + ลิสต์ธรรมดา) เพราะข้อมูลเป็น read-only ล้วน
 // ไม่มีปุ่มเคลม/แอ็กชันอะไรในหน้านี้เลย
+import { icon } from "./gameIcons.js";
 import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { playerData } from "../systems/playerData.js";
@@ -67,9 +68,7 @@ export function closeLeaderboardPage() {
 }
 
 function medalIcon(rank) {
-  if (rank === 1) return "🥇";
-  if (rank === 2) return "🥈";
-  if (rank === 3) return "🥉";
+  if (rank <= 3) return `<span class="rank-medal medal-${rank}" aria-label="อันดับ ${rank}">${rank}</span>`;
   return rank;
 }
 
@@ -90,7 +89,7 @@ function renderLeaderboard() {
           <div class="leaderboard-rank">${medalIcon(row.rank)}</div>
           <div class="leaderboard-name">${row.name}</div>
           <div class="leaderboard-level">Lv.${row.level}</div>
-          <div class="leaderboard-wave">🏆 ${row.bestWave}</div>
+          <div class="leaderboard-wave">${icon("trophy")} ${row.bestWave}</div>
         </div>
       `;
     }).join("");
@@ -106,7 +105,7 @@ function renderLeaderboard() {
         <div class="leaderboard-rank">#${cachedMe.rank}</div>
         <div class="leaderboard-name">${cachedMe.name}</div>
         <div class="leaderboard-level">Lv.${cachedMe.level}</div>
-        <div class="leaderboard-wave">🏆 ${cachedMe.bestWave}</div>
+        <div class="leaderboard-wave">${icon("trophy")} ${cachedMe.bestWave}</div>
       </div>
     `;
   } else {

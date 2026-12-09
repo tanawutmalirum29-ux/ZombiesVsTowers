@@ -1,8 +1,6 @@
 // Lightweight Canvas VFX: pooled-style short-lived particles and impact rings.
 // No external assets/dependencies; intentionally capped for low-end/mobile devices.
-const particles = [];
-const rings = [];
-let screenShake = 0;
+import { state } from "../core/state.js";
 let enabled = true;
 
 const MAX_PARTICLES = 220;
@@ -13,10 +11,11 @@ export function getVFXEnabled() { return enabled; }
 
 export function addScreenShake(amount = 1) {
   if (!enabled) return;
-  screenShake = Math.min(8, screenShake + amount);
+  state.effects.shake = Math.min(8, state.effects.shake + amount);
 }
 
 export function spawnImpact(x, y, opts = {}) {
+  const { particles } = state.effects;
   if (!enabled) return;
   const count = Math.min(opts.count ?? 7, 18);
   const color = opts.color || "#fff";
@@ -36,18 +35,21 @@ export function spawnDeathBurst(x, y, color = "#d44", boss = false) {
 }
 
 export function spawnMuzzleFlash(x, y, angle = 0, color = "#fff") {
+  const { particles } = state.effects;
   if (!enabled) return;
   particles.push({ x, y, vx: Math.cos(angle) * 12, vy: Math.sin(angle) * 12, life: 0.07, max: 0.07, size: 5, color, gravity: 0, flash: true });
   if (particles.length > MAX_PARTICLES) particles.shift();
 }
 
 export function spawnRing(x, y, radius = 12, duration = 0.25, color = "#fff") {
+  const { rings } = state.effects;
   if (!enabled) return;
   rings.push({ x, y, radius, start: radius * 0.35, life: duration, max: duration, color });
   if (rings.length > MAX_RINGS) rings.shift();
 }
 
 export function updateVFX(dt) {
+  const { particles, rings } = state.effects;
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.life -= dt;
@@ -61,10 +63,11 @@ export function updateVFX(dt) {
     rings[i].life -= dt;
     if (rings[i].life <= 0) rings.splice(i, 1);
   }
-  screenShake = Math.max(0, screenShake - dt * 12);
+  state.effects.shake = Math.max(0, state.effects.shake - dt * 12);
 }
 
 export function drawVFX(ctx) {
+  const { particles, rings } = state.effects;
   if (!enabled) return;
   for (const r of rings) {
     const t = 1 - r.life / r.max;
@@ -93,4 +96,4 @@ export function drawVFX(ctx) {
   }
 }
 
-export function getScreenShake() { return screenShake; }
+export function getScreenShake() { return state.effects.shake; }

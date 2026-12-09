@@ -471,23 +471,9 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 
 .map-theme-btn.equipped .map-theme-state { color: var(--phosphor); font-weight: 600; }
 
-.map-theme-btn.equipped .map-theme-swatch::before {
-  content: "✔";
-  position: absolute;
-  top: 6px;
-  right: 7px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--phosphor);
-  color: #0c1400;
-  font-size: 11px;
-  font-weight: 900;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.4);
+.map-theme-swatch > .ico {
+  position: absolute; top: 6px; right: 7px; z-index: 2; color: var(--phosphor);
+  font-size: 18px; filter: drop-shadow(0 1px 2px #080c08);
 }
 
 .map-theme-btn.locked {
@@ -500,16 +486,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 
 .map-theme-btn.locked .map-theme-info { opacity: 0.55; }
 
-.map-theme-btn.locked .map-theme-swatch::before {
-  content: "🔒";
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 18px;
-  z-index: 2;
-}
+
 
 /* =============================
    LOGIN SCREEN
@@ -609,7 +586,6 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   }
 }
 
-.challenge-panel{max-width:560px}.challenge-card{padding:14px;margin:10px 0;border:1px solid rgba(255,255,255,.15);border-radius:12px;background:rgba(255,255,255,.04)}.challenge-card strong{font-size:18px;display:block;margin-bottom:5px}.challenge-card small{display:block;opacity:.75;margin:8px 0}.challenge-card button{width:100%}
 
 /* =========================================================
    SCREEN INFORMATION ARCHITECTURE V2
