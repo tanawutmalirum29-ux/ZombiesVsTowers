@@ -61,6 +61,16 @@ export function calcExpFromReward(reward, isBoss) {
 }
 
 
+const FIRST_LEVEL_EXP = 35;
+const LEVEL_EXP_RATE = 100;
+
 export function expToNextLevel(level) {
-  return level === 1 ? 35 : level * 100;
+  return level === 1 ? FIRST_LEVEL_EXP : level * LEVEL_EXP_RATE;
+}
+
+// Saves store the current level and unspent EXP. Sum the costs of completed levels.
+export function cumulativePlayerExp({ level = 1, exp = 0 } = {}) {
+  const n = Number.isFinite(Number(level)) ? Math.max(1, Math.trunc(level)) : 1;
+  const completed = n === 1 ? 0 : FIRST_LEVEL_EXP + LEVEL_EXP_RATE * (n * (n - 1) / 2 - 1);
+  return completed + (Number.isFinite(Number(exp)) ? Math.max(0, Number(exp)) : 0);
 }
