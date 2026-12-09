@@ -1,21 +1,13 @@
-// Each tower occupies a 128 px tile with its swivel joint at the center.
-// Zombies use centered 96 px tiles. The last entry in each row is their visible half-height.
-const towerFrames = new Map([
-  "normal", "rapid", "soldier", "gunner", "sharpshooter1", "sharpshooter2", "crusher", "vanguard",
-  "lightning", "storm", "healer", "diamond_cannon", "executioner", "sentinel", "artillery", "flak",
-  "breacher", "coil", "cryo", "seismic", "prism_cannon", "pomegranate_storm", "normal_evo1", "rapid_evo1",
-  "soldier_evo1", "gunner_evo1", "sharpshooter1_evo1", "sharpshooter2_evo1", "lightning_evo1", "diamond_cannon_evo1",
-].map((type, index) => [type, index]));
+import { TOWER_HEADS, TOWER_TILE, TOWER_HEAD_SIZE, headRecoil } from "../data/towerWeapons.js";
+import { ZOMBIE_ART, POSES, POSE_TILE, POSE_COLUMNS, SOURCE_TILE, poseFrame } from "./zombieMotion.js";
 
-const zombieFrames = new Map([
-  ["ground_melee", 40, .46], ["swarm_fast", 32, .47], ["armored_ground", 44, .47], ["brute_ground", 51, .46],
-  ["ground_ranged", 41, .47], ["siege_ground", 48, .47], ["ground_lightning", 43, .47], ["boss_ground", 60, .46],
-  ["air_melee", 46, .28], ["air_swarm", 36, .31], ["air_ranged", 49, .45], ["air_gunship", 54, .35],
-  ["air_lightning", 49, .34], ["boss_air", 65, .41],
-].map(([type, size, halfHeight], frame) => [type, { frame, size, halfHeight }]));
+const towerFrames = new Map(Object.keys(TOWER_HEADS).map((type, i) => [type, i]));
 
 const towerSheets = { default: { file: "outpost-towers.webp" }, Songkran: { file: "songkran-towers.webp" } };
-const zombieSheets = { default: { file: "outpost-zombies.webp" }, Songkran: { file: "songkran-zombies.webp" } };
+const zombieSheets = {
+  default: { file: "outpost-zombie-motion.webp", still: "outpost-zombies.webp" },
+  Songkran: { file: "songkran-zombie-motion.webp", still: "songkran-zombies.webp" },
+};
 
 async function loadAtlas(filename) {
   const image = new Image();
@@ -31,7 +23,10 @@ async function loadAtlas(filename) {
 
 function spriteSheet(sheets, skin) {
   const sheet = skin === "Songkran" ? sheets.Songkran : sheets.default;
-  sheet.ready ??= loadAtlas(sheet.file).then(image => { sheet.image = image; });
+  sheet.ready ??= loadAtlas(sheet.file).then(async image => {
+    sheet.image = image;
+    if (!image && sheet.still) sheet.portraits = await loadAtlas(sheet.still);
+  });
   return sheet;
 }
 
@@ -48,12 +43,21 @@ function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
     tile, tile, x, y, width, height);
 }
 
+export function towerAtlasReady(type, skin) {
+  return !(type === "normal" && skin === "obsidian") &&
+    Boolean((skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image);
+}
+
 export function drawOutpostTower(ctx, tower, skin) {
   const frame = towerFrames.get(tower.type);
-  const atlas = spriteSheet(towerSheets, skin).image;
-  if (!atlas || frame === undefined) return false;
-  const recoil = Math.min(1, Math.max(0, tower.fireAnim || 0) / .08) * 2;
-  drawTile(ctx, atlas, frame, 8, 128, -32 - recoil, -32, 64, 64);
+  if (!towerAtlasReady(tower.type, skin)) {
+    if (skin !== "obsidian") loadTowerSprites(skin);
+    return false;
+  }
+  const atlas = (skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image;
+  if (frame === undefined) return false;
+  const half = TOWER_HEAD_SIZE / 2;
+  drawTile(ctx, atlas, frame, 8, TOWER_TILE, -half - headRecoil(tower), -half, TOWER_HEAD_SIZE, TOWER_HEAD_SIZE);
   return true;
 }
 
@@ -86,18 +90,16 @@ export function drawEmplacement(ctx, tower, skin) {
 }
 
 export function drawOutpostZombie(ctx, z, family, skin) {
-  const art = zombieFrames.get(z.subtype) ?? zombieFrames.get(family);
-  const atlas = spriteSheet(zombieSheets, skin).image;
-  if (!atlas || !art) return false;
+  const art = ZOMBIE_ART[z.subtype] ?? ZOMBIE_ART[family];
+  const sheet = spriteSheet(zombieSheets, skin);
+  if ((!sheet.image && !sheet.portraits) || !art) return false;
 
   const preview = z.preview === true;
   const air = z.moveType === "air";
-  const size = preview ? Math.min(ctx.canvas.width, ctx.canvas.height) * .92 : art.size;
-  const stride = Math.sin(z.animTime || 0);
+  const size = preview ? Math.min(ctx.canvas.width, ctx.canvas.height) * SOURCE_TILE / POSE_TILE : art.size;
   const angle = z.aimAngle || 0;
-  const step = Math.abs(stride);
-  const moving = preview || Math.abs(z.vx) + Math.abs(z.vy) > 4;
-  const lift = air ? -3 + stride * 1.8 : moving ? -step * 1.5 : -step * .5;
+  const moving = preview || (z.moving ?? (Math.hypot(z.vx || 0, z.vy || 0) > 4));
+  const pose = moving || air ? poseFrame(z.animTime || 0) : 0;
   const strike = !preview && z.attackTimer > z.attackCooldown - .14
     ? Math.max(0, (z.attackTimer - z.attackCooldown + .14) / .14) : 0;
   const reach = z.attackMode === "melee" ? 2.5 : -1.5;
@@ -112,11 +114,17 @@ export function drawOutpostZombie(ctx, z, family, skin) {
     ctx.fill();
   }
   ctx.save();
-  ctx.translate(Math.cos(angle) * strike * reach, lift + Math.sin(angle) * strike * reach);
-  const facing = !preview && Math.cos(angle) < -.18 ? -1 : 1;
-  ctx.scale(facing * (air ? 1 + stride * .025 : 1), air ? 1 - stride * .04 : 1);
-  if (!air && moving) ctx.rotate(stride * .024);
-  drawTile(ctx, atlas, art.frame, 4, 96, -size / 2, -size / 2, size, size);
+  ctx.translate(Math.cos(angle) * strike * reach, (air && !preview ? -3 : 0) + Math.sin(angle) * strike * reach);
+  if (!preview && Math.cos(angle) < -.18) ctx.scale(-1, 1);
+  if (sheet.image) {
+    const padded = size * POSE_TILE / SOURCE_TILE;
+    drawTile(ctx, sheet.image, art.row * POSES + pose, POSE_COLUMNS, POSE_TILE, -padded / 2, -padded / 2, padded, padded);
+  } else {
+    const stride = Math.sin(z.animTime || 0);
+    if (air) ctx.translate(0, stride * 1.5);
+    else if (moving) ctx.rotate(stride * .025);
+    drawTile(ctx, sheet.portraits, art.row, 4, SOURCE_TILE, -size / 2, -size / 2, size, size);
+  }
   ctx.restore();
 
   if (!preview) {

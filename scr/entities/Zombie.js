@@ -3,6 +3,7 @@ import { state, makeMapConfig } from "../core/state.js";
 import { devState } from "../systems/devState.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
+import { ZOMBIE_ART } from "../render/zombieMotion.js";
 import { destroyTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
 
@@ -74,6 +75,8 @@ export class Zombie {
 
     this.animTime = Math.random() * Math.PI * 2;
     this.aimAngle = 0;
+    this.moving = false;
+    this.motionPeriod = ZOMBIE_ART[zombieTypeOf(this)]?.period ?? .86;
   }
 
   findTarget() {
@@ -98,6 +101,19 @@ export class Zombie {
   }
 
   update(dt) {
+    const x = this.x, y = this.y;
+    this.updateBehavior(dt);
+    // Wander and entry movement change position directly without setting vx/vy.
+    const dx = this.x - x, dy = this.y - y;
+    const distance = Math.hypot(dx, dy);
+    this.moving = distance > 4 * dt;
+    if (this.moving && !this.targetTower) this.aimAngle = Math.atan2(dy, dx);
+    const strideTime = this.moving ? distance / Math.max(1, this.baseSpeed) : 0;
+    const motionTime = this.moveType === "air" ? Math.max(.85 * dt, strideTime) : strideTime;
+    this.animTime += 2 * Math.PI * motionTime / this.motionPeriod;
+  }
+
+  updateBehavior(dt) {
     if (this.electricTime > 0) this.electricTime -= dt;
 
     // ROADMAP.md หัวข้อ 7 เฟซ 2 — ฟื้นเลือดต่อเนื่องทุกเฟรม ไม่สนสถานะ AI (retarget/wander/สู้อยู่)
@@ -106,10 +122,6 @@ export class Zombie {
     if (this.regenPercent > 0 && this.hp > 0) {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.regenPercent * dt);
     }
-
-    const moveSpeed = Math.hypot(this.vx, this.vy);
-    const speedRatio = moveSpeed / this.baseSpeed;
-    this.animTime += moveSpeed > 5 ? dt * 8 * speedRatio : dt * 2.5;
 
     if (this.retargetDelay > 0) {
       this.retargetDelay -= dt;

@@ -283,3 +283,85 @@ test("unaffordable upgrades and rewards retain the currency colours shown in the
     await verifyAmounts(page.locator("#dailyRewardGrid"), type, colours[index]);
   }
 });
+
+test("each zombie and skin covers a complete cycle of distinct sprite cels", async ({ page }) => {
+  await page.goto("/");
+  const failures = await page.evaluate(async () => {
+    const { ENEMY_BASE } = await import("/scr/data/waveConfig.js");
+    const { loadZombieSprites, drawOutpostZombie } = await import("/scr/render/outpostSprites.js");
+    const { POSES } = await import("/scr/render/zombieMotion.js");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 96;
+    const ctx = canvas.getContext("2d");
+    const drawImage = ctx.drawImage.bind(ctx);
+    const problems = [];
+    let crops;
+    ctx.drawImage = (image, sx, sy, ...args) => {
+      crops.add([sx, sy].join(","));
+      drawImage(image, sx, sy, ...args);
+    };
+    for (const skin of ["default", "Songkran"]) {
+      await loadZombieSprites(skin);
+      for (const [subtype, enemy] of Object.entries(ENEMY_BASE)) {
+        crops = new Set();
+        const pictures = new Set();
+        const z = { preview: true, subtype, moveType: enemy.type, attackMode: enemy.attackMode };
+        for (let frame = 0; frame < POSES; frame++) {
+          z.animTime = (frame + .5) / POSES * Math.PI * 2;
+          ctx.clearRect(0, 0, 96, 96);
+          drawOutpostZombie(ctx, z, subtype, skin);
+          pictures.add(canvas.toDataURL());
+        }
+        if (POSES < 15 || crops.size !== POSES || pictures.size !== POSES) problems.push(skin + "/" + subtype);
+      }
+    }
+    return problems;
+  });
+  expect(failures).toEqual([]);
+});
+
+test("shots use the active painted barrel at any heading and keep the equipped colours", async ({ page }) => {
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { Tower } = await import("/scr/entities/Tower.js");
+    const { state } = await import("/scr/core/state.js");
+    const { playerData } = await import("/scr/systems/playerData.js");
+    const { loadTowerSprites } = await import("/scr/render/outpostSprites.js");
+    const { towerShotPaint } = await import("/scr/data/towerWeapons.js");
+    await Promise.all([loadTowerSprites("default"), loadTowerSprites("Songkran")]);
+    // Local world coordinates measured at full recoil from the actual heads.
+    const samples = [
+      ["rapid", "default", 25, [-4.5, 5]], ["rapid", "Songkran", 24, [-4, 5]],
+      ["flak", "default", 22.5, [-7, -2, 3, 8.5]],
+      ["sharpshooter2_evo1", "Songkran", 25, [0]],
+      ["lightning_evo1", "default", 25, [-9, -2, 5.5]],
+      ["normal", "obsidian", 12, [0]],
+    ];
+    const problems = [];
+    for (const [type, skin, x, heights] of samples) {
+      playerData.skins.equipped[type] = skin;
+      const tower = new Tower(84, 110, type);
+      const paint = towerShotPaint(type, skin);
+      for (const [index, y] of heights.entries()) {
+        const angle = (index + 1) * 1.65;
+        const target = { type: "air", moveType: tower.targetType === "ground" ? "ground" : "air",
+          x: tower.x + Math.cos(angle) * 95, y: tower.y + Math.sin(angle) * 95, hp: 5000, maxHp: 5000 };
+        state.zombies = [target];
+        state.bullets = [];
+        tower.cooldown = 0;
+        tower.update(1 / 60);
+        const shot = state.bullets[0];
+        const strike = shot.strikes?.[0];
+        const dx = (strike?.x1 ?? shot.x) - tower.x, dy = (strike?.y1 ?? shot.y) - tower.y;
+        const c = Math.cos(tower.angle), s = Math.sin(tower.angle);
+        if (Math.abs(c * dx + s * dy - x) > .001 || Math.abs(-s * dx + c * dy - y) > .001 ||
+            Math.abs((target.y - tower.y - dy) * c - (target.x - tower.x - dx) * s) > .001 ||
+            shot.color !== paint.color || (strike && target.electricColor !== paint.color)) {
+          problems.push([type, skin, index]);
+        }
+      }
+    }
+    return problems;
+  });
+  expect(result).toEqual([]);
+});

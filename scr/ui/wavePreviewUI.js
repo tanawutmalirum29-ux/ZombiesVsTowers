@@ -9,7 +9,7 @@ import { icon, currencyAmount } from "./gameIcons.js";
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
-import { drawZombiePortrait } from "./zombiePreview.js";
+import { animateZombiePreview } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
@@ -41,7 +41,7 @@ function buildItem(group) {
   item.setAttribute("role", "img");
   item.setAttribute("aria-label", `${cfg.name} ${group.count} ตัว · ${traits.label}`);
   item.title = item.getAttribute("aria-label");
-  drawZombiePortrait(canvas, key, playerData.zombieSkin.equipped[key]);
+  animateZombiePreview(canvas, playerData.zombieSkin.equipped[key], key);
   iconWrap.appendChild(canvas);
 
   // เตือนพิเศษ: เกราะ / อากาศ ให้ตัดสินใจสลับป้อมได้ทันที (ตรงตามที่ ROADMAP.md ระบุ)

@@ -103,7 +103,7 @@ export function resolveZombieDeaths() {
     if (z.dead) continue;
     z.dead = true;
     playSFX(z.isBoss ? "boss" : "death");
-    spawnDeathBurst(z.x, z.y, z.isBoss ? "#ffb000" : "#d84a4a", !!z.isBoss);
+    spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
     state.totalZombiesKilled++;
     if (z.groupIndex !== null && z.groupIndex !== undefined) creditRealKill(z);
     else creditDevOnlyKill(z);

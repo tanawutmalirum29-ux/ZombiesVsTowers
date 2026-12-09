@@ -14,6 +14,8 @@
 //   healer            ซัพพอร์ตล้วน ไม่มีดาเมจ
 //   diamond_cannon/pomegranate_storm  เพชรล้วน ของแรงปลายเกม
 
+export { TOWER_MUZZLE } from "./towerWeapons.js";
+
 export const MAX_TOWER_LEVEL = 15;
 
 // ===== BASE DEFINITIONS =====
@@ -188,29 +190,6 @@ function buildTowerTypes() {
 }
 
 export const TOWER_TYPES = buildTowerTypes();
-
-export const TOWER_MUZZLE = {
-  normal: () => ({ x: 14, y: 0, r: 2.2 }),
-  rapid: () => ({ x: 30, y: 0, r: 2.0 }),
-  gunner: () => ({ x: 22, y: 0, r: 2.8 }),
-  sharpshooter: () => ({ x: 26, y: 0, r: 1.6 }),
-  crusher: () => ({ x: 20, y: 0, r: 2.0 }),
-  diamond_cannon: () => ({ x: 22, y: 0, r: 3.2 }),
-  soldier: () => ({ x: 0, y: 0, r: 2.5 }),
-  lightning: () => ({ x: 0, y: 0, r: 3.0 }),
-  storm: () => ({ x: 0, y: 0, r: 3.2 }),
-  executioner: () => ({ x: 0, y: 0, r: 2.4 }),
-  vanguard: () => ({ x: 0, y: 0, r: 1.8 }),
-  pomegranate_storm: () => ({ x: 0, y: 0, r: 3.6 }),
-  sentinel: () => ({ x: 12, y: 0, r: 2.0 }),
-  coil: () => ({ x: 0, y: 0, r: 2.6 }),
-  flak: () => ({ x: 24, y: 0, r: 2.0 }),
-  cryo: () => ({ x: 18, y: 0, r: 2.8 }),
-  artillery: () => ({ x: 26, y: 0, r: 2.4 }),
-  seismic: () => ({ x: 0, y: 0, r: 3.4 }),
-  breacher: () => ({ x: 28, y: 0, r: 2.2 }),
-  prism_cannon: () => ({ x: 0, y: 0, r: 3.0 }),
-};
 
 export function canAttackAir(type) {
   const target = TOWER_TYPES[type]?.target;

@@ -1,5 +1,6 @@
 // devtools/consistency_check.js — เช็คว่าทุกป้อม/ซอมบี้ใหม่ต่อสายครบทุกจุดจริง (รันครั้งเดียวตอนจบงาน)
-import { TOWER_TYPES, TOWER_MUZZLE } from "../scr/data/towerTypes.js";
+import { TOWER_TYPES } from "../scr/data/towerTypes.js";
+import { TOWER_HEADS } from "../scr/data/towerWeapons.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { TOWER_DRAW_REGISTRY } from "../scr/render/towerSkins/index.js";
@@ -17,10 +18,12 @@ for (const type of Object.keys(TOWER_TYPES)) {
   check(typeof TOWER_DRAW_REGISTRY[type] === "function", `"${type}" ไม่มี draw function ใน TOWER_DRAW_REGISTRY`);
 }
 
-console.log("3) ป้อมใหม่ 8 ตัวต้องมี muzzle entry (ป้อมเก่าบางตัวเช่น sharpshooter1/2 ไม่มีอยู่แล้วเป็นของเดิม ข้ามได้)");
-const NEW_TOWERS = ["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon"];
-for (const type of NEW_TOWERS) {
-  check(typeof TOWER_MUZZLE[type] === "function", `"${type}" ไม่มี muzzle entry`);
+console.log("3) ป้อมทุกรุ่นต้องมีจุดปล่อยเอฟเฟกต์ตรงกับภาพของแต่ละสกิน");
+for (const type of Object.keys(TOWER_TYPES)) {
+  const head = TOWER_HEADS[type];
+  for (const art of ["base", "festival", "fallback", "festivalFallback"]) {
+    check(head?.[art]?.length && head[art].every(p => Number.isFinite(p.x) && Number.isFinite(p.y)), type + "/" + art);
+  }
 }
 
 console.log("4) ประเภทการเคลื่อนที่ของซอมบี้ต้องตรงกับกลุ่มในสนาม");
@@ -30,6 +33,7 @@ for (const [key, expected] of Object.entries(expectedMove)) {
 }
 
 console.log("5) ทุกป้อมใหม่ต้องมี rarity ที่สมเหตุสมผล (1-100) และ cost/diamondCost อย่างใดอย่างหนึ่ง > 0");
+const NEW_TOWERS = ["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon"];
 for (const type of NEW_TOWERS) {
   const cfg = TOWER_TYPES[type];
   check(cfg.rarity > 0 && cfg.rarity <= 100, `"${type}" rarity ผิดปกติ: ${cfg.rarity}`);

@@ -1,3 +1,4 @@
+import { ZOMBIE_ART } from "../render/zombieMotion.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { loadZombieSprites } from "../render/outpostSprites.js";
 import { getZombieSkinDrawFn } from "../render/zombieSkins/index.js";
@@ -36,5 +37,12 @@ export function drawZombiePortrait(canvas, type, skin = "default") {
 
 export function animateZombiePreview(canvas, skin, type) {
   const draw = previewRenderer(canvas, type, skin);
-  animateVisible(canvas, () => draw(.045), loadZombieSprites(skin));
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last = performance.now();
+  animateVisible(canvas, () => {
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, .1);
+    last = now;
+    draw(still ? 0 : dt * 2 * Math.PI / ZOMBIE_ART[type].period);
+  }, loadZombieSprites(skin));
 }

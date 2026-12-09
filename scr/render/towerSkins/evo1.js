@@ -73,7 +73,7 @@ export function drawRapidEvo1(ctx, tower) {
     : 0;
 
   const recoil = -6 * fire;
-  const spin = Date.now() * 0.02 * (0.5 + fire * 2);
+
 
   // ===== ฐาน EVO หนักแน่น =====
   ctx.fillStyle = "#2c3138";
@@ -97,16 +97,7 @@ export function drawRapidEvo1(ctx, tower) {
   // ===== ชุดลำกล้อง 3 ท่อ =====
   ctx.save();
 
-// ขยับ recoil ก่อน
-ctx.translate(recoil, 0);
-
-// กำหนดจุดหมุนเป็นโคนลำกล้อง
-const pivotX = 18;
-const pivotY = 0;
-
-ctx.translate(pivotX, pivotY);
-ctx.rotate(spin);
-ctx.translate(-pivotX, -pivotY);
+  ctx.translate(recoil, 0);
 
   ctx.fillStyle = "#1a1d22";
 
