@@ -1,58 +1,56 @@
-import { expToNextLevel } from "../systems/waveScaling.js";
+import { cumulativePlayerExp } from "../systems/waveScaling.js";
 
 const ranks = [
-  { level: 1, name: "พลทหาร", insignia: "private" },
-  { level: 2, name: "สิบตรี", insignia: "lance-corporal" },
-  { level: 6, name: "สิบโท", insignia: "corporal" },
-  { level: 10, name: "สิบเอก", insignia: "sergeant" },
-  { level: 16, name: "จ่าสิบเอก", insignia: "sergeant-major" },
-  { level: 19, name: "ร้อยตรี", insignia: "second-lieutenant" },
-  { level: 22, name: "ร้อยโท", insignia: "first-lieutenant" },
-  { level: 25, name: "ร้อยเอก", insignia: "captain" },
-  { level: 28, name: "พันตรี", insignia: "major" },
-  { level: 32, name: "พันโท", insignia: "lieutenant-colonel" },
-  { level: 35, name: "พันเอก", insignia: "colonel" },
-  { level: 50, name: "ผู้บัญชาการฐาน", insignia: "commander" },
-  { level: 65, name: "พลตรี", insignia: "major-general" },
-  { level: 80, name: "พลโท", insignia: "lieutenant-general" },
-  { level: 100, name: "พลเอก", insignia: "general" },
-  { level: 125, name: "จอมพล", insignia: "field-marshal" },
+  { starCount: 3, name: "พลทหาร", insignia: "private" },
+  { starCount: 3, name: "สิบตรี", insignia: "lance-corporal" },
+  { starCount: 3, name: "สิบโท", insignia: "corporal" },
+  { starCount: 3, name: "สิบเอก", insignia: "sergeant" },
+  { starCount: 3, name: "จ่าสิบเอก", insignia: "sergeant-major" },
+  { starCount: 3, name: "ร้อยตรี", insignia: "second-lieutenant" },
+  { starCount: 3, name: "ร้อยโท", insignia: "first-lieutenant" },
+  { starCount: 3, name: "ร้อยเอก", insignia: "captain" },
+  { starCount: 3, name: "พันตรี", insignia: "major" },
+  { starCount: 3, name: "พันโท", insignia: "lieutenant-colonel" },
+  { starCount: 3, name: "พันเอก", insignia: "colonel" },
+  { starCount: 5, name: "ผู้บัญชาการฐาน", insignia: "commander" },
+  { starCount: 5, name: "พลตรี", insignia: "major-general" },
+  { starCount: 5, name: "พลโท", insignia: "lieutenant-general" },
+  { starCount: 5, name: "พลเอก", insignia: "general" },
+  { starCount: 5, name: "จอมพล", insignia: "field-marshal" },
 ];
 
-// Existing saves hold only their level and the EXP earned within it.
-const capLevel = ranks[ranks.length - 1].level;
-const expAtLevel = [0, 0];
-for (let level = 1; level < capLevel; level++) {
-  expAtLevel.push(expAtLevel[level] + expToNextLevel(level));
+// Each promotion costs more than the last, including the step into a new rank.
+const stages = [];
+let requiredExp = 0;
+for (const rank of ranks) {
+  for (let stars = 1; stars <= rank.starCount; stars++) {
+    const step = stages.length;
+    stages.push({ ...rank, stars, requiredExp, label: `${rank.name} ${stars} ดาว` });
+    requiredExp += 100 + 60 * step + 16 * step ** 2;
+  }
 }
 
-function rankProgress({ level = 1, exp = 0 } = {}) {
-  const savedLevel = Math.max(1, Math.min(capLevel, Math.trunc(level) || 1));
-  const total = expAtLevel[savedLevel] + Math.max(0, Number(exp) || 0);
-  const index = ranks.findLastIndex(rank => total >= expAtLevel[rank.level]);
-  return { total, index };
+function rankPosition(data) {
+  const totalExp = cumulativePlayerExp(data);
+  const index = stages.findLastIndex(stage => stage.requiredExp <= totalExp);
+  return { totalExp, index };
 }
 
 export function getPlayerRank(data) {
-  const { total, index } = rankProgress(data);
-  const rank = ranks[index];
-  const next = ranks[index + 1];
+  const { totalExp, index } = rankPosition(data);
+  const stage = stages[index];
+  const next = stages[index + 1];
   return {
-    name: rank.name,
-    insignia: rank.insignia,
-    nextName: next?.name,
-    progress: next ? (total - expAtLevel[rank.level]) / (expAtLevel[next.level] - expAtLevel[rank.level]) : 1,
+    ...stage, totalExp, nextName: next?.label,
+    progress: next ? (totalExp - stage.requiredExp) / (next.requiredExp - stage.requiredExp) : 1,
   };
 }
 
-// Read-only catalog shares the exact same thresholds as the profile's current rank.
 export function getPlayerRankCatalog(data) {
-  const { total, index } = rankProgress(data);
-  return ranks.map((rank, i) => ({
-    name: rank.name,
-    insignia: rank.insignia,
-    requiredExp: expAtLevel[rank.level],
-    remainingExp: Math.max(0, Math.ceil(expAtLevel[rank.level] - total)),
+  const { totalExp, index } = rankPosition(data);
+  return stages.map((stage, i) => ({
+    ...stage,
+    remainingExp: Math.max(0, stage.requiredExp - totalExp),
     status: i === index ? "current" : i < index ? "unlocked" : "locked",
     next: i === index + 1,
   }));

@@ -153,6 +153,7 @@ button.profile-rank:hover strong { text-decoration: underline; text-underline-of
 button.profile-emblem:hover { border-color: var(--phosphor); }
 #playerRankPage { place-items: center; }
 .rank-catalog-panel { --menu-width: 43rem; }
+.rank-stars { color: #ffd064; white-space: nowrap; letter-spacing: .02em; }
 .rank-catalog-summary { color: var(--ink-1); font-size: 15px; }
 .rank-catalog-summary strong { color: var(--phosphor); }
 .rank-catalog-next { color: var(--ink-1); font-size: 13px; margin: 4px 0 14px; }
@@ -321,7 +322,7 @@ button.profile-emblem:hover { border-color: var(--phosphor); }
   .profile-link > .i-arrow { display: none; }
   #openPrestigeBtn small { display: inline; margin-inline-start: 3px; font-size: 10px; }
 }
-@container lobby (max-height: 300px) {
+@container lobby (max-height: 300px) or ((max-width: 474px) and (max-height: 340px)) {
   .profile-content { --profile-gap: 2px; }
   .profile-section-title { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
 }

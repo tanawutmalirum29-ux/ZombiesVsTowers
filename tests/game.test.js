@@ -331,51 +331,73 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   assert.equal((await api.getPrestige()).canPrestige, true);
 });
 
-test("profile ranks honor existing EXP, promote on a kill, and stop at the final insignia", async () => {
-  const levels = [1, 2, 6, 10, 16, 19, 22, 25, 28, 32, 35, 50, 65, 80, 100, 125];
-  const ranks = levels.map(level => getPlayerRank({ level }));
-  assert.equal(new Set(ranks.map(rank => rank.insignia)).size, levels.length);
-  for (const [i, rank] of ranks.entries()) {
-    assert.equal(rank.nextName, ranks[i + 1]?.name);
-    assert.equal(rank.progress, i === ranks.length - 1 ? 1 : 0);
+// Encode total EXP in the same level + remainder format used by released saves.
+function legacyExp(total) {
+  let level = 1;
+  let cost = 35;
+  while (total >= cost) {
+    total -= cost;
+    cost = ++level * 100;
   }
-  assert.equal(getPlayerRank({ level: 6, exp: 41 }).progress, 41 / 3000);
-  for (const [level, exp, before, after] of [
-    [5, 499, "สิบตรี", "สิบโท"],
-    [18, 1799, "จ่าสิบเอก", "ร้อยตรี"],
-    [21, 2099, "ร้อยตรี", "ร้อยโท"],
-    [27, 2699, "ร้อยเอก", "พันตรี"],
-    [31, 3099, "พันตรี", "พันโท"],
-    [64, 6399, "ผู้บัญชาการฐาน", "พลตรี"],
-  ]) {
-    seedRow({ level, exp });
-    assert.equal(getPlayerRank((await api.getState()).playerData).name, before);
-    await api.startWave();
-    await api.killZombie(0);
-    assert.equal(getPlayerRank((await api.getState()).playerData).name, after);
+  return { level, exp: total };
+}
+
+test("all 58 star thresholds promote and demote exactly at their EXP boundary", () => {
+  const stages = getPlayerRankCatalog({});
+  const names = [...new Set(stages.map(stage => stage.name))];
+  assert.deepEqual(names, [
+    "พลทหาร", "สิบตรี", "สิบโท", "สิบเอก", "จ่าสิบเอก", "ร้อยตรี", "ร้อยโท", "ร้อยเอก",
+    "พันตรี", "พันโท", "พันเอก", "ผู้บัญชาการฐาน", "พลตรี", "พลโท", "พลเอก", "จอมพล",
+  ]);
+  assert.equal(new Set(stages.map(stage => stage.insignia)).size, names.length);
+  assert.equal(stages.length, 58);
+  assert.equal(stages[0].requiredExp, 0);
+  assert.equal(stages.at(-1).requiredExp, 1063316);
+  names.forEach((name, index) => {
+    const group = stages.filter(stage => stage.name === name);
+    const count = index < 11 ? 3 : 5;
+    assert.deepEqual(group.map(stage => stage.stars), Array.from({ length: count }, (_, i) => i + 1));
+    assert.equal(new Set(group.map(stage => stage.insignia)).size, 1);
+  });
+  for (const [i, stage] of stages.entries()) {
+    for (const delta of [0, 1, -1]) {
+      const total = Math.max(0, stage.requiredExp + delta);
+      const row = legacyExp(total);
+      const rank = getPlayerRank(row);
+      const catalog = getPlayerRankCatalog(row);
+      const expected = stages[delta < 0 && i > 0 ? i - 1 : i];
+      assert.equal(rank.label, expected.label);
+      assert.equal(rank.totalExp, total);
+      assert.equal(catalog.find(entry => entry.status === "current").label, rank.label);
+      assert.equal(catalog.find(entry => entry.next)?.label, rank.nextName);
+      assert.equal(rank.progress, rank.nextName ? (total - expected.requiredExp) /
+        (catalog.find(entry => entry.next).requiredExp - expected.requiredExp) : 1);
+    }
+    if (i >= 2) {
+      const previous = stages[i - 1].requiredExp;
+      assert.ok(stage.requiredExp - previous > previous - stages[i - 2].requiredExp);
+    }
   }
-  assert.equal(ranks.at(-1).name, "จอมพล");
-  assert.deepEqual(getPlayerRank({ level: 150, exp: 457 }), ranks.at(-1));
+  assert.equal(getPlayerRank({ level: 200, exp: 457 }).totalExp, 1990392);
 });
 
-test("rank catalog reports cumulative EXP thresholds and progression states", () => {
-  const list = getPlayerRankCatalog({ level: 6, exp: 41 });
-  assert.deepEqual(list.map(rank => rank.requiredExp), [
-    0, 35, 1435, 4435, 11935, 17035, 23035, 29935, 37735, 49535, 59435, 122435,
-    207935, 315935, 494935, 774935,
-  ]);
-  assert.deepEqual(list.slice(0, 3).map(rank => rank.status), ["unlocked", "unlocked", "current"]);
-  assert.ok(list.slice(3).every(rank => rank.status === "locked"));
-  assert.equal(list[3].remainingExp, 2959);
-  assert.equal(list[3].next, true);
-  assert.equal(list[2].name, getPlayerRank({ level: 6, exp: 41 }).name);
-  assert.equal(getPlayerRankCatalog({ level: 1, exp: 35 })[1].status, "current");
-  const lastPromotion = getPlayerRankCatalog({ level: 124, exp: 12399 }).at(-1);
-  assert.equal(lastPromotion.next, true);
-  assert.equal(lastPromotion.remainingExp, 1);
-  const final = getPlayerRankCatalog({ level: 125 });
-  assert.ok(final.every(rank => rank.remainingExp === 0 && !rank.next));
-  assert.equal(final.at(-1).status, "current");
+test("legacy saves keep their true EXP across repeated loads and earn stars through kills", async () => {
+  seedRow({ level: 125, exp: 0, rank: "จอมพล", stars: 5 });
+  for (let load = 0; load < 2; load++) {
+    const { playerData } = await api.getState({ restartWave: true });
+    assert.equal(getPlayerRank(playerData).label, "พลเอก 4 ดาว");
+    assert.equal(getPlayerRank(playerData).totalExp, 774935);
+    const row = JSON.parse(saved.get("tvz_local_player"));
+    assert.deepEqual([row.level, row.exp], [125, 0]);
+  }
+  for (const stage of getPlayerRankCatalog({}).slice(1)) {
+    seedRow(legacyExp(stage.requiredExp - 1));
+    await api.startWave();
+    const result = await api.killZombie(0);
+    const rank = getPlayerRank((await api.getState()).playerData);
+    assert.equal(rank.label, stage.label);
+    assert.equal(rank.totalExp, stage.requiredExp - 1 + result.rewardExp);
+  }
 });
 
 test("challenge multipliers cover immediate and outstanding kills and level one migrates", async t => {
