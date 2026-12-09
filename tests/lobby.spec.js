@@ -14,7 +14,7 @@ test("the base profile fits the tablet browser while its toolbars resize and the
   const profile = page.locator("#profilePage");
   await expect(profile.locator("#profileKill")).toHaveText("298");
   await expect(profile.locator("#profileRankName")).toHaveText("สิบตรี");
-  await expect(profile.locator("#profileRankNext")).toHaveText("ขั้นถัดไป · สิบตรี 3 ดาว");
+  await expect(profile.locator("#profileRankNext")).toHaveText("ขั้นถัดไป · สิบตรี 3 ดาวทอง");
   await expect(profile.locator("#profileInsignia")).toHaveJSProperty("naturalWidth", 48);
   await expect(profile.locator(".profile-identity")).not.toContainText(/เลเวล|EXP/);
   await expect(profile.getByRole("button", { name: "โหมดท้าทาย" })).toHaveCount(0);
@@ -57,17 +57,17 @@ test("rank name and insignia open the full rank catalog and restore profile focu
   const profile = page.locator("#profilePage");
   const catalog = page.getByRole("dialog", { name: "ยศทั้งหมด" });
   await expect(profile.locator("#profileRankName")).toHaveText("ร้อยโท");
-  await expect(profile.locator("#profileRankNext")).toHaveText("ขั้นถัดไป · ร้อยโท 3 ดาว");
-  await expect(profile.locator("#profileRankStars [role=img]")).toHaveAccessibleName("2 ดาว");
+  await expect(profile.locator("#profileRankNext")).toHaveText("ขั้นถัดไป · ร้อยโท 3 ดาวทอง");
+  await expect(profile.locator("#profileRankStars [role=img]")).toHaveAccessibleName("2 ดาวทอง");
   for (const [width, height] of [[834, 1050], [390, 640], [280, 320], [568, 320]]) {
     await page.setViewportSize({ width, height });
     await profile.locator("#openRankListBtn").click();
     await expect(catalog).toBeVisible();
-    await expect(catalog.locator(".rank-catalog-card")).toHaveCount(58);
+    await expect(catalog.locator(".rank-catalog-card")).toHaveCount(71);
     await expect(catalog.locator('[data-rank-status="current"]')).toContainText("ร้อยโท");
     await expect(catalog.locator('[data-rank-status="unlocked"]')).toHaveCount(19);
-    await expect(catalog.locator('[data-rank-status="locked"]')).toHaveCount(38);
-    await expect(catalog.locator(".rank-catalog-next")).toHaveText("ขั้นถัดไป ร้อยโท 3 ดาว · ต้องการอีก 3,386 EXP");
+    await expect(catalog.locator('[data-rank-status="locked"]')).toHaveCount(51);
+    await expect(catalog.locator(".rank-catalog-next")).toHaveText("ขั้นถัดไป ร้อยโท 3 ดาวทอง · ต้องการอีก 3,386 EXP");
     await catalog.locator(".rank-catalog-card").last().scrollIntoViewIfNeeded();
     await expect(catalog.locator(".rank-catalog-card").last()).toContainText("จอมพล");
     await expect.poll(() => catalog.locator(".rank-catalog-card img").evaluateAll(images => images.every(img => img.naturalWidth === 48))).toBe(true);
@@ -82,14 +82,14 @@ test("rank name and insignia open the full rank catalog and restore profile focu
   await expect(profile.locator("#openRankInsigniaBtn")).toBeFocused();
   await expect(profile).toBeVisible();
 
-  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({ level: 200, exp: 457 })));
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({ level: 210, exp: 457 })));
   await page.reload();
   await page.getByRole("button", { name: "โปรไฟล์ผู้เล่น", exact: true }).click();
-  await expect(profile.locator("#profileRankStars [role=img]")).toHaveAccessibleName("5 ดาว");
+  await expect(profile.locator("#profileRankStars [role=img]")).toHaveAccessibleName("3 ดาวรุ้งติดปีก");
   await expect(profile.locator("#profileRankNext")).toHaveText("ยศสูงสุด");
   await expect(profile.locator("#profileProgress")).toBeHidden();
   await profile.locator("#openRankInsigniaBtn").click();
-  await expect(catalog.locator(".rank-catalog-summary")).toContainText("1,990,392 EXP สะสม");
+  await expect(catalog.locator(".rank-catalog-summary")).toContainText("2,194,892 EXP สะสม");
   await expect(catalog.locator(".rank-catalog-card").last()).toHaveAttribute("aria-current", "true");
   await expect(catalog.locator(".rank-catalog-next")).toHaveText("คุณได้รับยศสูงสุดแล้ว");
 });

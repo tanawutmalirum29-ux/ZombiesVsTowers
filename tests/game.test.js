@@ -342,23 +342,28 @@ function legacyExp(total) {
   return { level, exp: total };
 }
 
-test("all 58 star thresholds promote and demote exactly at their EXP boundary", () => {
+test("all 71 star thresholds promote and demote exactly at their EXP boundary", () => {
   const stages = getPlayerRankCatalog({});
   const names = [...new Set(stages.map(stage => stage.name))];
   assert.deepEqual(names, [
     "พลทหาร", "สิบตรี", "สิบโท", "สิบเอก", "จ่าสิบเอก", "ร้อยตรี", "ร้อยโท", "ร้อยเอก",
     "พันตรี", "พันโท", "พันเอก", "ผู้บัญชาการฐาน", "พลตรี", "พลโท", "พลเอก", "จอมพล",
   ]);
-  assert.equal(new Set(stages.map(stage => stage.insignia)).size, names.length);
-  assert.equal(stages.length, 58);
+  assert.equal(new Set(stages.map(stage => stage.insignia)).size, names.length + 3);
+  assert.equal(stages.length, 71);
   assert.equal(stages[0].requiredExp, 0);
-  assert.equal(stages.at(-1).requiredExp, 1063316);
+  assert.equal(stages.at(-1).requiredExp, 1942220);
   names.forEach((name, index) => {
-    const group = stages.filter(stage => stage.name === name);
+    const group = stages.filter(stage => stage.name === name && stage.tier === "gold");
     const count = index < 11 ? 3 : 5;
     assert.deepEqual(group.map(stage => stage.stars), Array.from({ length: count }, (_, i) => i + 1));
     assert.equal(new Set(group.map(stage => stage.insignia)).size, 1);
   });
+  for (const [tier, count] of [["blue", 5], ["purple", 5], ["rainbow", 3]]) {
+    const group = stages.filter(stage => stage.tier === tier);
+    assert.ok(group.every(stage => stage.name === "จอมพล"));
+    assert.deepEqual(group.map(stage => stage.stars), Array.from({ length: count }, (_, i) => i + 1));
+  }
   for (const [i, stage] of stages.entries()) {
     for (const delta of [0, 1, -1]) {
       const total = Math.max(0, stage.requiredExp + delta);
@@ -385,7 +390,7 @@ test("legacy saves keep their true EXP across repeated loads and earn stars thro
   seedRow({ level: 125, exp: 0, rank: "จอมพล", stars: 5 });
   for (let load = 0; load < 2; load++) {
     const { playerData } = await api.getState({ restartWave: true });
-    assert.equal(getPlayerRank(playerData).label, "พลเอก 4 ดาว");
+    assert.equal(getPlayerRank(playerData).label, "พลเอก 4 ดาวทอง");
     assert.equal(getPlayerRank(playerData).totalExp, 774935);
     const row = JSON.parse(saved.get("tvz_local_player"));
     assert.deepEqual([row.level, row.exp], [125, 0]);

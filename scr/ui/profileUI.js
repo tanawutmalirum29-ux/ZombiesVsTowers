@@ -148,7 +148,7 @@ export function createProfilePage() {
 }
 
 function rankStars(rank) {
-  return `<span class="rank-stars" role="img" aria-label="${rank.stars} ดาว">${"★".repeat(rank.stars)}</span>`;
+  return `<span class="rank-stars rank-stars--${rank.tier}" role="img" aria-label="${rank.stars} ${rank.starName}">${"★".repeat(rank.stars)}</span>`;
 }
 
 function openPlayerRankPage() {
@@ -158,7 +158,7 @@ function openPlayerRankPage() {
   const next = ranks.find(rank => rank.next);
   const format = value => value.toLocaleString("th-TH");
   const unlockedRanks = new Set(ranks.filter(stage => stage.status !== "locked").map(stage => stage.name));
-  const rankCount = ranks.filter(stage => stage.stars === 1).length;
+  const rankCount = new Set(ranks.map(stage => stage.name)).size;
   const labels = { current: "ขั้นปัจจุบัน", unlocked: "ปลดล็อกแล้ว", locked: "ยังไม่ปลดล็อก" };
   const overlay = document.createElement("div");
   overlay.id = "playerRankPage";

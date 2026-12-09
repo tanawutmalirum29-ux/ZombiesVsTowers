@@ -22,10 +22,17 @@ const ranks = [
 // Each promotion costs more than the last, including the step into a new rank.
 const stages = [];
 let requiredExp = 0;
-for (const rank of ranks) {
+const marshal = ranks.at(-1);
+const tiers = [
+  ...ranks.map(rank => ({ ...rank, tier: "gold", starName: "ดาวทอง" })),
+  { ...marshal, tier: "blue", starName: "ดาวฟ้า", insignia: "marshal-azure" },
+  { ...marshal, tier: "purple", starName: "ดาวม่วง", insignia: "marshal-amethyst" },
+  { ...marshal, tier: "rainbow", starName: "ดาวรุ้งติดปีก", insignia: "marshal-prism", starCount: 3 },
+];
+for (const rank of tiers) {
   for (let stars = 1; stars <= rank.starCount; stars++) {
     const step = stages.length;
-    stages.push({ ...rank, stars, requiredExp, label: `${rank.name} ${stars} ดาว` });
+    stages.push({ ...rank, stars, requiredExp, label: `${rank.name} ${stars} ${rank.starName}` });
     requiredExp += 100 + 60 * step + 16 * step ** 2;
   }
 }

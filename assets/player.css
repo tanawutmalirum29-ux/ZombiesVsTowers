@@ -154,6 +154,20 @@ button.profile-emblem:hover { border-color: var(--phosphor); }
 #playerRankPage { place-items: center; }
 .rank-catalog-panel { --menu-width: 43rem; }
 .rank-stars { color: #ffd064; white-space: nowrap; letter-spacing: .02em; }
+.rank-stars--blue { color: #71dcff; }
+.rank-stars--purple { color: #d6a1ff; }
+.rank-stars--rainbow {
+  display: inline-flex; align-items: center; gap: .12em;
+  background: linear-gradient(105deg, #ffacd2 12%, #ffdc7e 30%, #89f9ca 48%, #8adeff 63%, #ceaaff 83%);
+  background-clip: text; -webkit-background-clip: text; color: transparent;
+}
+.rank-stars--rainbow::before, .rank-stars--rainbow::after {
+  content: ""; width: .85em; height: .85em;
+  background: linear-gradient(150deg, #fff 20%, #93dbff 58%, #be90ff);
+  clip-path: polygon(0 0, 100% 35%, 90% 90%, 48% 78%, 30% 55%, 60% 62%, 18% 40%);
+}
+.rank-stars--rainbow::after { transform: scaleX(-1); }
+@media (forced-colors: active) { .rank-stars--rainbow { color: CanvasText; } }
 .rank-catalog-summary { color: var(--ink-1); font-size: 15px; }
 .rank-catalog-summary strong { color: var(--phosphor); }
 .rank-catalog-next { color: var(--ink-1); font-size: 13px; margin: 4px 0 14px; }
