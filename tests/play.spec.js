@@ -63,6 +63,26 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
 });
 
+test("navigation animates into the profile and battlefield and back to base", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.evaluate(() => {
+    window.arrivals = [];
+    document.addEventListener("animationstart", event => {
+      if (event.animationName === "enterGameView") window.arrivals.push(event.target.id);
+    });
+  });
+  for (const [i, [button, view]] of [
+    [".base-footer [data-action=profile]", "profilePage"], ["#closeProfileBtn", "baseView"],
+    ["#deployBtn", "battleView"], [".field-top [data-action=base]", "baseView"],
+  ].entries()) {
+    await page.locator(button).click();
+    await expect.poll(() => page.evaluate(i => window.arrivals[i], i)).toBe(view);
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toHaveCSS("animation-name", "none");
+});
+
 test("the lobby profile is a page and its child dialogs return to it after rotation", async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const opener = page.locator(".base-footer [data-action=profile]");
@@ -74,11 +94,25 @@ test("the lobby profile is a page and its child dialogs return to it after rotat
   await expect(page.locator("#baseView")).toBeHidden();
   await expect(page.locator("#profileProgress")).toHaveJSProperty("max", 35);
   await expect(page.locator("#profileExp")).toHaveText("0 / 35");
-  const sizes = isMobile ? [[320, 568], [568, 320]] : [[768, 1024], [1920, 1080]];
+  const sizes = isMobile
+    ? [[280, 653], [320, 480], [320, 568], [360, 640], [390, 844], [480, 320], [568, 320], [844, 390]]
+    : [[520, 540], [740, 360], [768, 600], [768, 1024], [1024, 768], [1280, 720], [1920, 1080]];
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height });
-    await expect(profile).toBeInViewport({ ratio: 0.99 });
-    expect(await profile.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const fit = await profile.evaluate(el => {
+      el.scrollTop = 100;
+      const bounds = el.getBoundingClientRect();
+      return [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight, el.scrollTop, scrollY,
+        ...[...el.querySelectorAll("button, dt, dd, progress")].filter(control => {
+          const box = control.getBoundingClientRect();
+          return !box.width || box.left < bounds.left - 1 || box.right > bounds.right + 1 ||
+            box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1;
+        }).map(control => control.id || control.tagName)];
+    });
+    expect(fit, `${width}×${height}`).toEqual([0, 0, 0, 0]);
+  }
+  for (const [width, height] of sizes.slice(-2)) {
+    await page.setViewportSize({ width, height });
     await page.locator("#openMapThemeBtn").click();
     await expect(page.locator("#mapThemePage")).toHaveCount(1);
     await expect(page.getByRole("dialog")).toBeVisible();
@@ -248,21 +282,68 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await page.reload();
   await page.locator("#deployBtn").click();
 
-  // Set up the terminal state of each wave, then let the real game loop
-  // complete it, pay its rewards and open the next-wave preparation UI.
-  for (const wave of [10, 11]) {
-    await page.evaluate(async () => {
-      const { api } = await import("/scr/systems/api.js");
+  // Hold the second start open across several animation frames. The old queue has
+  // drained, but these frames must neither finish the new wave nor grant its loot.
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    const { state } = await import("/scr/core/state.js");
+    const start = api.startWave;
+    api.startWave = async () => {
+      const result = await start();
+      if (result.wave === 11) await new Promise(resolve => { window.resumeWaveStart = resolve; });
+      return result;
+    };
+    window.briefings = [];
+    window.previewDurations = [];
+    let openedAt;
+    const panel = document.getElementById("wavePreviewPanel");
+    new MutationObserver(() => {
+      if (panel.style.display === "flex") {
+        window.briefings.push([state.wave, state.waveTimeLeft]);
+        openedAt = performance.now();
+      } else if (openedAt !== undefined) {
+        window.previewDurations.push(performance.now() - openedAt);
+        openedAt = undefined;
+      }
+    }).observe(panel, { attributes: true, attributeFilter: ["style"] });
+  });
+  await page.locator("#startWaveBtn").click();
+  async function eliminateWave(keepLast = false) {
+    await page.evaluate(async keepLast => {
+      const { advanceSpawns } = await import("/scr/systems/waveController.js");
       const { state } = await import("/scr/core/state.js");
-      await api.startWave();
-      Object.assign(state, { planning: false, wavePrepping: false, waveSpawning: false, waveTimeLeft: 60 });
-    });
-    await expect(page.locator("#wave")).toHaveText(String(wave + 1));
-    await expect(page.locator("#waveRewards")).toContainText(`เวฟ ${wave} · ฆ่าศัตรูได้`);
-    if (wave === 10) await expect(page.locator("#waveRewards")).toContainText("โบนัสบอสครั้งแรก +5 เพชร");
-    await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: 0.99 });
-    await expect(page.locator("#game")).toBeInViewport({ ratio: 0.99 });
+      advanceSpawns(60);
+      state.towers.forEach(tower => { tower.cooldown = 60; });
+      state.zombies.forEach((z, i) => { if (!keepLast || i < state.zombies.length - 1) z.hp = 0; });
+    }, keepLast);
   }
+  await eliminateWave();
+  const panel = page.locator("#wavePreviewPanel");
+  const recap = page.locator("#waveRewards");
+  await expect(panel).toBeVisible();
+  await expect(recap).toContainText("เวฟ 10 · ฆ่าศัตรูได้");
+  await expect(recap).toContainText("โบนัสบอสครั้งแรก +5 เพชร");
+  const expectedTotal = await panel.locator(".wave-preview-count").evaluateAll(counts =>
+    counts.reduce((sum, el) => sum + Number(el.textContent.slice(1)), 0));
+  await expect(recap).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator("#game")).toBeInViewport({ ratio: 0.99 });
+  await page.waitForFunction(() => window.resumeWaveStart !== undefined);
+  await expect(panel).toBeHidden();
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await expect(page.locator("#wave")).toHaveText("11");
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 3]]);
+  const [duration] = await page.evaluate(() => window.previewDurations);
+  expect(duration).toBeGreaterThan(2800);
+  expect(duration).toBeLessThan(3700);
+  await page.evaluate(() => window.resumeWaveStart());
+  await expect(page.locator("#zombieLeft")).toHaveText(String(expectedTotal));
+  await eliminateWave(true);
+  await expect(page.locator("#zombieLeft")).toHaveText("1");
+  await expect(panel).toBeHidden();
+  await eliminateWave();
+  await expect(page.locator("#wave")).toHaveText("12");
+  await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
+  expect(await page.evaluate(() => window.briefings)).toEqual([[11, 3], [12, 3]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
   await page.locator("#mechanicTipCloseBtn").click();
@@ -271,8 +352,20 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
     const { state } = await import("/scr/core/state.js");
     state.waveTimeLeft = 0;
   });
+  await expect(panel).toBeHidden();
   await expect(page.locator("#battleAdvisorText")).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("#startWaveBtn")).toBeInViewport({ ratio: 0.99 });
   await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: 0.99 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(isMobile ? 320 : 1366);
+
+  await page.locator("#startWaveBtn").click();
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    state.waveTimeLeft = 0;
+  });
+  await expect(page.locator("#wave")).toHaveText("07");
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(panel).toBeHidden();
+  await expect(recap).toBeHidden();
 });

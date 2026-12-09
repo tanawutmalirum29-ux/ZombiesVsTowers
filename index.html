@@ -126,8 +126,8 @@
         </div>
         <p id="mode"></p>
         <p id="battleAdvisorText" class="field-advisor" role="status" hidden></p>
+        <div class="wave-preview-title" id="waveRewards" hidden></div>
         <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none">
-          <div class="wave-preview-title" id="waveRewards"></div>
           <div class="wave-preview-title">ศัตรูเวฟถัดไป</div>
           <div id="wavePreviewList" class="wave-preview-list"></div>
         </div>
@@ -177,7 +177,9 @@
     <div id="inspectStats"></div>
     <footer class="tower-inspect-footer">
       <span id="popupShortfall"></span>
-      <button class="action-btn upgrade-btn" id="popupUpgradeBtn" type="button">อัปเกรด</button>
+      <button class="tower-command" id="popupUpgradeBtn" type="button">อัปเกรด</button>
+      <button class="tower-command" id="popupSkinBtn" type="button"><i class="ico i-skin" aria-hidden="true"></i>เปลี่ยนสกิน</button>
+      <button class="tower-command" id="popupSellBtn" type="button"><i class="ico i-store" aria-hidden="true"></i>คืนป้อมเข้าคลัง</button>
     </footer>
   </div>
 </div>
@@ -185,7 +187,7 @@
   <div class="help-panel"><div class="help-head"><div><div class="help-kicker">FIELD GUIDE</div><h2>วิธีเล่น</h2></div><button id="helpCloseBtn" class="help-close" aria-label="ปิด">×</button></div>
     <ol class="guide-steps">
       <li><strong>สร้างแนวป้องกัน</strong><p>แตะช่องว่างบนสนามหรือปุ่มวางป้อม แล้วเลือกป้อมจากคลัง ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม</p></li>
-      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน</p></li>
+      <li><strong>เริ่มเวฟเมื่อพร้อม</strong><p>กดเริ่มเวฟ ป้อมจะยิงเอง แตะซอมบี้เพื่อให้ป้อมที่ยิงถึงเล็งตัวนั้นก่อน เมื่อชนะจะเห็นศัตรูเวฟถัดไป 3 วินาที ถ้าหมดเวลาจะถอย 5 เวฟ โดยเริ่มต่ำสุดที่เวฟ 1</p></li>
       <li><strong>เสริมกำลัง</strong><p>แตะป้อมเพื่ออัปเกรดหรือคืนคลัง ใช้เหรียญจากการกำจัดศัตรูเพื่อสุ่มป้อมเพิ่ม</p></li>
     </ol><p class="guide-note"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>
   </div>

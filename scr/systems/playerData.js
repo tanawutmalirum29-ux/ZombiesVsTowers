@@ -22,18 +22,7 @@ export let playerData = {
     owned: ["default"],
     equipped: "default",
   },
-  zombieSkin: {
-    owned: {
-      ground_melee: ["default"], ground_ranged: ["default"], ground_lightning: ["default"],
-      air_melee: ["default"], air_ranged: ["default"], air_lightning: ["default"],
-      boss_ground_melee: ["default"], boss_air_melee: ["default"],
-    },
-    equipped: {
-      ground_melee: "default", ground_ranged: "default", ground_lightning: "default",
-      air_melee: "default", air_ranged: "default", air_lightning: "default",
-      boss_ground_melee: "default", boss_air_melee: "default",
-    },
-  },
+  zombieSkin: { owned: {}, equipped: {} },
 
   settings: {
     sound: true,
@@ -82,17 +71,6 @@ export function ensurePlayerDataShape() {
     playerData.mapTheme = { owned: ["default"], equipped: "default" };
   }
   if (!playerData.zombieSkin || Array.isArray(playerData.zombieSkin.owned)) {
-    playerData.zombieSkin = {
-      owned: {
-        ground_melee: ["default"], ground_ranged: ["default"], ground_lightning: ["default"],
-        air_melee: ["default"], air_ranged: ["default"], air_lightning: ["default"],
-        boss_ground_melee: ["default"], boss_air_melee: ["default"],
-      },
-      equipped: {
-        ground_melee: "default", ground_ranged: "default", ground_lightning: "default",
-        air_melee: "default", air_ranged: "default", air_lightning: "default",
-        boss_ground_melee: "default", boss_air_melee: "default",
-      },
-    };
+    playerData.zombieSkin = { owned: {}, equipped: {} };
   }
 }

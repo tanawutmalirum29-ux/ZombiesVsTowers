@@ -1,3 +1,5 @@
+import { drawResourceSprite } from "../render/outpostSprites.js";
+
 // src/systems/dropSystem.js
 // v2 หมายเหตุ: เดิมเฉลี่ยได้แค่ ~0.26 เพชร/ตัว (ปกติ) และ ~0.45 เพชร/ตัว (บอส) ไม่ขยับตามเวฟเลย
 // ทำให้กว่าจะสุ่มพูลเพชร (40/ครั้ง) ได้ 1 ครั้งต้องรอถึงเวฟ ~30 และกว่าจะพอมี diamond_cannon/healer
@@ -28,10 +30,10 @@ export const diamondPopups = [];
 export const moneyPopups = [];
 
 class ResourcePopup {
-  constructor(x, y, amount, vy, life, color, prefix) {
+  constructor(x, y, amount, vy, life, color, type) {
     this.x = x; this.y = y; this.amount = amount;
     this.vy = vy; this.life = life; this.maxLife = life;
-    this.alpha = 1; this.color = color; this.prefix = prefix;
+    this.alpha = 1; this.color = color; this.type = type;
   }
   update(dt) {
     this.life -= dt;
@@ -41,19 +43,28 @@ class ResourcePopup {
   draw(ctx) {
     ctx.save();
     ctx.globalAlpha = this.alpha;
-    ctx.font = "bold 14px sans-serif";
-    ctx.textAlign = "center";
+    ctx.imageSmoothingEnabled = false;
+    ctx.font = 'bold 13px "IBM Plex Mono", monospace';
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const label = `+${this.amount}`;
+    const width = Math.ceil(ctx.measureText(label).width) + 21;
+    const x = Math.max(2, Math.min(ctx.canvas.width - width - 2, Math.round(this.x - width / 2)));
+    const y = Math.round(this.y);
+    ctx.fillStyle = "#111b1ded";
+    ctx.fillRect(x - 2, y - 9, width + 4, 19);
+    drawResourceSprite(ctx, this.type, x, y - 8, 16);
     ctx.fillStyle = this.color;
-    ctx.fillText(`${this.prefix} +${this.amount}`, this.x, this.y);
+    ctx.fillText(label, x + 19, y + 1);
     ctx.restore();
   }
 }
 
 export class DiamondPopup extends ResourcePopup {
-  constructor(x, y, amount) { super(x, y, amount, -40, 0.8, "#00e5ff", "💎"); }
+  constructor(x, y, amount) { super(x, y, amount, -40, 0.8, "#82e5ff", "diamond"); }
 }
 export class MoneyPopup extends ResourcePopup {
-  constructor(x, y, amount) { super(x, y, amount, -35, 0.7, "#ffd54f", "💰"); }
+  constructor(x, y, amount) { super(x, y, amount, -35, 0.7, "#ffd475", "money"); }
 }
 
 export function updateDiamondPopups(dt, ctx) {

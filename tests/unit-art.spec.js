@@ -59,6 +59,11 @@ test("a new player can preview and equip skins from a placed starter tower", asy
   await expect(page.locator("#towerList canvas").first()).toBeVisible();
   await page.locator("#towerList button").first().click();
   await selectFirstSlot(page);
+  await expect(page.locator("#popupUpgradeBtn .i-coin")).toBeVisible();
+  const commands = page.locator(".tower-inspect-footer button");
+  await expect(commands).toHaveCount(3);
+  const row = await commands.evaluateAll(buttons => buttons.map(b => [b.offsetTop, b.offsetHeight, b.offsetWidth]));
+  expect(row.every(([top, height, width]) => top === row[0][0] && height === row[0][1] && Math.abs(width - row[0][2]) <= 1)).toBe(true);
   await page.locator("#popupSkinBtn").click();
   const preview = page.locator(".tower-skin-preview");
   await expect(preview.first()).toBeVisible();
@@ -103,4 +108,71 @@ test("late art updates a reduced-motion card while the game remains playable", a
   const beforeDownload = await image();
   release();
   await expect.poll(image).not.toBe(beforeDownload);
+});
+
+
+test("the wardrobe lists every field portrait and equips a single zombie variant", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await page.locator(".base-footer [data-action=profile]").click();
+  await page.locator("#openZombieSkinBtn").click();
+  const roster = await page.evaluate(async () => {
+    const { ENEMY_BASE } = await import("/scr/data/waveConfig.js");
+    const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
+    await loadZombieSprites();
+    const tabs = [...document.querySelectorAll("#zombieTabs button")];
+    return { types: tabs.map(tab => tab.dataset.type), roster: Object.keys(ENEMY_BASE),
+      pictures: new Set(tabs.map(tab => tab.querySelector("canvas").toDataURL())).size };
+  });
+  expect(roster.types).toEqual(roster.roster);
+  expect(roster.pictures).toBe(roster.roster.length);
+  await page.locator("#zombieTabs [data-type=air_swarm]").click();
+  await expect(page.locator("#zombieTypeName .i-air")).toBeVisible();
+  await expect(page.locator("#zombieTypeName .i-damage")).toBeVisible();
+  await page.locator('.zombie-equip-btn[data-name="Songkran"]').click();
+  await expect(page.locator('.zombie-card.equipped')).toHaveAttribute("data-name", "Songkran");
+  await page.locator("#zombieTabs [data-type=air_melee]").click();
+  await expect(page.locator('.zombie-card.equipped')).toHaveAttribute("data-name", "default");
+  await page.locator("#zombieTabs [data-type=siege_ground]").click();
+  await expect(page.locator("#zombieTypeName .i-ground")).toBeVisible();
+  await expect(page.locator("#zombieTypeName .i-ranged")).toBeVisible();
+});
+
+test("coin and gem drops use the wallet art, and target choices have distinct symbols", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    diamonds: 100, placed_towers: [{ slotIndex: 0, type: "diamond_cannon", level: 1 }],
+  })));
+  await page.reload();
+  const colors = await page.locator(".topbar .wallet b").evaluateAll(values => values.map(el => getComputedStyle(el).color));
+  expect(new Set(colors).size).toBe(2);
+  const currencies = await page.evaluate(async () => {
+    const { MoneyPopup, DiamondPopup } = await import("/scr/systems/dropSystem.js");
+    const { loadResourceSprites } = await import("/scr/render/outpostSprites.js");
+    await loadResourceSprites();
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    const calls = [];
+    const draw = ctx.drawImage.bind(ctx);
+    ctx.drawImage = (image, ...args) => {
+      calls.push([new URL(image.src).pathname, args[0]]);
+      draw(image, ...args);
+    };
+    new MoneyPopup(80, 50, 12).draw(ctx);
+    new DiamondPopup(80, 28, 2).draw(ctx);
+    return { map: calls, wallet: getComputedStyle(document.querySelector(".wallet .i-coin")).backgroundImage };
+  });
+  expect(currencies.map).toEqual([["/assets/art/resources.png", 0], ["/assets/art/resources.png", 16]]);
+  expect(currencies.wallet).toContain("/assets/art/resources.png");
+  await page.locator("#deployBtn").click();
+  await selectFirstSlot(page);
+  await expect(page.locator("#popupUpgradeBtn .i-gem")).toBeVisible();
+  await expect(page.locator(".tower-readings dt .ico")).toHaveCount(4);
+  const choices = page.locator(".tower-modes button");
+  const symbols = await choices.evaluateAll(buttons => buttons.map(b => b.querySelector("i")?.className));
+  expect(new Set(symbols).size).toBe(6);
+  await page.locator('[data-priority="ground"]').click();
+  await page.locator('[data-mode="maxHpHigh"]').click();
+  await expect(page.locator('[data-priority="ground"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('[data-mode="maxHpHigh"]')).toHaveAttribute("aria-pressed", "true");
 });

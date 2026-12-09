@@ -1,3 +1,4 @@
+import { icon, currencyAmount } from "./gameIcons.js";
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
 import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
@@ -29,10 +30,9 @@ function canAfford(pool, amount) {
 }
 function statLine(t) {
   const isHealer = typeof t.healPercent === "number";
-  return isHealer ? `ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม · ${t.cooldown}s` : `${t.damage} ดาเมจ · ${t.cooldown}s · ระยะ ${t.range}`;
+  const attack = isHealer ? `${icon("heart")} ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม` : `${icon("damage")} ${t.damage} ดาเมจ`;
+  return `${attack} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
 }
-
-const currencyIcon = pool => pool.currency === "diamond" ? "gem" : "coin";
 
 function buildPoolTabs() {
   return Object.entries(POOL_META).map(([key, meta]) => {
@@ -40,7 +40,7 @@ function buildPoolTabs() {
     const pool = GACHA_POOLS[key];
     return `<button class="depot-tab" data-select-pool="${key}" aria-pressed="${active}">
       <b>${meta.title.replace("ตู้", "")}</b>
-      <small><i class="ico i-${currencyIcon(pool)}"></i>${pool.cost.toLocaleString("en-US")}</small>
+      <small>${currencyAmount(pool.currency, pool.cost)}</small>
     </button>`;
   }).join("");
 }
@@ -53,7 +53,6 @@ function renderActivePool() {
   const tier = getRarityTier(tower.rarity);
   const chance = poolChance(pool, type).toFixed(2);
   const funds = pool.currency === "diamond" ? state.confirmedDiamonds : state.confirmedMoney;
-  const currency = pool.currency === "diamond" ? "เพชร" : "เหรียญ";
   const firstDiamond = activePoolKey === "diamond" && !playerData.firstDiamondUsed;
   const points = playerData.supplyPoints?.[activePoolKey] || 0;
   return `<section class="depot-pool">
@@ -62,15 +61,15 @@ function renderActivePool() {
       <div class="depot-preview"><canvas data-type="${type}" width="72" height="72"></canvas></div>
       <div><small>ป้อมเด่นในตู้นี้</small><h3>${towerName(type)}</h3>
         <strong style="color:${tier.color}">★ ${tier.label}</strong>
-        <p>${targetLabel[tower.target]} · ${roleInfo(type)[1]}</p><p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
+        <p>${icon("target")} ${targetLabel[tower.target]} · ${roleInfo(type)[1]}</p><p>${statLine(tower)}</p><span>โอกาสสุ่มได้ ${chance}%</span></div>
     </div>
     <div class="depot-odds"><span>ป้อมในตู้ ${pool.towers.length} ชนิด</span>
       <button class="gacha-info-btn" data-info="${activePoolKey}">ดูอัตราสุ่ม <i class="ico i-arrow"></i></button></div>
     ${firstDiamond ? `<label class="first-diamond-choice"><input type="checkbox" id="swapFirstHealer">
       ถ้าผลแรกเป็นผู้เยียวยา รับปืนใหญ่เพชรแทน (เฉพาะตัวแรก)</label>` : ""}
     <div class="depot-rolls">${[1,10].map(amount => `<button class="${amount === 1 ? "primary-action" : "ghost-action"}" data-pool="${activePoolKey}" data-amount="${amount}" ${canAfford(pool, amount) ? "" : "disabled"}>
-      <b>สุ่ม ${amount} ครั้ง</b><span><i class="ico i-${currencyIcon(pool)}"></i>${(pool.cost * amount).toLocaleString("en-US")}</span></button>`).join("")}</div>
-    ${!canAfford(pool,1) ? `<p class="depot-shortfall">ต้องการอีก ${(pool.cost-funds).toLocaleString("en-US")} ${currency} เพื่อสุ่ม 1 ครั้ง</p>` : ""}
+      <b>สุ่ม ${amount} ครั้ง</b>${currencyAmount(pool.currency, pool.cost * amount)}</button>`).join("")}</div>
+    ${!canAfford(pool,1) ? `<p class="depot-shortfall">ต้องการอีก ${currencyAmount(pool.currency, pool.cost - funds, true)} เพื่อสุ่ม 1 ครั้ง</p>` : ""}
       ${pool.exchangeCost ? `<div class="depot-exchange">
       <span>แต้มตู้นี้ ${points} · เปิด 1 ครั้งได้ 1 แต้ม · แลกป้อมที่เลือกได้ทุก ${pool.exchangeCost} แต้ม</span>
       ${points >= pool.exchangeCost ? `<label>ป้อมที่จะแลก <select id="exchangeTarget">${pool.towers.map(type => `<option value="${type}">${towerName(type)}</option>`).join("")}</select></label>
@@ -85,7 +84,7 @@ function renderGachaContent() {
     <header class="depot-head"><img src="assets/art/supply-crate.webp" alt="" width="50" height="44">
       <h2>คลังเสบียง</h2>
       <button class="menu-close" id="closeGachaBtn" aria-label="ปิดคลังเสบียง">×</button></header>
-    <div class="depot-wallet"><span>ทรัพยากรที่มี</span><strong><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>
+    <div class="depot-wallet"><span>ทรัพยากรที่มี</span><strong class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>
     <nav class="depot-tabs" aria-label="เลือกตู้เสบียง">${buildPoolTabs()}</nav>
     ${renderActivePool()}
   `;
@@ -171,7 +170,7 @@ export function openGachaInfo(poolKey) {
   overlay.innerHTML=`<div class="gacha-info-box">
     ${dialogHeader(`อัตราสุ่ม · ${meta.title}`, "gachaInfoCloseBtn")}
     <p>อัตราพื้นฐานต่อครั้ง${poolKey === "diamond" && !playerData.firstDiamondUsed ? ` · หากเลือกสลับผู้เยียวยา ผลแรกจะเป็นปืนใหญ่เพชร ${(poolChance(pool, "healer") + poolChance(pool, "diamond_cannon")).toFixed(2)}% และผู้เยียวยา 0%` : ""}</p>
-    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${targetLabel[t.target]} · ${roleInfo(type)[1]}<br>${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
+    <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${starString(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${icon("target")} ${targetLabel[t.target]} · ${roleInfo(type)[1]}<br>${statLine(t)} · HP ${t.hp}</div></div></div>`;}).join("")}</div>
   </div>`;
   document.body.appendChild(overlay);
   overlay.querySelectorAll(".gacha-preview").forEach(c=>animateTowerPreview(c,c.dataset.type));

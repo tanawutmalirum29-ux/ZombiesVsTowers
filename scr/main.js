@@ -1,7 +1,7 @@
 import { state, buildSlotLayout } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
-import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
+import { loadTowerSprites, loadZombieSprites, loadResourceSprites } from "./render/outpostSprites.js";
 import { startGameLoop } from "./core/gameLoop.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
@@ -36,6 +36,7 @@ export async function init() {
   ensurePlayerDataShape();
   loadTowerSprites();
   loadZombieSprites();
+  loadResourceSprites();
   let data = await api.getState({ restartWave: true });
   if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
@@ -72,6 +73,7 @@ function switchView(battle) {
   state.inBattle = battle;
   state.lastTime = performance.now();
   if (!battle) flushPlayTime();
+  document.getElementById("appShell").dataset.navigated = "";
   document.body.dataset.view = battle ? "battle" : "base";
   document.getElementById("baseView").hidden = battle;
   document.getElementById("battleView").hidden = !battle;
@@ -128,7 +130,6 @@ function initControls() {
   };
   document.getElementById("startWaveBtn").onclick = () => {
     if (!state.planning || !state.towers.length) return;
-    state.planning = false;
     document.getElementById("slotPicker").open = false;
     state.lastTime = performance.now();
     spawnWave();

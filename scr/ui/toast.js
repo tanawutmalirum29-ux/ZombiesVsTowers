@@ -1,18 +1,21 @@
+import { rewardAmounts } from "./gameIcons.js";
+
 const notices = [];
 let activeText = null;
 
-export function showToast(text, color = "#baff3d") {
+export function showToast(text, color = "#baff3d", rewards = null) {
   if (!text || text === activeText || notices.some(notice => notice.text === text)) return;
-  notices.push({ text, color });
+  notices.push({ text, color, rewards });
   if (activeText === null) showNext();
 }
 
 function showNext() {
-  const { text, color } = notices.shift();
+  const { text, color, rewards } = notices.shift();
   const toast = document.getElementById("uxToast");
   activeText = text;
   toast.style.setProperty("--toast-color", color);
   toast.textContent = text;
+  if (rewards) toast.insertAdjacentHTML("beforeend", " " + rewardAmounts(rewards.money, rewards.diamonds));
   toast.classList.add("app-toast-in");
   setTimeout(() => {
     toast.classList.remove("app-toast-in");

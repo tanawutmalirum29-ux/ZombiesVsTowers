@@ -1,3 +1,4 @@
+import { rewardAmounts } from "./gameIcons.js";
 function escapeHtml(value) { const d = document.createElement("div"); d.textContent = String(value ?? ""); return d.innerHTML; }
 
 import { dialogHeader } from "./dialogs.js";
@@ -55,7 +56,7 @@ export async function openChallengePage() {
       const card = document.createElement("div");
       card.className = "challenge-card";
       const reward = c.rewardMultiplier > 1 ? `รางวัลเงินระหว่างเล่น ×${c.rewardMultiplier}` : "";
-      card.innerHTML = `<strong>${c.name}</strong><div>${c.description}</div><small>${c.waves} เวฟ • 💰 ${c.rewardMoney} • 💎 ${c.rewardDiamonds} • คะแนนพื้นฐาน ${c.scoreBase} ${reward}</small>`;
+      card.innerHTML = `<strong>${c.name}</strong><div>${c.description}</div><small>${c.waves} เวฟ • ${rewardAmounts(c.rewardMoney, c.rewardDiamonds)} • คะแนนพื้นฐาน ${c.scoreBase} ${reward}</small>`;
       const btn = document.createElement("button");
       btn.className = "btn-primary";
       btn.textContent = data.active ? "กำลังเล่น" : "เริ่ม Challenge";

@@ -95,51 +95,19 @@
 
 /* ===== TABS (ประเภทซอมบี้) ===== */
 .zombie-tabs {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-bottom: 10px;
-  margin-bottom: 8px;
-  scrollbar-width: none;
-  min-width: 0;
-  width: 100%;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(42px, 1fr));
+  gap: 4px; margin-bottom: 10px;
 }
-
-.zombie-tabs::-webkit-scrollbar { display: none; }
-
 .zombie-tab {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: var(--r-pill, 999px);
-  border: 1px solid var(--line, rgba(230,240,225,0.09));
-  background: rgba(255, 255, 255, 0.03);
-  color: var(--ink-1, #98a39b);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: 0.15s ease;
+  display: grid; place-items: center; min-width: 0; min-height: 44px; padding: 0;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--steel-1); cursor: pointer;
 }
-
-.zombie-tab-icon { font-size: 14px; }
-.zombie-tab-label { font-family: var(--font-game, "Kanit", sans-serif); }
-
-.zombie-tab:hover {
-  background: rgba(255, 255, 255, 0.07);
-  color: var(--ink-0, #edf2ea);
-}
-
-.zombie-tab.active {
-  background: linear-gradient(90deg, rgba(255, 59, 69, 0.18), rgba(255, 178, 56, 0.18));
-  border-color: rgba(255, 59, 69, 0.4);
-  color: var(--ink-0, #edf2ea);
-  box-shadow: 0 0 14px rgba(255, 59, 69, 0.15);
-}
+.zombie-tab canvas { display: block; width: min(100%, 48px); height: auto; image-rendering: pixelated; }
+.zombie-tab:hover { border-color: var(--ink-1); }
+.zombie-tab[aria-pressed="true"] { background: #2b3923; border-color: var(--phosphor); box-shadow: inset 0 -2px var(--phosphor); }
+#zombieTypeName { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 16px; }
+#zombieTypeName span { display: inline-flex; color: var(--ink-1); }
 
 /* ===== SCROLL AREA / GRID ===== */
 .zombie-scroll-area {

@@ -1,3 +1,4 @@
+import { icon, rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyQuestUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 4 — Frontend: หน้าเควสประจำวัน
 // แพทเทิร์นเดียวกับ scr/ui/achievementUI.js (.overlay/.panel + list ธรรมดา, เปิดจากปุ่มในหน้าโปรไฟล์,
@@ -18,7 +19,7 @@ const TYPE_ICON = {
   kill: "🧟",
   wave: "🌊",
   gacha: "🎰",
-  money: "💰",
+  money: icon("coin"),
   boss: "👹",
 };
 
@@ -67,13 +68,6 @@ export function closeDailyQuestPage() {
   if (el) el.style.display = "none";
 }
 
-function rewardText(reward) {
-  const parts = [];
-  if (reward.money) parts.push(`💰${reward.money}`);
-  if (reward.diamonds) parts.push(`💎${reward.diamonds}`);
-  return parts.join(" ");
-}
-
 function renderDailyQuestList() {
   const listEl = document.getElementById("dailyQuestList");
   if (!listEl) return;
@@ -111,7 +105,7 @@ function renderDailyQuestList() {
             <div class="daily-quest-progress-fill" style="width:${pct}%"></div>
           </div>
           <div class="daily-quest-card-progress-text">${Math.min(q.progress, q.target)} / ${q.target}</div>
-          <div class="daily-quest-card-reward">${rewardText(q.reward)}</div>
+          <div class="daily-quest-card-reward">${rewardAmounts(q.reward.money, q.reward.diamonds)}</div>
         </div>
         ${btnHtml}
       </div>
@@ -133,10 +127,7 @@ async function claimDailyQuest(id) {
     saveGame();
 
     const def = cachedList.find((q) => q.id === id);
-    const rewardMsg = [];
-    if (result.rewardMoney) rewardMsg.push(`💰${result.rewardMoney}`);
-    if (result.rewardDiamonds) rewardMsg.push(`💎${result.rewardDiamonds}`);
-    showToast(`รับรางวัลเควส "${def?.name || id}" ${rewardMsg.join(" ")}`, "#3ddc84");
+    showToast(`รับรางวัลเควส "${def?.name || id}"`, "#3ddc84", { money: result.rewardMoney, diamonds: result.rewardDiamonds });
 
     // อัปเดตสถานะในลิสต์ที่ cache ไว้ตรงๆ ไม่ต้องยิง GET /daily/quests ซ้ำทั้งชุด (แพทเทิร์นเดียวกับ
     // achievementUI.js)

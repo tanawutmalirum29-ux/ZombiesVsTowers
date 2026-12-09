@@ -1,3 +1,4 @@
+import { icon, currencyAmount } from "./gameIcons.js";
 // scr/ui/towerPopupUI.js
 import { towerName, targetLabel, roleInfo } from "./towerLabels.js";
 import { showToast } from "./toast.js";
@@ -35,10 +36,10 @@ export function renderTowerPopup() {
         <span class="tower-stock" aria-label="มี ${state.towerInventory[type]} ป้อม">×${state.towerInventory[type]}</span>
       </span>
       <span class="tower-choice-specs">
-        <span>${isHealer ? "ฮีล" : "ดาเมจ"} <b>${isHealer ? (t.healPercent * 100).toFixed(1) + "%" : t.damage}</b></span>
-        <span>คูลดาวน์ <b>${t.cooldown} วิ</b></span>
-        <span>ระยะ <b>${t.range}</b></span>
-        <span>HP <b>${t.hp}</b></span>
+        <span>${icon(isHealer ? "heart" : "damage")}${isHealer ? "ฮีล" : "ดาเมจ"} <b>${isHealer ? (t.healPercent * 100).toFixed(1) + "%" : t.damage}</b></span>
+        <span>${icon("timer")}คูลดาวน์ <b>${t.cooldown} วิ</b></span>
+        <span>${icon("range")}ระยะ <b>${t.range}</b></span>
+        <span>${icon("heart")}HP <b>${t.hp}</b></span>
       </span>
       <span class="tower-choice-target"><i class="ico i-target" aria-hidden="true"></i>${isHealer ? t.healCount + " ป้อมร่วมทีม" : targetLabel[t.target] || t.target}</span>
     `;
@@ -128,14 +129,14 @@ export function openTowerInspect(tower) {
   const targetSettings = tower.isHealer ? "" : `
     ${tower.targetType === "both" ? `
       <fieldset><legend>โจมตีกลุ่มใดก่อน</legend><div class="tower-modes">
-        <button class="mode-btn" data-priority="ground">พื้นดิน</button>
-        <button class="mode-btn" data-priority="air">อากาศ</button>
+        <button class="mode-btn" data-priority="ground">${icon("ground")}พื้นดิน</button>
+        <button class="mode-btn" data-priority="air">${icon("air")}อากาศ</button>
       </div></fieldset>` : ""}
     <fieldset><legend>เลือกเป้าหมาย</legend><div class="tower-modes">
-      <button class="mode-btn" data-mode="nearest">ใกล้สุด</button>
-      <button class="mode-btn" data-mode="hpPercentLow">เลือดต่ำ</button>
-      <button class="mode-btn" data-mode="maxHpHigh">ตัวถึก</button>
-      <button class="mode-btn" data-mode="maxHpLow">ตัวบาง</button>
+      <button class="mode-btn" data-mode="nearest">${icon("nearest")}ใกล้สุด</button>
+      <button class="mode-btn" data-mode="hpPercentLow">${icon("low-hp")}เลือดต่ำ</button>
+      <button class="mode-btn" data-mode="maxHpHigh">${icon("heavy")}ตัวถึก</button>
+      <button class="mode-btn" data-mode="maxHpLow">${icon("light")}ตัวบาง</button>
     </div></fieldset>`;
 
   const next = { ...tower };
@@ -152,25 +153,21 @@ export function openTowerInspect(tower) {
   stats.innerHTML = `
     <div class="tower-inspect-summary">
       <div class="tower-health">
-        <div><span>พลังชีวิต</span><b id="popupHpText"></b></div>
+        <div><span>${icon("heart")} พลังชีวิต</span><b id="popupHpText"></b></div>
         <div class="popup-hp-bar"><div class="popup-hp-fill" id="popupHpFill"></div></div>
       </div>
       <dl class="tower-readings">
-        <div><dt>${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
-        <div><dt>คูลดาวน์</dt><dd>${tower.cooldownMax.toFixed(2)} วิ</dd></div>
-        <div><dt>ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
-        <div><dt>เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetLabel[tower.targetType] || tower.targetType}</dd></div>
+        <div><dt>${icon(tower.isHealer ? "heart" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
+        <div><dt>${icon("timer")} คูลดาวน์</dt><dd>${tower.cooldownMax.toFixed(2)} วิ</dd></div>
+        <div><dt>${icon("range")} ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
+        <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetLabel[tower.targetType] || tower.targetType}</dd></div>
       </dl>
       ${preview}
     </div>
     <div class="tower-inspect-settings">
       ${targetSettings}
       ${playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
-        ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${tower.totalInvest || 0} ${cfg.diamondCost ? "เพชร" : "เหรียญ"}</button>` : ""}
-      <div class="tower-secondary-actions">
-        <button id="popupSkinBtn">เปลี่ยนสกิน</button>
-        <button id="popupSellBtn">คืนป้อมเข้าคลัง</button>
-      </div>
+        ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${currencyAmount(cfg.diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)}</button>` : ""}
     </div>`;
 
   popup.style.display = "grid";
@@ -190,10 +187,9 @@ export function openTowerInspect(tower) {
     const { type, cost } = getUpgradeCost(tower);
     const money = type === "money";
     const balance = money ? state.confirmedMoney : state.confirmedDiamonds;
-    const currency = money ? "เหรียญ" : "เพชร";
     upgrade.disabled = balance < cost;
-    upgrade.textContent = `อัปเกรด · ${cost} ${currency}`;
-    if (balance < cost) shortfall.textContent = `ขาดอีก ${cost - balance} ${currency}`;
+    upgrade.innerHTML = `<span>${icon("plus")} อัปเกรด</span>${currencyAmount(type, cost)}`;
+    if (balance < cost) shortfall.innerHTML = `ขาดอีก ${currencyAmount(type, cost - balance, true)}`;
   }
   upgrade.onclick = () => doUpgradeTower(refreshTowerInspectAll);
   const supply = document.getElementById("deployAirSupply");
@@ -226,7 +222,7 @@ export function openSellConfirm(tower) {
     <div class="confirm-box">
       <div class="confirm-icon">🎒</div>
       <h2 class="confirm-title">คืนป้อมเข้าคลัง?</h2>
-      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${tower.totalInvest || 0} ${TOWER_TYPES[tower.type].diamondCost ? "เพชร" : "เหรียญ"} จะไม่คืน</div>
+      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 ค่าอัปที่ใช้ไป ${currencyAmount(TOWER_TYPES[tower.type].diamondCost ? "diamond" : "money", tower.totalInvest || 0, true)} จะไม่คืน</div>
       <div class="confirm-actions">
         <button class="confirm-btn confirm-btn-cancel" id="sellConfirmCancel">ยกเลิก</button>
         <button class="confirm-btn confirm-btn-danger" id="sellConfirmOk">ยืนยันคืนป้อม</button>

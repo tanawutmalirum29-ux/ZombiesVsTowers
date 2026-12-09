@@ -2,7 +2,7 @@
 import { state } from "../core/state.js";
 import { canvasRef } from "../core/canvasRef.js";
 import { playerData, savePlayerData } from "./playerData.js";
-import { updateZombieUI, updateUI } from "../ui/hud.js";
+import { updateUI } from "../ui/hud.js";
 import { spawnDamage, addExp } from "./damageSystem.js";
 import { calcExpFromReward } from "./waveScaling.js";
 import { rollDiamondDrop, MoneyPopup, DiamondPopup, moneyPopups, diamondPopups } from "./dropSystem.js";
@@ -33,8 +33,8 @@ async function creditRealKill(z) {
   savePlayerData();
 
   moneyPopups.push(new MoneyPopup(z.x, z.y, result.rewardMoney));
-  if (result.rewardDiamonds > 0) diamondPopups.push(new DiamondPopup(z.x, z.y - 10, result.rewardDiamonds));
-  spawnDamage(z.x, z.y - 15, `+${result.rewardExp} EXP`, "exp");
+  if (result.rewardDiamonds > 0) diamondPopups.push(new DiamondPopup(z.x, z.y - 21, result.rewardDiamonds));
+  spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
   updateUI();
 }
@@ -49,13 +49,12 @@ function creditDevOnlyKill(z) {
 
   const expGain = calcExpFromReward(z.reward, z.isBoss);
   addExp(expGain);
-  spawnDamage(z.x, z.y - 15, `+${expGain} EXP`, "exp");
-
   const drop = rollDiamondDrop(z.isBoss);
+  spawnDamage(z.x, z.y - (drop ? 43 : 22), `+${expGain} EXP`, "exp");
   if (drop > 0) {
     state.diamonds += drop;
     state.confirmedDiamonds = state.diamonds;
-    diamondPopups.push(new DiamondPopup(z.x, z.y - 10, drop));
+    diamondPopups.push(new DiamondPopup(z.x, z.y - 21, drop));
   }
 }
 
@@ -72,10 +71,9 @@ export function drawZombiesLayer() {
 }
 
 export function updateZombies(dt) {
-  for (let i = state.zombies.length - 1; i >= 0; i--) {
-    const z = state.zombies[i];
-
-    if (z.isBoss && !z.dead) {
+  for (const z of state.zombies) {
+    if (z.dead || z.hp <= 0) continue;
+    if (z.isBoss) {
       if (z.bossPhase === 1 && z.hp <= z.maxHp * 0.5) {
         z.bossPhase = 2;
         z.speedMult = 1.25;
@@ -88,31 +86,24 @@ export function updateZombies(dt) {
       }
     }
 
-    if (z.dead) {
-      state.zombies.splice(i, 1);
-      continue;
-    }
-
     z.update(dt);
-
-    if (z.hp <= 0 && !z.dead) {
-      z.dead = true;
-      playSFX(z.isBoss ? "boss" : "death");
-      spawnDeathBurst(z.x, z.y, z.isBoss ? "#ffb000" : "#d84a4a", !!z.isBoss);
-      state.zombiesKilledThisWave++;
-      state.totalZombiesKilled++;
-      updateZombieUI();
-
-      // หมายเหตุ: การปลดล็อกสกิน/ธีมแมพ/สกินซอมบี้ตอนนี้ server เป็นคนคำนวณให้อัตโนมัติ
-      // ทุกครั้งที่ /wave/complete หรือ /state ถูกเรียก (ดู backend/unlocks.js) ไม่ต้องเช็คฝั่ง client อีก
-
-      if (Number.isInteger(z.groupIndex)) {
-        creditRealKill(z);
-      } else {
-        creditDevOnlyKill(z);
-      }
-
-      updateUI();
-    }
   }
+}
+
+export function resolveZombieDeaths() {
+  let changed = false;
+  for (let i = state.zombies.length - 1; i >= 0; i--) {
+    const z = state.zombies[i];
+    if (!z.dead && z.hp > 0) continue;
+    state.zombies.splice(i, 1);
+    changed = true;
+    if (z.dead) continue;
+    z.dead = true;
+    playSFX(z.isBoss ? "boss" : "death");
+    spawnDeathBurst(z.x, z.y, z.isBoss ? "#ffb000" : "#d84a4a", !!z.isBoss);
+    state.totalZombiesKilled++;
+    if (z.groupIndex !== null && z.groupIndex !== undefined) creditRealKill(z);
+    else creditDevOnlyKill(z);
+  }
+  if (changed) updateUI();
 }

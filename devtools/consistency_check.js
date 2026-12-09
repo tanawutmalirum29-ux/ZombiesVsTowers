@@ -23,11 +23,10 @@ for (const type of NEW_TOWERS) {
   check(typeof TOWER_MUZZLE[type] === "function", `"${type}" ไม่มี muzzle entry`);
 }
 
-console.log("4) ซอมบี้ใหม่ 4 ตัวต้องมีชื่อคีย์ที่ moveTypeOf() จับถูกฝั่ง (air ต้องขึ้นต้นด้วย \"air\")");
+console.log("4) ประเภทการเคลื่อนที่ของซอมบี้ต้องตรงกับกลุ่มในสนาม");
 const expectedMove = { brute_ground: "ground", air_swarm: "air", siege_ground: "ground", air_gunship: "air" };
 for (const [key, expected] of Object.entries(expectedMove)) {
-  const isAir = key.startsWith("air");
-  check((isAir ? "air" : "ground") === expected, `"${key}" คาดว่าเป็น ${expected} แต่ moveTypeOf() จะได้ ${isAir ? "air" : "ground"}`);
+  check(ENEMY_BASE[key]?.type === expected, `"${key}" ต้องเป็นประเภท ${expected}`);
 }
 
 console.log("5) ทุกป้อมใหม่ต้องมี rarity ที่สมเหตุสมผล (1-100) และ cost/diamondCost อย่างใดอย่างหนึ่ง > 0");

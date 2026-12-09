@@ -2,19 +2,6 @@
 import { ENEMY_BASE, SCOUT_WAVES } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
 
-const ATTACK_MODE_BY_KEY = {
-  ground_melee: "melee", swarm_fast: "melee", air_melee: "melee", armored_ground: "melee",
-  ground_ranged: "ranged", air_ranged: "ranged",
-  ground_lightning: "lightning", air_lightning: "lightning",
-  // ROADMAP.md หัวข้อ 7 เฟซ 2 — 4 ตัวใหม่ ใช้ attackMode เดิม 3 แบบ ไม่มีแบบใหม่ (ตามแพทเทิร์นเดิม)
-  brute_ground: "melee", air_swarm: "melee",
-  siege_ground: "ranged", air_gunship: "ranged",
-};
-
-function moveTypeOf(key) {
-  return key.startsWith("air") || key === "boss_air" ? "air" : "ground";
-}
-
 export function generateWave(wave) {
   const enemies = [];
   const baseDelay = Math.max(0.75, 1.5 - Math.sqrt(wave) * 0.07);
@@ -34,8 +21,8 @@ export function generateWave(wave) {
     enemies.push({
       key, // ART_PLAN.md ข้อ 3 — ส่ง "ชนิดย่อย" จริงติดไปด้วย ให้ฝั่งวาดแยกภาพ variant ได้ (เดิมมีแค่ type/attackMode
            // ซึ่งซอมบี้กลุ่มเดียวกันหลายชนิดใช้ค่าเดียวกันหมด แยกไม่ออกว่าเป็นตัวไหน)
-      type: moveTypeOf(key),
-      attackMode: ATTACK_MODE_BY_KEY[key],
+      type: cfg.type,
+      attackMode: cfg.attackMode,
       count,
       hp: stats.hp,
       speed: stats.speed,
@@ -56,8 +43,8 @@ export function generateWave(wave) {
     const stats = getEnemyStats(bossKey, wave);
     enemies.push({
       key: bossKey,
-      type: moveTypeOf(bossKey),
-      attackMode: "melee",
+      type: ENEMY_BASE[bossKey].type,
+      attackMode: ENEMY_BASE[bossKey].attackMode,
       isBoss: true,
       count: 1,
       hp: stats.hp,

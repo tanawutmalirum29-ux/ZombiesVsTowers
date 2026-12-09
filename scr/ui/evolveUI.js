@@ -1,3 +1,4 @@
+import { icon } from "./gameIcons.js";
 // scr/ui/evolveUI.js
 import { dialogHeader } from "./dialogs.js";
 import { towerName } from "./towerLabels.js";
@@ -28,7 +29,7 @@ export function createEvolvePage() {
 }
 
 // เปรียบเทียบสเตตัสก่อน/หลังอีโว 1 บรรทัด พร้อมไฮไลต์ว่าดีขึ้น(เขียว)/แย่ลง(แดง)
-function statRow(icon, label, before, after, opts = {}) {
+function statRow(symbol, label, before, after, opts = {}) {
   const { higherIsBetter = true, decimals = 1, suffix = "" } = opts;
   const b = Number(before).toFixed(decimals);
   const a = Number(after).toFixed(decimals);
@@ -37,7 +38,7 @@ function statRow(icon, label, before, after, opts = {}) {
   const afterClass = changed ? (improved ? "evo-stat-up" : "evo-stat-down") : "evo-stat-same";
   return `
     <div class="evo-stat-row">
-      <div class="evo-stat-label">${icon} ${label}</div>
+      <div class="evo-stat-label">${icon(symbol)} ${label}</div>
       <div class="evo-stat-values">
         ${changed ? `<span class="evo-stat-before">${b}${suffix}</span><span class="evo-stat-arrow">→</span>` : ""}
         <span class="${afterClass}">${a}${suffix}</span>
@@ -50,19 +51,19 @@ function buildStatsHtml(before, after) {
   const isHealer = typeof before.healPercent === "number";
   if (isHealer) {
     return (
-      statRow("💚", "ฮีล", before.healPercent * 100, after.healPercent * 100, { suffix: "%" }) +
-      statRow("🎯", "จำนวนเป้าฮีล", before.healCount, after.healCount, { decimals: 0 }) +
-      statRow("⏱", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
-      statRow("❤️", "HP", before.hp, after.hp, { decimals: 0 })
+      statRow("heart", "ฮีล", before.healPercent * 100, after.healPercent * 100, { suffix: "%" }) +
+      statRow("target", "จำนวนเป้าฮีล", before.healCount, after.healCount, { decimals: 0 }) +
+      statRow("timer", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
+      statRow("heart", "HP", before.hp, after.hp, { decimals: 0 })
     );
   }
   const crit = before.chainCount ? 1 : 1 + (before.critChance ?? 0.05) * ((before.critDamage ?? 2) - 1);
   return (
-    statRow("🎯", "ดาเมจ/วินาทีต่อป้อม", before.damage / before.cooldown * crit, after.damage / after.cooldown * crit) +
-    statRow("🔫", "ดาเมจ", before.damage, after.damage) +
-    statRow("📏", "ระยะ", before.range, after.range, { decimals: 0 }) +
-    statRow("⌛", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
-    statRow("❤️", "HP", before.hp, after.hp, { decimals: 0 })
+    statRow("target", "ดาเมจ/วินาทีต่อป้อม", before.damage / before.cooldown * crit, after.damage / after.cooldown * crit) +
+    statRow("damage", "ดาเมจ", before.damage, after.damage) +
+    statRow("range", "ระยะ", before.range, after.range, { decimals: 0 }) +
+    statRow("timer", "คูลดาวน์", before.cooldown, after.cooldown, { higherIsBetter: false, suffix: "s" }) +
+    statRow("heart", "HP", before.hp, after.hp, { decimals: 0 })
   );
 }
 
@@ -130,7 +131,7 @@ export function openEvolvePage() {
       const current = main ? { ...before, damage: main.damage, hp: main.maxHp, range: main.range, cooldown: main.cooldownMax } : before;
       const evolved = { ...current, damage: current.damage * after.damage / before.damage, hp: current.hp * after.hp / before.hp };
       card.querySelector(".evolve-stats").innerHTML = buildStatsHtml(current, evolved)
-        + statRow("⭐", "เลเวลสูงสุด", before.maxLevel || MAX_TOWER_LEVEL, after.maxLevel, { decimals: 0 });
+        + statRow("rank", "เลเวลสูงสุด", before.maxLevel || MAX_TOWER_LEVEL, after.maxLevel, { decimals: 0 });
       btn.textContent = have >= need ? "อีโวป้อมหลัก" : `ต้องการอีก ${need - have} ตัว`;
       btn.disabled = have < need;
     }

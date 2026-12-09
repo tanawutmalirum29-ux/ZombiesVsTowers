@@ -12,7 +12,7 @@ import { showToast } from "../ui/toast.js";
 
 let queue = [];
 let spawnElapsed = 0;
-let nextSpawn = 0;
+let runId = 0;
 
 export async function failWave(onDone) {
   if (state.isGameOver) return;
@@ -22,17 +22,27 @@ export async function failWave(onDone) {
     const result = await api.failWave();
     applyFullGameData(result.state);
     saveGame();
-    showToast(result.challengeFailed ? "ภารกิจท้าทายล้มเหลว" : "หมดเวลา จัดป้อมแล้วเริ่มเวฟอีกครั้ง", "#ffc575");
+    const reason = result.challengeFailed ? "ภารกิจท้าทายล้มเหลว" : "หมดเวลา";
+    showToast(`${reason} · กลับไปจัดป้อมที่เวฟ ${result.state.wave}`, "#ffc575");
   } finally {
     resetWave();
     onDone?.();
   }
 }
 
+export function cancelWaveSpawns() {
+  runId++;
+  queue = [];
+  clearTimeout(state.spawnTimer);
+  state.spawnTimer = null;
+  state.waveStarting = false;
+  state.zombiesPendingSpawn = 0;
+}
+
 export function resetWave() {
   hideWavePreview();
-  queue = [];
-  state.waveSpawning = false;
+  cancelWaveSpawns();
+  state.nextWavePreview = [];
   state.wavePrepping = false;
   state.waveCompleting = false;
   state.bullets.length = 0;
@@ -40,7 +50,6 @@ export function resetWave() {
   state.zombies.length = 0;
   state.focusedZombie = null;
   state.zombiesTotalThisWave = 0;
-  state.zombiesKilledThisWave = 0;
   for (const tower of state.towers) {
     tower.dead = false;
     tower.destroying = false;
@@ -62,21 +71,27 @@ export function resetWave() {
 }
 
 export async function spawnWave() {
+  if ((!state.planning && !state.wavePrepping) || state.waveStarting) return;
+  cancelWaveSpawns();
+  const currentRun = runId;
+  state.zombiesTotalThisWave = 0;
   hideWavePreview();
   state.planning = false;
   state.wavePrepping = false;
-  state.waveSpawning = true;
+  state.waveStarting = true;
   state.waveTimeLeft = WAVE_TIME_LIMIT;
   try {
     const data = await api.startWave();
+    if (currentRun !== runId) return;
     queue = buildSpawnSchedule(data.wave, data.enemies);
     spawnElapsed = 0;
-    nextSpawn = 0;
     state.zombiesTotalThisWave = queue.length;
-    state.zombiesKilledThisWave = 0;
+    state.zombiesPendingSpawn = queue.length;
+    state.waveStarting = false;
     playSFX("button");
     updateUI();
   } catch (error) {
+    if (currentRun !== runId) return;
     resetWave();
     showToast(error.message);
   }
@@ -84,8 +99,9 @@ export async function spawnWave() {
 
 // Spawning uses simulation time, just like movement and the wave deadline.
 export function advanceSpawns(dt) {
-  if (!state.waveSpawning || !queue.length) return;
+  if (!queue.length) return;
   spawnElapsed += dt;
+  let nextSpawn = queue.length - state.zombiesPendingSpawn;
   while (nextSpawn < queue.length && queue[nextSpawn].at <= spawnElapsed + 1e-9) {
     const { enemy, groupIndex } = queue[nextSpawn++];
     if (enemy.isBoss) playSFX("boss");
@@ -93,7 +109,8 @@ export function advanceSpawns(dt) {
     state.zombies.push(new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
       enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null));
   }
-  state.waveSpawning = nextSpawn < queue.length;
+  state.zombiesPendingSpawn = queue.length - nextSpawn;
+  if (!state.zombiesPendingSpawn) queue = [];
 }
 
 export async function completeWaveOnServer(onDone) {

@@ -23,7 +23,7 @@ export async function equipMapTheme(themeName) {
 }
 
 export async function equipZombieSkin(type, name) {
-  if (!playerData.zombieSkin.owned[type]?.includes(name)) return;
+  if (!playerData.zombieSkin.owned[type]?.includes(name)) return false;
 
   const prevEquipped = playerData.zombieSkin.equipped[type];
   playerData.zombieSkin.equipped[type] = name; // optimistic update
@@ -33,9 +33,11 @@ export async function equipZombieSkin(type, name) {
     const res = await api.equipZombieSkin(type, name);
     applyFullGameData(res.state); // sync ให้ตรงกับของจริงบน server เสมอ
     saveGame();
+    return true;
   } catch (err) {
     playerData.zombieSkin.equipped[type] = prevEquipped;
     saveGame();
     console.error("[equipZombieSkin] บันทึกสกินซอมบี้ไม่สำเร็จ:", err);
+    return false;
   }
 }

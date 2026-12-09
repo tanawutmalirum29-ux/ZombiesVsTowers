@@ -1,12 +1,21 @@
 // src/render/zombieSkins/index.js
+import { ENEMY_BASE } from "../../data/waveConfig.js";
 import { playerData } from "../../systems/playerData.js";
 import { drawOutpostZombie } from "../outpostSprites.js";
 import * as base from "./base.js";
 import * as songkran from "./songkran.js";
 
-function zombieKey(z) {
-  if (z.isBoss) return z.moveType === "ground" ? "boss_ground_melee" : "boss_air_melee";
-  return `${z.moveType}_${z.attackMode}`;
+export const ZOMBIE_TYPES = Object.keys(ENEMY_BASE);
+
+function legacyGroup(key) {
+  if (key.startsWith("boss_")) return key + "_melee";
+  const { type, attackMode } = ENEMY_BASE[key];
+  return `${type}_${attackMode}`;
+}
+
+export function zombieTypeOf(z) {
+  if (z.subtype && Object.hasOwn(ENEMY_BASE, z.subtype)) return z.subtype;
+  return z.isBoss ? `boss_${z.moveType}` : `${z.moveType}_${z.attackMode}`;
 }
 
 const fallbackBodies = {
@@ -20,45 +29,43 @@ const fallbackBodies = {
   boss_air_melee: base.drawBossAirMelee,
 };
 
-const DEFAULT_RENDERERS = Object.fromEntries(
-  Object.entries(fallbackBodies).map(([key, fallback]) => {
-    const family = key.startsWith("boss_") ? key.replace("_melee", "") : key;
-    return [key, (ctx, z) => {
-      if (!drawOutpostZombie(ctx, z, family)) fallback(ctx, z);
-    }];
-  })
-);
+const songkranBodies = {
+  ground_melee: songkran.drawGroundMeleeSongkran,
+  ground_ranged: songkran.drawGroundRangedSongkran,
+  air_melee: songkran.drawAirMeleeSongkran,
+};
 
-const SKIN_RENDERERS = {
+export const DEFAULT_RENDERERS = Object.fromEntries(ZOMBIE_TYPES.map(key => [key, (ctx, z) => {
+  if (!drawOutpostZombie(ctx, z, key)) fallbackBodies[legacyGroup(key)](ctx, z);
+}]));
+export const SKIN_RENDERERS = {
   default: DEFAULT_RENDERERS,
-  Songkran: {
-    ground_melee: songkran.drawGroundMeleeSongkran,
-    ground_ranged: songkran.drawGroundRangedSongkran,
-    air_melee: songkran.drawAirMeleeSongkran,
-    // ground_lightning / air_ranged / air_lightning: ยังไม่มีลายจริง -> fallback ไป default
-  },
+  Songkran: Object.fromEntries(ZOMBIE_TYPES.filter(key => songkranBodies[legacyGroup(key)])
+    .map(key => [key, songkranBodies[legacyGroup(key)]])),
 };
 
 export const ZOMBIE_SKIN_AVAILABILITY = Object.fromEntries(
   Object.entries(SKIN_RENDERERS).map(([skin, renderers]) => [skin, Object.keys(renderers)])
 );
-export const ZOMBIE_TYPES = ZOMBIE_SKIN_AVAILABILITY.default;
 
 export function zombieSkinsFor(type) {
-  return Object.keys(ZOMBIE_SKIN_AVAILABILITY).filter(skin => ZOMBIE_SKIN_AVAILABILITY[skin].includes(type));
+  return Object.keys(SKIN_RENDERERS).filter(skin => Object.hasOwn(SKIN_RENDERERS[skin], type));
 }
 
-// เปิดให้หน้า UI (เช่นหน้าพรีวิวสกินซอมบี้) ดึงลายจริงไปวาดพรีวิวได้ตรงกับในเกม 100%
-export { DEFAULT_RENDERERS, SKIN_RENDERERS };
+// Old saves equipped a whole movement/attack group. Give each variant its own copy once.
+export function zombieLoadout(equipped = {}) {
+  return Object.fromEntries(ZOMBIE_TYPES.map(type => {
+    const skin = equipped[type] ?? equipped[legacyGroup(type)];
+    return [type, zombieSkinsFor(type).includes(skin) ? skin : "default"];
+  }));
+}
 
 export function getZombieSkinDrawFn(skinName, type) {
-  const skinSet = SKIN_RENDERERS[skinName] || DEFAULT_RENDERERS;
-  return skinSet[type] || DEFAULT_RENDERERS[type] || null;
+  return SKIN_RENDERERS[skinName]?.[type] || DEFAULT_RENDERERS[type] || null;
 }
 
 export function renderZombie(ctx, z) {
-  const type = zombieKey(z);
-  const equippedSkin = playerData?.zombieSkin?.equipped?.[type] || "default";
-  const drawFn = getZombieSkinDrawFn(equippedSkin, type);
-  if (drawFn) drawFn(ctx, z);
+  const type = zombieTypeOf(z);
+  const skin = playerData.zombieSkin.equipped[type] || "default";
+  getZombieSkinDrawFn(skin, type)?.(ctx, z);
 }

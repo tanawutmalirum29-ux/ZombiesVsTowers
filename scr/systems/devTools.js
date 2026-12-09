@@ -9,7 +9,7 @@ import { applyTowerUpgrade } from "./towerSystem.js";
 import { getEnemyStats, calcSpeed, calcRewardByWave } from "./waveScaling.js";
 import { generateWave, shuffleArray } from "./waveGenerator.js";
 import { updateZombieUI, updateUI } from "../ui/hud.js";
-import { clearWaveInstantFull } from "./waveController.js";
+import { clearWaveInstantFull, cancelWaveSpawns } from "./waveController.js";
 
 let DEV_CREATED = false;
 let devOpen = false;
@@ -195,34 +195,25 @@ function devJumpWave() {
   const targetWave = parseInt(document.getElementById("dev-wave-input").value);
   if (!targetWave || targetWave < 1) return;
 
-  if (state.spawnTimer) { clearTimeout(state.spawnTimer); state.spawnTimer = null; }
-
+  cancelWaveSpawns();
   state.zombies.length = 0;
   state.bullets.length = 0;
   state.zombieProjectiles.length = 0;
-  state.waveSpawning = false;
-  state.zombiesTotalThisWave = 0;
-  state.zombiesKilledThisWave = 0;
-
   state.wave = targetWave;
   state.waveTimeLeft = 60;
 
-  updateZombieUI();
-  updateUI();
-
   const data = generateWave(targetWave);
-  state.zombiesTotalThisWave = data.enemies.reduce((sum, e) => sum + e.count, 0);
-  updateZombieUI();
-
   const queue = [];
   data.enemies.forEach(e => { for (let i = 0; i < e.count; i++) queue.push({ ...e }); });
   shuffleArray(queue);
 
   let index = 0;
-  state.waveSpawning = true;
+  state.zombiesTotalThisWave = state.zombiesPendingSpawn = queue.length;
+  updateUI();
   const spawnNext = () => {
-    if (index >= queue.length) { state.spawnTimer = null; state.waveSpawning = false; return; }
+    if (index >= queue.length) { state.spawnTimer = null; return; }
     const e = queue[index++];
+    state.zombiesPendingSpawn--;
     const reward = calcRewardByWave(e.rewardWave ?? targetWave, e.rewardIsBoss ?? false);
     state.zombies.push(new Zombie(e.type, e.hp, e.speed, e.damage, reward, e.isBoss || false, e.attackMode || "melee", e.armor || 0, null, e.regenPercent || 0, e.key || null));
     state.spawnTimer = setTimeout(spawnNext, data.getSpawnDelay() * 300);

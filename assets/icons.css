@@ -1,4 +1,4 @@
-.ico { display:inline-block; width:1em; height:1em; flex:none; background:currentColor; mask-image:url(art/interface.png); mask-size:22em 1em; mask-repeat:no-repeat; image-rendering:pixelated; }
+.ico { display:inline-block; width:1em; height:1em; flex:none; background:currentColor; mask-image:url(art/interface.png); mask-size:35em 1em; mask-repeat:no-repeat; image-rendering:pixelated; }
 .i-skull { mask-position: -0em 0; }
 .i-grid { mask-position: -1em 0; }
 .i-shield { mask-position: -2em 0; }
@@ -21,3 +21,29 @@
 .i-rank { mask-position: -19em 0; }
 .i-home { mask-position: -20em 0; }
 .i-pause { mask-position: -21em 0; }
+.i-damage { mask-position: -22em 0; }
+.i-range { mask-position: -23em 0; }
+.i-heart { mask-position: -24em 0; }
+.i-ground { mask-position: -25em 0; }
+.i-air { mask-position: -26em 0; }
+.i-nearest { mask-position: -27em 0; }
+.i-low-hp { mask-position: -28em 0; }
+.i-heavy { mask-position: -29em 0; }
+.i-light { mask-position: -30em 0; }
+.i-skin { mask-position: -31em 0; }
+.i-store { mask-position: -32em 0; }
+.i-ranged { mask-position: -33em 0; }
+.i-bolt { mask-position: -34em 0; }
+
+:root { --coin-color: #ffd475; --gem-color: #82e5ff; }
+.ico.i-coin, .ico.i-gem {
+  mask: none;
+  background: url(art/resources.png) left center / 2em 1em no-repeat;
+}
+.ico.i-gem { background-position: right center; }
+.currency-amount { display: inline-flex; align-items: center; gap: .26em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.currency-amount .ico { font-size: 1.1em; }
+.currency-unit-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}

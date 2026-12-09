@@ -162,7 +162,6 @@
     align-items: start;
   }
   .settings-screen-v2 > :is(header, .settings-action) { grid-column: 1 / -1; }
-  .zombie-tabs { flex-wrap: wrap; }
 }
 @media (max-width: 380px) {
   .daily-quest-card, .achievement-card { gap: 6px; padding: 8px; }

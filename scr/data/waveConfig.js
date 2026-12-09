@@ -13,43 +13,50 @@
 //   countBase/countEvery/countMax  จำนวนตัวต่อเวฟ ไต่ขึ้นทีละตัวทุกกี่เวฟ จนถึงเพดาน
 export const ENEMY_BASE = {
   ground_melee: {
+    name: "ซอมบี้เดินเท้า", type: "ground", attackMode: "melee",
     unlockWave: 1, baseHp: 40, hpGrowth: 1.028, baseDmg: 6, dmgGrowth: 1.014,
     baseSpeed: 70, speedMax: 220, armorBase: 0, armorPer10: 0,
     countBase: 3, countEvery: 10, countMax: 14,
   },
   swarm_fast: {
+    name: "ฝูงวิ่งเร็ว", type: "ground", attackMode: "melee",
     unlockWave: 10, baseHp: 16, hpGrowth: 1.022, baseDmg: 4, dmgGrowth: 1.010,
     baseSpeed: 145, speedMax: 340, armorBase: 0, armorPer10: 0,
     countBase: 4, countEvery: 8, countMax: 16,
   },
   air_melee: {
+    name: "ซอมบี้บิน", type: "air", attackMode: "melee",
     unlockWave: 12, baseHp: 55, hpGrowth: 1.030, baseDmg: 9, dmgGrowth: 1.014,
     baseSpeed: 85, speedMax: 235, armorBase: 0, armorPer10: 0,
     countBase: 1, countEvery: 15, countMax: 8,
   },
   armored_ground: {
+    name: "ซอมบี้หุ้มเกราะ", type: "ground", attackMode: "melee",
     unlockWave: 18, baseHp: 220, hpGrowth: 1.026, baseDmg: 14, dmgGrowth: 1.012,
     baseSpeed: 45, speedMax: 140, armorBase: 8, armorPer10: 1,
     countBase: 1, countEvery: 12, countMax: 5,
   },
   // ROADMAP.md หัวข้อ 7 เฟซ 2 — 4 ซอมบี้ใหม่ (รายละเอียด/ผลทดสอบเต็มดู GAME_DESIGN.md หัวข้อ v4)
   // ทุกตัวใช้ moveType(ground/air)+attackMode(melee/ranged/lightning) ที่มีสไปรต์วาดอยู่แล้ว
-  // (ดู scr/systems/waveGenerator.js ATTACK_MODE_BY_KEY) ต่างกันแค่ตัวเลข/กลไกเสริม ตามแพทเทิร์นเดิม
+  // (ดูข้อมูล type และ attackMode ในตารางนี้) ต่างกันแค่ตัวเลข/กลไกเสริม ตามแพทเทิร์นเดิม
   // ของ swarm_fast/armored_ground ที่ก็ใช้สไปรต์ ground_melee ร่วมกันมาก่อนแล้ว
   //   brute_ground   ฟื้นเลือด 2%maxHP/วิ (this.regen ใน Zombie.js) เกราะแทบไม่มี — ตรงข้ามกับ armored_ground
   //                  ที่เกราะหนาแต่ไม่ฟื้น งานคือลงโทษป้อมดาเมจ/นัดต่ำที่ต้องยิงถี่ๆ (ฟื้นตามทัน) ป้อมดาเมจ/นัด
   //                  สูงอย่าง seismic/crusher/soldier เจาะเข้าเนื้อได้เร็วกว่าฟื้น
   brute_ground: {
+    name: "ยักษ์ฟื้นพลัง", type: "ground", attackMode: "melee",
     unlockWave: 25, baseHp: 260, hpGrowth: 1.027, baseDmg: 12, dmgGrowth: 1.013,
     baseSpeed: 40, speedMax: 130, armorBase: 2, armorPer10: 0,
     countBase: 1, countEvery: 14, countMax: 5, regenPercent: 0.02,
   },
   ground_ranged: {
+    name: "พลยิงภาคพื้น", type: "ground", attackMode: "ranged",
     unlockWave: 30, baseHp: 70, hpGrowth: 1.032, baseDmg: 7, dmgGrowth: 1.015,
     baseSpeed: 60, speedMax: 190, armorBase: 1, armorPer10: 1,
     countBase: 2, countEvery: 20, countMax: 8,
   },
   air_ranged: {
+    name: "พลยิงเวหา", type: "air", attackMode: "ranged",
     unlockWave: 45, baseHp: 60, hpGrowth: 1.032, baseDmg: 10, dmgGrowth: 1.015,
     baseSpeed: 90, speedMax: 235, armorBase: 1, armorPer10: 1,
     countBase: 1, countEvery: 25, countMax: 6,
@@ -60,6 +67,7 @@ export const ENEMY_BASE = {
   //                  ประชิดตีตายซ้ำๆ ทั้งที่ดาเมจ/นัดไม่ได้แย่ — บทเรียน: กับฝูง melee ความอึดของป้อมสำคัญกว่า
   //                  ที่คิดไว้ตอนแรก ไม่ใช่แค่ยิงไวอย่างเดียว
   air_swarm: {
+    name: "ฝูงบินเร็ว", type: "air", attackMode: "melee",
     unlockWave: 50, baseHp: 18, hpGrowth: 1.023, baseDmg: 5, dmgGrowth: 1.011,
     baseSpeed: 150, speedMax: 350, armorBase: 0, armorPer10: 0,
     countBase: 3, countEvery: 9, countMax: 14,
@@ -68,16 +76,19 @@ export const ENEMY_BASE = {
   //                  ระยะสั้นอย่าง soldier(aimRange~131)/crusher(~150) ไล่ไม่ทัน ต้องใช้ artillery (aimRange
   //                  250, ดาเมจ/นัดสูง) หรือป้อม target:both ระยะไกล/ดาเมจสูงอย่าง diamond_cannon/prism_cannon
   siege_ground: {
+    name: "หน่วยล้อมฐาน", type: "ground", attackMode: "ranged",
     unlockWave: 65, baseHp: 150, hpGrowth: 1.033, baseDmg: 10, dmgGrowth: 1.016,
     baseSpeed: 50, speedMax: 165, armorBase: 6, armorPer10: 1,
     countBase: 1, countEvery: 18, countMax: 4,
   },
   ground_lightning: {
+    name: "สายฟ้าภาคพื้น", type: "ground", attackMode: "lightning",
     unlockWave: 70, baseHp: 90, hpGrowth: 1.035, baseDmg: 12, dmgGrowth: 1.017,
     baseSpeed: 65, speedMax: 210, armorBase: 2, armorPer10: 1,
     countBase: 1, countEvery: 30, countMax: 4,
   },
   air_lightning: {
+    name: "สายฟ้าเวหา", type: "air", attackMode: "lightning",
     unlockWave: 90, baseHp: 85, hpGrowth: 1.035, baseDmg: 14, dmgGrowth: 1.017,
     baseSpeed: 88, speedMax: 225, armorBase: 2, armorPer10: 1,
     countBase: 1, countEvery: 30, countMax: 4,
@@ -86,6 +97,7 @@ export const ENEMY_BASE = {
   //                  อากาศดาเมจ/นัดต่ำ (flak) เพราะเกราะหักดาเมจแบบคงที่ ยิ่งนัดเล็กยิ่งเจ็บสัดส่วนสูง ในขณะที่
   //                  sharpshooter1/2/executioner (ดาเมจ/นัดสูงอยู่แล้ว) หรือ prism_cannon (เจาะเกราะเต็ม) รับมือได้ดีกว่ามาก
   air_gunship: {
+    name: "เรือปืนบิน", type: "air", attackMode: "ranged",
     unlockWave: 95, baseHp: 130, hpGrowth: 1.034, baseDmg: 11, dmgGrowth: 1.016,
     baseSpeed: 55, speedMax: 170, armorBase: 7, armorPer10: 1,
     countBase: 1, countEvery: 20, countMax: 4,
@@ -98,12 +110,14 @@ export const ENEMY_BASE = {
   // แก้โดยลดอัตราทบต้นของบอสให้ใกล้เคียงศัตรูปกติที่โหดสุดแทน (แต่ยังสูงกว่านิดหน่อยเพื่อให้ยังรู้สึกว่าบอสพิเศษ)
   // ผลคือสัดส่วน HP บอส/เวฟรวม จะนิ่งอยู่ ~35-45% และอัตราส่วนความยาก นิ่งอยู่ ~1.6-2 เท่าตลอดเกม แทนที่จะพุ่งไม่หยุด
   boss_ground: {
+    name: "บอสภาคพื้น", type: "ground", attackMode: "melee",
     firstEncounter: { hp: 1000, armor: 4, damage: 22 },
     unlockWave: 10, baseHp: 1500, hpGrowth: 1.034, baseDmg: 32, dmgGrowth: 1.018,
     baseSpeed: 55, speedMax: 200, armorBase: 6, armorPer10: 1,
     countBase: 1, countEvery: 999, countMax: 1,
   },
   boss_air: {
+    name: "บอสเวหา", type: "air", attackMode: "melee",
     unlockWave: 30, baseHp: 1100, hpGrowth: 1.034, baseDmg: 40, dmgGrowth: 1.018,
     baseSpeed: 65, speedMax: 210, armorBase: 3, armorPer10: 1,
     countBase: 1, countEvery: 999, countMax: 1,

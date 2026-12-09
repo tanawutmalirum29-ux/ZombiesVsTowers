@@ -87,6 +87,11 @@ test("older saves get free cosmetics and keep their equipped choices", async () 
   assert.equal(playerData.skins.equipped.normal, "Songkran");
   assert.equal(playerData.mapTheme.equipped, "Songkran");
   assert.equal(playerData.zombieSkin.equipped.air_melee, "Songkran");
+  assert.equal(playerData.zombieSkin.equipped.air_swarm, "Songkran");
+  await api.equipZombieSkin("air_swarm", "default");
+  const changed = await api.getState();
+  assert.equal(changed.playerData.zombieSkin.equipped.air_swarm, "default");
+  assert.equal(changed.playerData.zombieSkin.equipped.air_melee, "Songkran");
   assert.ok(playerData.skins.unlocked.normal.includes("obsidian"));
   assert.ok(playerData.mapTheme.owned.includes("lava"));
   assert.ok(playerData.zombieSkin.owned.ground_ranged.includes("Songkran"));
@@ -139,7 +144,7 @@ function seedRow(fields) {
 
 test("scout waves, the first boss and long queues use the live wave settings", async t => {
   const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME } = await import("../scr/systems/waveGenerator.js");
-  const { advanceSpawns, spawnWave } = await import("../scr/systems/waveController.js");
+  const { advanceSpawns, spawnWave, resetWave } = await import("../scr/systems/waveController.js");
   t.mock.method(Math, "random", () => 0.999);
   for (const [wave, type] of [[5, "swarm_fast"], [8, "armored_ground"]]) {
     const groups = generateWave(wave).enemies;
@@ -161,10 +166,10 @@ test("scout waves, the first boss and long queues use the live wave settings", a
   }
   for (const step of [1 / 60, 0.2]) {
     seedRow({ wave: 180 });
-    state.zombies.length = 0;
+    resetWave();
     await spawnWave();
     for (let i = 0; i < Math.round(LAST_SPAWN_TIME / step); i++) advanceSpawns(step);
-    assert.equal(state.waveSpawning, false);
+    assert.equal(state.zombiesPendingSpawn, 0);
     assert.equal(state.zombies.length, state.zombiesTotalThisWave);
   }
 });
@@ -196,9 +201,28 @@ test("boss rewards and the wave recap survive partial credits and pay the bonus 
   assert.equal(firstKill.rewardExp + result.rewardExp, result.waveLoot.exp);
   assert.equal(result.state.totalZombiesKilled, enemies.reduce((sum, group) => sum + group.count, 0));
   await assert.rejects(api.completeWave());
-  await api.failWave();
-  await api.startWave();
+  for (let wave = 11; wave < 15; wave++) {
+    await api.startWave();
+    await api.completeWave();
+  }
+  assert.equal((await api.failWave()).state.wave, 10);
+  assert.equal((await api.startWave()).wave, 10);
   assert.equal((await api.completeWave()).firstClearDiamonds, 0);
+});
+
+test("a defeat retreats five waves with a floor of one and retains credited loot", async () => {
+  for (const [wave, destination] of [[1, 1], [4, 1], [6, 1], [17, 12]]) {
+    seedRow({ wave, best_wave: 30, challenge_session: { id: "one_tower", wavesCompleted: 1 } });
+    await api.startWave();
+    const kill = await api.killZombie(0);
+    const defeat = await api.failWave();
+    assert.equal(defeat.state.wave, destination);
+    assert.equal(defeat.state.money, kill.state.money);
+    assert.equal(defeat.state.playerData.bestWave, 30);
+    assert.equal(defeat.state.playerData.challengeSession, null);
+    assert.equal((await api.getState()).wave, destination);
+    await assert.rejects(api.completeWave());
+  }
 });
 
 test("air supply checks both rosters, migrates once and can replace one full-board slot", async () => {

@@ -63,9 +63,9 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .wallet span { min-width: 0; display: inline-flex; align-items: center; gap: 9px; padding: 5px 13px; }
 .wallet span + span { position: relative; }
 .wallet span + span::before { content: ""; position: absolute; left: 0; height: 15px; width: 1px; background: var(--line-strong); }
-.wallet b { min-width: 0; overflow-wrap: anywhere; color: #e5e8dc; font: 500 14px/24px var(--font-mono); }
-.credit, .record-list .i-trophy, .i-gift { color: #ebba5e; }
-.crystals { color: #86d5f6; }
+.wallet b { min-width: 0; overflow-wrap: anywhere; color: inherit; font: 500 14px/24px var(--font-mono); }
+.credit, .record-list .i-trophy, .i-gift { color: var(--coin-color); }
+.crystals { color: var(--gem-color); }
 .icon-button { width: 38px; height: 38px; background: #171c18; border: 1px solid var(--line); color: #b4beb2; border-radius: 4px; font-size: 17px; }
 .icon-button:hover, .ghost-action:hover { border-color: var(--ink-1); color: white; }
 .base-content {
@@ -402,6 +402,14 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .base-footer button { padding-block: 2px; }
   .wallet b { line-height: 1.25; }
 }
+@media (prefers-reduced-motion: no-preference) {
+  #appShell[data-navigated] > main:not([hidden]) { animation: enterGameView .28s cubic-bezier(.2,.75,.25,1); }
+  #baseView { --entry-offset: max(-7vw, -70px); }
+}
+@keyframes enterGameView {
+  from { transform: translateX(var(--entry-offset, min(7vw, 70px))); opacity: .25; }
+  to { transform: translateX(0); opacity: 1; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
@@ -421,8 +429,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .depot-wallet > span, .depot-odds > span { color: var(--ink-1); font-size: 13px; }
 .depot-wallet strong { gap: 6px; font: 500 14px var(--font-mono); }
 .depot-wallet > span { margin-right: auto; }
-.depot-wallet .i-coin { color: var(--hazard); }
-.depot-wallet .i-gem { color: var(--ice); }
+
 .depot-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
 .depot-tab { border: 1px solid var(--line-strong); border-radius: 4px; background: #20271f; min-width: 0; padding: 8px 2px; }
 .depot-tab b { font-size: 12px; }
@@ -457,3 +464,5 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .tower-skin-preview { width: 52px; height: 52px; flex: none; }
 .tower-skin-row { gap: 12px; }
 .tower-skin-name { flex: 1; }
+
+.depot-rolls .primary-action .currency-amount { background: #182318; border-radius: 3px; padding: 2px 5px; }
