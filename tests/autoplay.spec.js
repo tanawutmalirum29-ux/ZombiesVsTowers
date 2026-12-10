@@ -22,15 +22,15 @@ async function prepareWave(page, wave = 9) {
   await page.evaluate(async () => {
     const { api } = await import("/scr/systems/api.js");
     const { state } = await import("/scr/core/state.js");
-    const { devState } = await import("/scr/systems/devState.js");
-    devState.DEV_TOWER_IMMORTAL = true;
     window.autoTest = { state, starts: [], settlements: [] };
     const start = api.startWave;
     api.startWave = async (...args) => {
       const result = await start(...args);
       window.autoTest.starts.push({ wave: result.wave, at: performance.now(),
         enemies: result.enemies.map(e => [e.key, e.count]) });
-      return result;
+      // A test-only harmless enemy roster keeps the focus on the briefing
+      // lifecycle. Real combat, defeat and rewards have their own tests.
+      return { ...result, enemies: result.enemies.map(e => ({ ...e, damage: 0 })) };
     };
     const complete = api.completeWave;
     api.completeWave = async (...args) => {
@@ -45,8 +45,10 @@ async function prepareWave(page, wave = 9) {
 async function clearWave(page) {
   // Use the production settlement path and its actual local save/rewards.
   await page.evaluate(async () => {
-    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
-    await clearWaveInstantFull();
+    const { completeWaveOnServer } = await import("/scr/systems/waveController.js");
+    // Inject a settled outcome in the fixture, not a production cheat helper.
+    window.autoTest.state.waveOutcome = "clear";
+    await completeWaveOnServer();
   });
 }
 
@@ -182,10 +184,11 @@ test("the late-wave roster and Cancel stay visible without stretching the canvas
   await prepareWave(page, 139);
   await page.locator("#startWaveBtn").click();
   await awaitBattle(page, 139);
-  await page.evaluate(async () => {
-    const { devState } = await import("/scr/systems/devState.js");
-    devState.DEV_PAUSE = true;
-  });
+  // Mimic a suspended tab in this test only: keep the preview frozen across
+  // the viewport assertions without adding any runtime pause switch.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", {
+    configurable: true, get: () => true,
+  }));
   await clearWave(page);
   const cards = page.locator("#wavePreviewList .wave-preview-item");
   expect(await cards.count()).toBeGreaterThan(8);

@@ -201,9 +201,18 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
-    const { clearWaveInstantFull, spawnWave } = await import("/scr/systems/waveController.js");
+    const { state } = await import("/scr/core/state.js");
+    const { completeWaveOnServer, spawnWave, cancelAutoPlay } = await import("/scr/systems/waveController.js");
+    // Isolate a completed combat outcome in the test, then exercise the real
+    // settlement, reward bank, next-wave and checkpoint logic. No debug mode.
+    cancelAutoPlay();
     for (let n = 0; n < 12; n++) {
-      await clearWaveInstantFull();
+      if (state.waveOutcome !== "active") throw new Error("Expected an active challenge wave");
+      state.waveOutcome = "clear";
+      await completeWaveOnServer();
+      if (state.wave !== n + 2 || !state.planning || state.settlementError) {
+        throw new Error("Challenge settlement did not advance to level " + (n + 2));
+      }
       if (n < 11) await spawnWave();
     }
   });
@@ -374,5 +383,81 @@ test("failed battlefield artwork still allows a playable fallback map", async ({
     return edge[3] === 255 && lane[3] === 255 && edge[0] !== lane[0];
   });
   expect(hasLane).toBe(true);
+  await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+});
+
+test("Prestige unlocks the compact 1x/2x field control in campaign and challenges, persisted across reload", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("tvz_prestige_fixture")) return;
+    localStorage.setItem("tvz_prestige_fixture", "1");
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 2, gacha_rules_version: 1, wave: 100, best_wave: 100, run_best_wave: 100,
+      prestige_level: 0, tower_inventory: { normal: 3 },
+    }));
+  });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.locator("#deployBtn").click();
+  const speed = page.locator("#battleSpeedBtn");
+  await expect(speed).toBeHidden();
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  // The compact layout exposes the profile in the footer instead of the
+  // desktop top navigation. Use whichever real control is visible.
+  await page.locator('.topnav [data-action=profile]:visible, .base-footer [data-action=profile]:visible').first().click();
+  await page.locator("#openPrestigeBtn").click();
+  await expect(page.locator("#confirmPrestigeBtn")).toBeEnabled();
+  await expect(page.locator("#prestigeConfirmPage")).toContainText("×2");
+  await page.locator("#confirmPrestigeBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(speed).toHaveText("×1");
+  await speed.click();
+  await expect(speed).toHaveText("×2");
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [844, 390], [280, 320]]) {
+    await page.setViewportSize({ width, height });
+    await expect(speed).toBeInViewport({ ratio: .99 });
+    await expect(page.locator("#game")).toBeInViewport({ ratio: .99 });
+    const board = await page.locator("#game").boundingBox();
+    expect(board.width / board.height).toBeCloseTo(400 / 775, 3);
+    expect(await page.evaluate(() => {
+      const root = document.scrollingElement;
+      return [root.scrollWidth, root.scrollHeight, scrollX, scrollY];
+    })).toEqual([width, height, 0, 0]);
+  }
+  await page.setViewportSize({ width: 820, height: 1024 });
+  await page.locator("#fieldReturn").click();
+  await page.locator("#openChallengeBtn").click();
+  await page.locator('[data-play="speedrun"]').click();
+  await expect(page.locator("body")).toHaveAttribute("data-mode", "challenge");
+  await expect(speed).toHaveText("×2");
+  await speed.click();
+  await expect(speed).toHaveText("×1");
+  await speed.click();
+  await expect(speed).toHaveText("×2");
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.locator("#deployBtn").click();
+  await expect(speed).toHaveText("×2");
+});
+
+test("production has no developer controls or diagnostic console even on the old debug URL", async ({ page, request }) => {
+  await page.goto("/?debug");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(page.locator("#debugConsoleToggle, #debugConsolePanel, #dev-wrapper")).toHaveCount(0);
+  for (const name of ["devState.js", "devTools.js", "debugConsole.js"]) {
+    expect((await request.get("/scr/systems/" + name)).status()).toBe(404);
+  }
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toBeVisible();
+  await expect(page.locator("#battleSpeedBtn")).toBeHidden();
   await expect(page.locator("#quickBuildBtn")).toBeEnabled();
 });

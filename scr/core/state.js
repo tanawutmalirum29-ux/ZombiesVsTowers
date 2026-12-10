@@ -12,7 +12,6 @@ export const SIMULATION_STEP = 1 / 60;
 // หมายเหตุ: ของเดิม money/diamonds เริ่มต้นที่ 9999999999999999999 (เกิน Number.MAX_SAFE_INTEGER
 // ของ JS ทำให้เลขคลาดเคลื่อนได้ทันที) ซึ่งดูเหมือนค่าทดสอบที่ลืมเอาออก — ดู AUDIT.md ข้อ 2
 // ปรับกลับเป็นค่าเริ่มต้นปกติตามที่ UI เดิมตั้งใจไว้ (100 เงิน / 0 เพชร)
-// ถ้าต้องการค่าเดิมไว้ทดสอบ เปลี่ยนสองบรรทัดนี้ได้เลย หรือใช้ dev tool "เพิ่มเงิน/เพชร" แทน
 function createField() {
   return {
     inBattle: false,
@@ -51,6 +50,7 @@ function createField() {
     wavePractice: false,
     spawnTimer: null,
     spawnQueue: [],
+    spawnCursor: 0,
     spawnElapsed: 0,
     lastWaveRewards: null,
     lastWaveDefeat: null,

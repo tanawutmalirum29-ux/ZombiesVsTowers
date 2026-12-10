@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout, useChallengeField } from "../scr/core/state.js";
-import { devState } from "../scr/systems/devState.js";
 import { recordPlayTime } from "../scr/core/playTime.js";
+import { playerData, setBattleSpeed } from "../scr/systems/playerData.js";
 
 // Reuse the shared in-memory storage when the full Node suite runs without test
 // isolation. This file can also run independently.
@@ -40,7 +40,6 @@ beforeEach(async t => {
     buildSlots: buildSlotLayout(), selectedTower: null, unrecordedPlayTime: 0,
     inBattle: true, modalOpen: false,
   });
-  Object.assign(devState, { DEV_PAUSE: false, GAME_SPEED: 1 });
   applyFullGameData(await api.getState({ restartWave: true }));
   resetWave();
   for (const slot of [0, 1]) applyFullGameData((await api.placeTower("normal", slot)).state);
@@ -214,8 +213,20 @@ test("continuous waves show their actual roster for three unscaled seconds and k
   assert.equal(state.autoPlay, true);
   assert.equal(starts, 0, "enabling during combat does not restart the current wave");
 
-  for (const speed of [1, 10]) {
-    devState.GAME_SPEED = speed;
+  const previousLevel = playerData.prestigeLevel, previousSpeed = playerData.settings.gameSpeed;
+  const earned = savedRow();
+  earned.prestige_level = 1;
+  localStorage.setItem("tvz_local_player", JSON.stringify(earned));
+  applyFullGameData(await api.getState());
+  const previousSave = localStorage.getItem("tvz_player");
+  t.after(() => {
+    playerData.prestigeLevel = previousLevel;
+    playerData.settings.gameSpeed = previousSpeed;
+    if (previousSave == null) localStorage.removeItem("tvz_player");
+    else localStorage.setItem("tvz_player", previousSave);
+  });
+  for (const speed of [1, 2]) {
+    assert.equal(setBattleSpeed(speed), true);
     const completed = state.wave;
     await completeWaveOnServer();
     const expectedEnemies = structuredClone(state.nextWavePreview);
@@ -270,7 +281,6 @@ test("menus, the base, hidden tabs and developer pause preserve the briefing tim
     [state, "modalOpen", true, false],
     [state, "inBattle", false, true],
     [document, "hidden", true, false],
-    [devState, "DEV_PAUSE", true, false],
   ]) {
     object[property] = paused;
     await tickAuto(5);

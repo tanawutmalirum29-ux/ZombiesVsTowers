@@ -5,7 +5,6 @@ import { drawTowerUnit, equippedTowerSkin, towerPort } from "../render/towerSkin
 import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
-import { devState } from "../systems/devState.js";
 import { emitSlowPulse, emitBarrier } from "../systems/relays.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
@@ -293,15 +292,13 @@ export class Tower {
 // Melee, ranged impact and every lightning hop share the same shield pool.
 export function hitTower(tower, damage, isCrit) {
   let hpDamage = damage;
-  if (!devState.DEV_TOWER_IMMORTAL) {
-    if (tower.barrier?.remaining > 0) {
-      const absorbed = Math.min(damage, tower.barrier.remaining);
-      tower.barrier.remaining -= absorbed;
-      hpDamage -= absorbed;
-      spawnDamage(tower.x, tower.y - 12, `โล่ −${Math.ceil(absorbed)}`, "shield");
-    }
-    tower.hp -= hpDamage;
+  if (tower.barrier?.remaining > 0) {
+    const absorbed = Math.min(damage, tower.barrier.remaining);
+    tower.barrier.remaining -= absorbed;
+    hpDamage -= absorbed;
+    spawnDamage(tower.x, tower.y - 12, `โล่ −${Math.ceil(absorbed)}`, "shield");
   }
+  tower.hp -= hpDamage;
   if (hpDamage > 0) spawnDamage(tower.x, tower.y, Math.floor(hpDamage), isCrit ? "zombieCrit" : "tower");
 }
 

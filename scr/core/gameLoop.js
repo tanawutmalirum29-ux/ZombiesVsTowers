@@ -1,7 +1,8 @@
 import { state, SIMULATION_STEP } from "./state.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
-import { devState } from "../systems/devState.js";
+import { getBattleSpeed } from "../systems/playerData.js";
+import { createFrameClock } from "./frameClock.js";
 import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
 export { updateProjectiles };
 import { drawZombiesLayer } from "../systems/zombieRuntime.js";
@@ -16,8 +17,17 @@ import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
 
 let nextHudUpdate = 0;
 
+// Capture clock methods before gameplay starts. The live loop never consumes
+// a writable developer multiplier or the externally supplied RAF timestamp.
+const monotonicNow = performance.now.bind(performance);
+const wallNow = Date.now.bind(Date);
+const fieldClock = createFrameClock();
+let clockField, lastFrameStamp, loopStarted = false;
+
 export function startGameLoop() {
-  state.lastTime = performance.now();
+  if (loopStarted) return;
+  loopStarted = true;
+  state.lastTime = monotonicNow();
   requestAnimationFrame(frame);
 }
 
@@ -74,6 +84,7 @@ function playFinalCollapse() {
   if (!duration) return;
   const poses = field.towers.map(tower => tower.destroying ? Object.create(tower) : tower);
   const started = performance.now();
+  const speed = getBattleSpeed();
   return new Promise(resolve => {
     let request, timeout;
     const finish = () => {
@@ -84,7 +95,7 @@ function playFinalCollapse() {
     };
     const draw = now => {
       if (state !== field || !field.inBattle || !field.isGameOver || field.modalOpen) return finish();
-      const elapsed = (now - started) / 1000;
+      const elapsed = (now - started) / 1000 * speed;
       poses.forEach((pose, i) => {
         if (remaining[i]) pose.destroyAnim = Math.max(0, remaining[i] - elapsed);
       });
@@ -92,7 +103,7 @@ function playFinalCollapse() {
       if (elapsed >= duration) finish();
       else request = requestAnimationFrame(draw);
     };
-    timeout = setTimeout(finish, duration * 1000 + 50);
+    timeout = setTimeout(finish, duration * 1000 / speed + 50);
     document.addEventListener("visibilitychange", finish, { once: true });
     request = requestAnimationFrame(draw);
   });
@@ -118,7 +129,8 @@ function trackCombatProgress() {
 // Both normal and accelerated play execute exactly the same 1/60-second combat steps.
 export function advanceBattleSimulation(elapsed) {
   if (state.planning || state.waveStarting || state.waveCompleting || state.isGameOver || state.waveOutcome !== "active") return 0;
-  const seconds = Math.max(0, Math.min(elapsed, .1));
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return 0;
+  const seconds = Math.min(elapsed, .1);
   recordPlayTime(seconds);
   const deadline = state.challengeSession?.waveDeadline;
   state.waveTimeLeft = deadline == null ? null : Math.max(0, deadline - state.totalPlayTime);
@@ -126,9 +138,11 @@ export function advanceBattleSimulation(elapsed) {
     failWave(undefined, { reason: "timeout" });
     return 0;
   }
-  state.simulationAccumulator += seconds * devState.GAME_SPEED;
-  let simulated = 0;
-  while (state.simulationAccumulator + 1e-9 >= SIMULATION_STEP) {
+  // Never accept a large preloaded accumulator as elapsed combat time.
+  const remainder = state.simulationAccumulator;
+  state.simulationAccumulator = (Number.isFinite(remainder) && remainder >= 0 && remainder < SIMULATION_STEP ? remainder : 0) + seconds * getBattleSpeed();
+  let simulated = 0, ticks = 0;
+  while (state.simulationAccumulator + 1e-9 >= SIMULATION_STEP && ticks++ < 12) {
     state.simulationAccumulator = Math.max(0, state.simulationAccumulator - SIMULATION_STEP);
     state.waveElapsed += SIMULATION_STEP;
     advanceSpawns(SIMULATION_STEP);
@@ -147,18 +161,24 @@ export function advanceBattleSimulation(elapsed) {
   return simulated;
 }
 
-function frame(time) {
+function frame() {
   requestAnimationFrame(frame);
-  const elapsed = Math.max(0, (time - state.lastTime) / 1000);
-  state.lastTime = time;
-  if (!state.inBattle || document.hidden || state.modalOpen || devState.DEV_PAUSE || state.isGameOver) return;
+  const time = monotonicNow();
+  const paused = !state.inBattle || document.hidden || state.modalOpen || state.isGameOver;
+  // Switching fields, closing menus, a visibility change or settlement
+  // resets the baseline rather than spending time while the game was paused.
+  if (state !== clockField || state.lastTime !== lastFrameStamp || paused) fieldClock.reset();
+  clockField = state;
+  state.lastTime = lastFrameStamp = time;
+  const elapsed = fieldClock.sample(time, wallNow());
+  if (paused) return;
   advanceAutoPlay(elapsed);
   const { canvas, ctx } = canvasRef;
   const dt = advanceBattleSimulation(elapsed);
   // The final kill settles the wave immediately. Its visual tail can finish
   // on the field during the reward/briefing without ticking combat again.
   if (!dt && (state.planning || state.waveOutcome === "clear")) {
-    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * devState.GAME_SPEED);
+    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * getBattleSpeed());
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();

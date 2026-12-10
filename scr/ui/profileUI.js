@@ -76,7 +76,7 @@ export function createProfilePage() {
           <h2 class="profile-section-title" id="profileRanksTitle">อันดับและความก้าวหน้า</h2>
           <div class="profile-links">
             ${profileLink("openLeaderboardBtn", "rank", "กระดานผู้นำ")}
-            ${profileLink("openPrestigeBtn", "shield", "Prestige", 'ระดับ <b id="profilePrestige"></b>')}
+            ${profileLink("openPrestigeBtn", "shield", "เกิดใหม่ (Prestige)", 'ระดับ <b id="profilePrestige"></b>')}
           </div>
         </section>
       </div>
@@ -273,6 +273,10 @@ async function openPrestigePopup() {
   let info;
   try {
     info = await api.getPrestige();
+    if (state.settlementError || state.waveStarting || state.waveCompleting) {
+      info.canPrestige = false;
+      info.blockedReason = "จัดการผลเวฟปัจจุบันให้เสร็จก่อน";
+    }
   } catch (err) {
     showToast(err.message, "#ffc575");
     return;
@@ -288,20 +292,22 @@ async function openPrestigePopup() {
   const pct = Math.round((info.moneyMultiplier - 1) * 100);
   overlay.innerHTML = `
     <div class="panel prestige-panel">
-      <h2>${icon("rank")} Prestige</h2>
+      <h2>${icon("rank")} เกิดใหม่ (Prestige)</h2>
       <p>เกิดใหม่เพื่อเริ่มรอบการเล่นใหม่ พร้อมโบนัสถาวร</p>
       <div class="prestige-summary">
         <div>Prestige ปัจจุบัน <strong>${info.prestigeLevel}</strong></div>
         <div>โบนัสเงิน <strong class="credit">${icon("coin")} +${pct}%</strong></div>
         <div>เวฟสูงสุดรอบนี้ <strong>${info.runBestWave} / ${info.requiredBestWave}</strong></div>
+        <div>ความเร็วในสนาม <strong>${info.maxBattleSpeed === 2 ? "×1 / ×2" : "×1 → ×2 เมื่อเกิดใหม่ครั้งแรก"}</strong></div>
       </div>
       <div class="prestige-warning">
         เริ่มที่เวฟ 1 ด้วย ${currencyAmount("money", 100, true)}<br>
-        ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร สกิน และสถิติสูงสุดตลอดชีพ
+        ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร สกิน และสถิติสูงสุดตลอดชีพ<br>
+        ความเร็ว ×2 ใช้ได้ทั้งแคมเปญและท้าทาย ไม่เร่งเวลาภารกิจหรือเวลาพรีวิว
       </div>
       <div class="button-group">
         <button class="btn-primary" id="confirmPrestigeBtn" ${info.canPrestige ? "" : "disabled"}>
-          ${info.canPrestige ? "ยืนยันเกิดใหม่" : `ปลดล็อกเมื่อรอบนี้ถึงเวฟ ${info.requiredBestWave}`}
+          ${info.canPrestige ? "ยืนยันเกิดใหม่" : info.blockedReason || `ปลดล็อกเมื่อรอบนี้ถึงเวฟ ${info.requiredBestWave}`}
         </button>
         <button class="btn-secondary" id="cancelPrestigeBtn">ยกเลิก</button>
       </div>
@@ -315,13 +321,14 @@ async function openPrestigePopup() {
     confirm.addEventListener("click", async () => {
       confirm.disabled = true;
       try {
+        if (state.settlementError || state.waveStarting || state.waveCompleting) throw new Error("จัดการผลเวฟปัจจุบันให้เสร็จก่อน");
         const result = await api.prestige();
         applyFullGameData(result.state);
         resetWave();
         saveGame();
         overlay.remove();
         closeProfilePage();
-        showToast(`Prestige ${result.prestigeLevel} สำเร็จ — โบนัสเงิน +${Math.round((result.moneyMultiplier - 1) * 100)}%`);
+        showToast(result.prestigeLevel === 1 ? "เกิดใหม่สำเร็จ · ปลดล็อกความเร็ว ×1 / ×2 ในสนาม" : `Prestige ${result.prestigeLevel} สำเร็จ — โบนัสเงิน +${Math.round((result.moneyMultiplier - 1) * 100)}%`);
       } catch (err) {
         confirm.disabled = false;
         showToast(err.message, "#ffc575");

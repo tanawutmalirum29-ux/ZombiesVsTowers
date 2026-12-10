@@ -3,8 +3,7 @@ import { state } from "../core/state.js";
 import { canvasRef } from "../core/canvasRef.js";
 import { playerData, savePlayerData } from "./playerData.js";
 import { updateUI } from "../ui/hud.js";
-import { spawnDamage, addExp } from "./damageSystem.js";
-import { calcExpFromReward } from "./waveScaling.js";
+import { spawnDamage } from "./damageSystem.js";
 import { showFieldLoot } from "../ui/fieldLoot.js";
 import { api } from "./api.js";
 import { playSFX } from "./soundSystem.js";
@@ -45,19 +44,6 @@ async function creditRealKill(z) {
   updateUI();
 }
 
-// ซอมบี้ที่มาจาก dev tool (ไม่มี groupIndex เพราะไม่ได้ผูกกับ active_wave จริงบน server)
-// ให้คงพฤติกรรมเดิมไว้ (คำนวณ/โชว์เฉพาะฝั่ง client) เพราะเป็นแค่เครื่องมือทดสอบ ไม่ใช่เศรษฐกิจจริง
-function creditDevOnlyKill(z) {
-  state.money += z.reward;
-  state.confirmedMoney = state.money;
-  playerData.totalMoneyEarned += z.reward;
-
-  const expGain = calcExpFromReward(z.reward, z.isBoss);
-  addExp(expGain);
-  showFieldLoot(z.x, z.y, z.reward, 0);
-  spawnDamage(z.x, z.y - 22, `+${expGain} EXP`, "exp");
-}
-
 export function drawZombiesLayer() {
   const { ctx } = canvasRef;
   const living = state.zombies.filter(z => !z.dead && z.hp > 0).sort((a, b) => a.y - b.y);
@@ -80,9 +66,12 @@ export function resolveZombieDeaths() {
     addZombieDeath(state.effects.zombieDeaths, z, type, equippedZombieSkin(type));
     playSFX(z.isBoss ? "boss" : "death");
     spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
-    state.totalZombiesKilled++;
-    if (z.groupIndex !== null && z.groupIndex !== undefined) creditRealKill(z);
-    else creditDevOnlyKill(z);
+    // Only an enemy issued by the current wave is eligible for kill credit.
+    // Art previews and unregistered instances have no economy side effects.
+    if (Number.isInteger(z.groupIndex) && z.groupIndex >= 0) {
+      state.totalZombiesKilled++;
+      creditRealKill(z);
+    }
   }
   if (changed) updateUI();
 }

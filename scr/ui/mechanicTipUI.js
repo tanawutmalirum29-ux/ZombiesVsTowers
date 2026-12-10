@@ -2,9 +2,8 @@
 // ROADMAP.md หัวข้อ 4 เฟซ 2 — สอนกลไกสำคัญ (อากาศ/เกราะ) ตอนเจอครั้งแรก
 //
 // ผูกกับ scr/data/waveConfig.js ตรง unlockWave ของ `air_melee` (12) กับ `armored_ground` (18) ตรงตามที่
-// ROADMAP.md ระบุ — เช็คด้วย `state.wave >= unlockWave` แทน `===` เผื่อกรณี dev tool กระโดดข้ามเวฟนั้นไปเลย
-// (scr/systems/devTools.js มีปุ่มตั้งเวฟตรงๆ ได้) ยังอยากให้เห็น tip อย่างน้อยครั้งแรกที่ไปถึง/เกิน ไม่ใช่พลาด
-// ไปเฉยๆ เพราะกระโดดข้ามจุดพอดี
+// ตรวจ state.wave >= unlockWave เพื่อให้เซฟเก่าที่ผ่านจุดปลดล็อกแล้ว
+// ยังได้รับบทเรียนที่ไม่เคยเห็น โดยไม่ต้องย้อนกลับไปเวฟเดิม
 //
 // Tips also appear during untimed preparation. The dialog manager pauses combat
 // while a tip or any other modal is open.
@@ -32,7 +31,7 @@ const TIPS = [
   },
 ];
 
-let queue = []; // เผื่อสองเงื่อนไขมาถึงพร้อมกันในเฟรมเดียว (เช่น dev tool กระโดดข้าม 12 ไป 20 ทีเดียว) โชว์ทีละอัน
+let queue = []; // ถ้าเปิดเซฟเก่าที่ถึงสองเงื่อนไขพร้อมกัน ให้แสดงบทเรียนทีละอัน
 let showing = false;
 
 function hasSeenTip(flagKey) {

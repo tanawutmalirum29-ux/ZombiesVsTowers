@@ -205,7 +205,19 @@ async function deployStarter() {
   await api.placeTower("normal", 0);
 }
 
+function withSpawnTestDOM(t) {
+  const previousDocument = globalThis.document;
+  if (!previousDocument) {
+    const toast = { style: { setProperty() {} }, classList: { add() {}, remove() {} },
+      textContent: "", insertAdjacentHTML() {} };
+    globalThis.document = { getElementById: () => toast };
+    t.after(() => { delete globalThis.document; });
+  }
+  t.mock.method(globalThis, "setTimeout", callback => { callback(); return 0; });
+}
+
 test("scout waves, the first boss and long queues use the live wave settings", async t => {
+  withSpawnTestDOM(t);
   const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME } = await import("../scr/systems/waveGenerator.js");
   const { advanceSpawns, spawnWave, resetWave } = await import("../scr/systems/waveController.js");
   t.mock.method(Math, "random", () => 0.999);
@@ -223,19 +235,134 @@ test("scout waves, the first boss and long queues use the live wave settings", a
     assert.equal(schedule[0].at, 0);
     if (wave >= 100) assert.equal(schedule.find(entry => entry.enemy.isBoss).at, 10);
     assert.ok(schedule.at(-1).at <= LAST_SPAWN_TIME);
-    assert.ok(schedule.every((entry, i) => !i || schedule[i - 1].at < entry.at));
+    assert.ok(schedule.every((entry, i) => !i || schedule[i - 1].at <= entry.at));
+    const releases = new Map();
+    for (const entry of schedule) releases.set(entry.at, (releases.get(entry.at) || 0) + 1);
+    assert.ok([...releases.values()].every(n => n >= 1 && n <= 5));
     for (const [groupIndex, enemy] of enemies.entries()) {
       assert.equal(schedule.filter(entry => entry.groupIndex === groupIndex).length, enemy.count);
     }
   }
   for (const step of [1 / 60, 0.2]) {
     seedRow({ wave: 180, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+    applyFullGameData(await api.getState());
     resetWave();
     await spawnWave();
+    assert.equal(state.waveOutcome, "active");
+    assert.ok(state.zombiesTotalThisWave > 0);
     for (let i = 0; i < Math.round(LAST_SPAWN_TIME / step); i++) advanceSpawns(step);
     assert.equal(state.zombiesPendingSpawn, 0);
     assert.equal(state.zombies.length, state.zombiesTotalThisWave);
   }
+});
+
+test("random spawn batches preserve exact issued counts, fixed boss ticks and deadlines in every mode", async t => {
+  const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME, MAX_SPAWN_BATCH } =
+    await import("../scr/systems/waveGenerator.js");
+  const { SIMULATION_STEP } = await import("../scr/core/state.js");
+  let random = () => .999999;
+  t.mock.method(Math, "random", () => random());
+  let sawSizes = new Set();
+  function check(wave, enemies, limit = LAST_SPAWN_TIME) {
+    const snapshot = JSON.stringify(enemies);
+    const queue = buildSpawnSchedule(wave, enemies, limit);
+    assert.equal(queue.length, enemies.reduce((n, e) => n + e.count, 0));
+    const counts = Array(enemies.length).fill(0), releases = new Map();
+    for (let i = 0; i < queue.length; i++) {
+      const { enemy, groupIndex, at } = queue[i];
+      assert.equal(enemy, enemies[groupIndex], "keep original reward group and stats");
+      counts[groupIndex]++;
+      assert.ok(Number.isFinite(at) && at >= 0 && at <= limit + 1e-9);
+      assert.ok(i === 0 || queue[i - 1].at <= at, "sorted queue");
+      const tick = Math.round(at / SIMULATION_STEP);
+      assert.ok(Math.abs(at - tick * SIMULATION_STEP) < 1e-9);
+      releases.set(tick, (releases.get(tick) || 0) + 1);
+      if (enemy.spawnAt != null) assert.equal(at, enemy.spawnAt);
+    }
+    assert.deepEqual(counts, enemies.map(e => e.count));
+    for (const size of releases.values()) {
+      assert.ok(size >= 1 && size <= MAX_SPAWN_BATCH, "one release never exceeds five");
+      sawSizes.add(size);
+    }
+    assert.equal(JSON.stringify(enemies), snapshot, "no mutation of issued roster");
+    return queue;
+  }
+  const tiny = [{ key: "ground_melee", count: 7 }];
+  assert.deepEqual(check(1, []), []);
+  assert.equal(check(1, tiny).filter(e => e.at === 0).length, 5);
+  assert.equal(check(1, [{ ...tiny[0], count: 2 }]).filter(e => e.at === 0).length, 2);
+  random = () => 0;
+  assert.equal(check(1, tiny).filter(e => e.at === 0).length, 1);
+  for (let seed = 1; seed <= 40; seed++) {
+    let n = seed;
+    random = () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296);
+    for (const wave of [1,5,8,10,29,30,99,100,139,140,180,300,1000000]) {
+      check(wave, generateWave(wave).enemies);
+      for (const id of ["one_tower", "no_upgrade", "speedrun"]) {
+        const mission = getChallengeDefinition(id, wave);
+        check(wave, generateChallengeWave(mission, wave), mission.timeLimitSeconds == null
+          ? LAST_SPAWN_TIME : mission.timeLimitSeconds - 10);
+      }
+    }
+  }
+  assert.deepEqual([...sawSizes].sort(), [1,2,3,4,5]);
+  assert.throws(() => buildSpawnSchedule(1, [{ count: -1 }]), RangeError);
+  assert.throws(() => buildSpawnSchedule(1, [{ count: 1.5 }]), RangeError);
+});
+
+test("live grouped spawn cursor never repeats enemies after pending-count drift, reset or a large tick", async t => {
+  withSpawnTestDOM(t);
+  const { advanceSpawns, spawnWave, resetWave, cancelWaveSpawns } =
+    await import("../scr/systems/waveController.js");
+  const { SIMULATION_STEP } = await import("../scr/core/state.js");
+  t.mock.method(Math, "random", () => .999);
+  seedRow({ wave: 100, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+  applyFullGameData(await api.getState());
+  resetWave();
+  await spawnWave();
+  assert.equal(state.waveOutcome, "active");
+  const queue = state.spawnQueue.slice();
+  const total = queue.length;
+  const expected = queue.map(e => [e.groupIndex, e.enemy.key]);
+  assert.ok(total > 5);
+  assert.equal(total, state.zombiesTotalThisWave);
+  advanceSpawns(SIMULATION_STEP);
+  const first = state.zombies.length;
+  assert.ok(first >= 1 && first <= 5);
+  // Stale UI counters must never rewind the independently consumed queue.
+  state.zombiesPendingSpawn = total;
+  advanceSpawns(SIMULATION_STEP);
+  assert.equal(state.zombies.length, first);
+  assert.equal(state.zombiesPendingSpawn, total - first);
+  advanceSpawns(NaN);
+  advanceSpawns(-1);
+  assert.equal(state.zombies.length, first);
+  advanceSpawns(60);
+  assert.equal(state.spawnCursor, total);
+  assert.equal(state.zombiesPendingSpawn, 0);
+  assert.equal(state.spawnQueue.length, 0);
+  assert.deepEqual(state.zombies.map(z => [z.groupIndex, z.subtype]), expected);
+  assert.equal(new Set(state.zombies).size, total);
+  advanceSpawns(60);
+  assert.equal(state.zombies.length, total);
+  await api.failWave();
+  resetWave();
+  await spawnWave();
+  assert.equal(state.spawnCursor, 0);
+  advanceSpawns(SIMULATION_STEP);
+  const released = state.zombies.length;
+  cancelWaveSpawns();
+  advanceSpawns(60);
+  assert.equal(state.zombies.length, released);
+  assert.equal(state.zombiesPendingSpawn, 0);
+  await api.failWave();
+  resetWave();
+  await spawnWave();
+  advanceSpawns(60);
+  assert.equal(state.zombies.length, total);
+  assert.equal(state.zombies.filter(z => z.isBoss).length, 1);
+  await api.failWave();
+  resetWave();
 });
 
 test("enemy HP grows smoothly and late damage rises without restoring the old relief cliff", async () => {
@@ -561,6 +688,87 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   await api.startWave();
   await api.completeWave();
   assert.equal((await api.getPrestige()).canPrestige, true);
+});
+
+test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with legacy saves and reloads", async t => {
+  // Applying a high-wave save legitimately notifies achievements in the real
+  // client. Provide the same minimal toast DOM used by controller tests.
+  const previousDocument = globalThis.document;
+  if (!previousDocument) {
+    const toast = { style: { setProperty() {} }, classList: { add() {}, remove() {} },
+      textContent: "", insertAdjacentHTML() {} };
+    globalThis.document = { getElementById: () => toast };
+    t.after(() => { delete globalThis.document; });
+  }
+  t.mock.method(globalThis, "setTimeout", callback => { callback(); return 0; });
+  const profile = await import("../scr/systems/playerData.js");
+  const { maxBattleSpeed, getBattleSpeed, setBattleSpeed, loadPlayerData } = profile;
+  seedRow({ wave: 99, run_best_wave: 99, best_wave: 99 });
+  applyFullGameData(await api.getState());
+  profile.playerData.settings.gameSpeed = 2;
+  profile.playerData.prestigeLevel = 99;
+  assert.equal(maxBattleSpeed(), 1);
+  assert.equal(getBattleSpeed(), 1);
+  profile.playerData.settings.gameSpeed = 1;
+  assert.equal(setBattleSpeed(2), false);
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige());
+  await deployStarter();
+  await api.startWave();
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await api.completeWave();
+  assert.equal((await api.getPrestige()).canPrestige, true);
+  await api.startWave();
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige(), /เวฟ/);
+  await api.failWave();
+  const first = await api.prestige();
+  applyFullGameData(first.state);
+  assert.equal(first.state.wave, 1);
+  assert.equal(first.state.playerData.prestigeLevel, 1);
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(getBattleSpeed(), 1);
+  assert.equal(setBattleSpeed(2), true);
+  assert.equal(setBattleSpeed(3), false);
+  assert.equal(getBattleSpeed(), 2);
+  for (const invalid of [0, -1, 1.5, 3, Infinity, NaN, "2"]) {
+    assert.equal(setBattleSpeed(invalid), false);
+    profile.playerData.settings.gameSpeed = invalid;
+    assert.equal(getBattleSpeed(), 1);
+  }
+  assert.equal(setBattleSpeed(2), true);
+  applyFullGameData(await api.getState());
+  assert.equal(getBattleSpeed(), 2);
+  loadPlayerData();
+  assert.equal(getBattleSpeed(), 2);
+  applyFullGameData((await api.startChallenge("speedrun")).state);
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(getBattleSpeed(), 2);
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige());
+  assert.equal(setBattleSpeed(1), true);
+  assert.equal(setBattleSpeed(2), true);
+  applyFullGameData((await api.exitChallenge()).state);
+  assert.equal(getBattleSpeed(), 2);
+  seedRow({ wave: 1, best_wave: 120, prestige_level: 5, run_best_wave: 1 });
+  applyFullGameData(await api.getState());
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(setBattleSpeed(4), false);
+  // Mirror recovery keeps current-run eligibility independent of lifetime best.
+  seedRow({ wave: 100, best_wave: 120, prestige_level: 1, run_best_wave: 100 });
+  const snapshot = await api.getState();
+  saved.set("tvz_fullsave", JSON.stringify(snapshot));
+  saved.delete("tvz_local_player");
+  assert.equal((await api.getPrestige()).canPrestige, true);
+  seedRow({ wave: 1, best_wave: 120, prestige_level: 0, run_best_wave: 1 });
+  applyFullGameData(await api.getState());
+  assert.equal(getBattleSpeed(), 1, "restoring an unprestiged save cannot keep 2x");
+  assert.equal(profile.playerData.settings.gameSpeed, 1);
+  for (const malformed of [-1, 1.5, "Infinity"]) {
+    seedRow({ wave: 1, prestige_level: malformed });
+    applyFullGameData(await api.getState());
+    assert.equal(maxBattleSpeed(), 1);
+  }
 });
 
 // Encode total EXP in the same level + remainder format used by released saves.

@@ -532,10 +532,10 @@ test("campaign survival has no deadline and an all-down defeat retries the same 
   await page.locator("#autoPlayBtn").click();
   const result = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
-    const { devState } = await import("/scr/systems/devState.js");
     const { advanceBattleSimulation } = await import("/scr/core/gameLoop.js");
     const { advanceSpawns } = await import("/scr/systems/waveController.js");
-    devState.DEV_PAUSE = true;
+    // Suspend live RAF updates only in this test; manual ticks remain deterministic.
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     advanceSpawns(60);
     state.zombies.forEach(z => { z.update = () => {}; });
     state.towers.forEach(t => { t.update = () => {}; });
@@ -579,10 +579,10 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
   await page.locator("#startWaveBtn").click();
   const pulse = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
-    const { devState } = await import("/scr/systems/devState.js");
     const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
     const { updateUI } = await import("/scr/ui/hud.js");
-    devState.DEV_PAUSE = true;
+    // Suspend live RAF updates only in this test; manual ticks remain deterministic.
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     state.zombies.forEach(z => { z.update = () => {}; });
     const [fallen, injured, healer] = state.towers;
     Object.assign(fallen, { hp: fallen.maxHp * .4, dead: true, destroying: false, waitingRespawn: false, respawnProgress: .4, rebuildAssistUsed: 0 });
@@ -645,7 +645,8 @@ test("a failed result mirror exposes a retry button without paying the clear twi
   await page.locator("#autoPlayBtn").click();
   const committed = await page.evaluate(async () => {
     const { api } = await import("/scr/systems/api.js");
-    const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");
+    const { completeWaveOnServer } = await import("/scr/systems/waveController.js");
+    const { state } = await import("/scr/core/state.js");
     const write = Storage.prototype.setItem;
     let failMirror = true;
     Storage.prototype.setItem = function (key, value) {
@@ -658,7 +659,8 @@ test("a failed result mirror exposes a retry button without paying the clear twi
     const complete = api.completeWave;
     window.settlementCalls = 0;
     api.completeWave = async () => { window.settlementCalls++; return complete(); };
-    await clearWaveInstantFull();
+    state.waveOutcome = "clear";
+    await completeWaveOnServer();
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
     return { money: row.money, wave: row.wave };
   });

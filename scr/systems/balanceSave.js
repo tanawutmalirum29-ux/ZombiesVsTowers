@@ -23,7 +23,7 @@ function rowFromMirror(data) {
     wave: data.wave, best_wave: p.bestWave, level: p.level, exp: p.exp, total_money_earned: p.totalMoneyEarned,
     tower_inventory: data.towerInventory, placed_towers: data.placedTowers,
     total_play_time: data.totalPlayTime, total_zombies_killed: data.totalZombiesKilled,
-    prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, supply_points: p.supplyPoints,
+    prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, run_best_wave: p.runBestWave, supply_points: p.supplyPoints,
     first_diamond_used: p.firstDiamondUsed, air_supply_swap: p.airSupplySwap,
     gacha_rules_version: p.gachaRulesVersion, retired_gacha: p.retiredGacha,
     challenge_best: p.challengeBest, challenge_progress: p.challengeProgress,

@@ -8,7 +8,6 @@ import { ZombieBullet, ZombieLightning } from "../scr/entities/ZombieProjectiles
 import { ZOMBIE_ART } from "../scr/render/zombieMotion.js";
 import { zombieTypeOf } from "../scr/render/zombieSkins/index.js";
 import { getZombieAttackClip, loadZombieAttackManifest, zombieAttackSockets } from "../scr/render/zombieAttacks.js";
-import { devState } from "../scr/systems/devState.js";
 import { playerData } from "../scr/systems/playerData.js";
 
 const manifest = JSON.parse(await readFile(new URL("../assets/art/zombie-attacks/manifest.json", import.meta.url)));
@@ -73,7 +72,6 @@ describe("manifest-driven zombie attacks", () => {
     state.effects.damage = [];
     state.effects.particles = [];
     state.effects.rings = [];
-    devState.DEV_TOWER_IMMORTAL = false;
     playerData.zombieSkin.equipped = {};
   });
 
@@ -353,17 +351,28 @@ describe("manifest-driven zombie attacks", () => {
     assert.deepEqual([target.hp, second.hp, third.hp], [HEALTH - DAMAGE, HEALTH - DAMAGE / 2, HEALTH - DAMAGE / 2]);
   });
 
-  test("tower immortality is preserved for hit, projectile impact and discharge", () => {
-    devState.DEV_TOWER_IMMORTAL = true;
-    try {
-      for (const type of ["ground_melee", "ground_ranged", "ground_lightning"]) {
-        state.zombieProjectiles = [];
-        const { zombie, target, clip } = encounter(type);
-        zombie.update(20 / clip.fps + .001);
-        for (const shot of state.zombieProjectiles) shot.update(1);
-        assert.equal(target.hp, HEALTH, type);
-      }
-    } finally { devState.DEV_TOWER_IMMORTAL = false; }
+  test("all three enemy attack paths always apply their ordinary damage", () => {
+    for (const type of ["ground_melee", "ground_ranged", "ground_lightning"]) {
+      state.zombieProjectiles = [];
+      const { zombie, target, clip } = encounter(type);
+      zombie.update(20 / clip.fps + .001);
+      for (const shot of state.zombieProjectiles) shot.update(1);
+      assert.equal(target.hp, HEALTH - DAMAGE, type);
+    }
+  });
+
+  test("a non-wave enemy has death visuals but cannot grant currency, EXP or kill credit", async () => {
+    const { resolveZombieDeaths } = await import("../scr/systems/zombieRuntime.js");
+    const { zombie } = encounter("ground_melee");
+    assert.equal(zombie.groupIndex, null);
+    state.zombies = [zombie];
+    state.effects.zombieDeaths = [];
+    const before = [state.money, state.diamonds, state.totalZombiesKilled, playerData.exp, playerData.totalMoneyEarned];
+    zombie.hp = 0;
+    resolveZombieDeaths();
+    assert.equal(state.zombies.length, 0);
+    assert.equal(state.effects.zombieDeaths.length, 1);
+    assert.deepEqual([state.money, state.diamonds, state.totalZombiesKilled, playerData.exp, playerData.totalMoneyEarned], before);
   });
 
   test("the original melee, bullet and lightning critical damage multipliers are retained", t => {
