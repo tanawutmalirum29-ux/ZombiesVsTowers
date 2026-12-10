@@ -10,6 +10,7 @@ test("every zombie and equipped skin draws the complete death clip, mirrored and
       await import("/scr/render/zombieDeaths.js");
     const { HAS_DEATH_48 } = await import("/scr/render/zombieDeathAssets.js");
     const problems = [];
+    if (!HAS_DEATH_48) problems.push("Published 48-frame atlases must be enabled");
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 96;
     const ctx = canvas.getContext("2d");
@@ -24,12 +25,12 @@ test("every zombie and equipped skin draws the complete death clip, mirrored and
       const sheet = zombieDeathSheet(type, skin);
       await sheet.ready;
       const clip = sheet.clip;
-      columns = clip.columns;
-      if (!clip || clip.frames !== (HAS_DEATH_48 ? 48 : 20) ||
+      if (!clip || clip.frames !== 48 || clip.contact !== 30 ||
         sheet.image?.width !== clip.columns * DEATH_TILE ||
         sheet.image.height !== Math.ceil(clip.frames/clip.columns) * DEATH_TILE) {
         problems.push(type + "/" + skin); continue;
       }
+      columns = clip.columns;
       const list = [];
       addZombieDeath(list, { x: 47, y: 42, moveType: enemy.type, aimAngle: Math.PI }, type, skin);
       const pictures = new Set();
@@ -46,14 +47,15 @@ test("every zombie and equipped skin draws the complete death clip, mirrored and
       }
       // The native bake checks every pre-contact cel. At reduced display
       // size a few final subpixel settling frames may look identical.
-      if (pictures.size < (HAS_DEATH_48 ? 40 : 20)) problems.push([type,skin,pictures.size]);
+      if (pictures.size < 40) problems.push([type,skin,pictures.size]);
     }
     return problems;
   });
   expect(issues).toEqual([]);
 });
 
-test("the last kill earns credit once and finishes falling during the briefing", async ({ page }) => {
+test("the last kill earns credit once, finishes falling, and autoplay starts the next wave", async ({ page }) => {
+  test.slow();
   await page.goto("/");
   await page.locator("#deployBtn").click();
   await page.evaluate(async () => {
@@ -68,10 +70,23 @@ test("the last kill earns credit once and finishes falling during the briefing",
     const sheet = zombieDeathSheet("ground_melee", "Songkran");
     await sheet.ready;
     await spawnWave();
+    state.autoPlay = true;
     const z = new Zombie("ground", 12, 30, 5, 1, false, "melee", 0, 0, 0, "ground_melee");
     Object.assign(z, { x: 120, y: 260, hp: 0 });
     Object.assign(state, { spawnQueue: [], zombiesPendingSpawn: 0, zombiesTotalThisWave: 1, zombies: [z] });
-    const report = window.deathReport = { credits: 0, duringBriefing: [], revived: false };
+    const report = window.deathReport = { credits: 0, duringBriefing: [], revived: false, settledAt: null, nextStartAt: null, finishedAt: null };
+    const realComplete = api.completeWave.bind(api);
+    api.completeWave = async (...args) => {
+      const result = await realComplete(...args);
+      report.settledAt = performance.now();
+      return result;
+    };
+    const realStart = api.startWave.bind(api);
+    api.startWave = (...args) => {
+      report.nextStartAt = performance.now();
+      report.finishedAt = state.effects.zombieDeaths.length;
+      return realStart(...args);
+    };
     const realKill = api.killZombie.bind(api);
     api.killZombie = (...args) => { report.credits++; return realKill(...args); };
     const ctx = document.querySelector("#game").getContext("2d"), draw = ctx.drawImage.bind(ctx);
@@ -88,6 +103,13 @@ test("the last kill earns credit once and finishes falling during the briefing",
   const { credits, revived } = await page.evaluate(() => window.deathReport);
   expect(credits).toBe(1);
   expect(revived).toBe(false);
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return [state.wave, state.waveOutcome];
+  }), { timeout: 10000 }).toEqual([2, "active"]);
+  const report = await page.evaluate(() => window.deathReport);
+  expect(report.nextStartAt - report.settledAt).toBeGreaterThanOrEqual(2950);
+  expect(report.finishedAt).toBe(0);
 });
 
 
