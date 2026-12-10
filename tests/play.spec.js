@@ -303,13 +303,31 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
   await expect(page.locator(".forge-wallet .currency-value")).toHaveText("0");
   await page.locator("#closeWorkshop").click();
   await page.locator("#deployBtn").click();
-  for (const [slot, name] of [[0, "Pulse Relay"], [1, "Barrier Relay"]]) {
+  const relays = [[0, "Pulse Relay", "pulse_relay"], [1, "Barrier Relay", "barrier_relay"]];
+  const savedPlacement = (slot, type) => page.evaluate(({ slot, type }) => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return row.placed_towers.some(t => t.slotIndex === slot && t.type === type && t.level === 1);
+  }, { slot, type });
+  for (const [slot, name, type] of relays) {
     await selectSlot(page, slot);
+    await expect(page.locator("#towerPopup")).toBeVisible();
     await page.locator("#towerList button").filter({ hasText: name }).click();
+    // The click only starts the queued save. Wait for the actual committed
+    // placement and reconciled UI before selecting another cell or reloading.
+    await expect.poll(() => savedPlacement(slot, type)).toBe(true);
+    await expect(page.locator("#towerPopup")).toBeHidden();
+    await expect(page.locator("#fieldSlotKeys button").nth(slot)).toHaveAccessibleName(new RegExp(name));
   }
   await page.reload();
   await page.locator("#deployBtn").click();
+  await expect(page.locator("#game")).toBeVisible();
+  for (const [slot, name, type] of relays) {
+    await expect.poll(() => savedPlacement(slot, type)).toBe(true);
+    await expect(page.locator("#fieldSlotKeys button").nth(slot)).toHaveAccessibleName(new RegExp(name));
+  }
   await selectSlot(page, 0);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
+  await expect(page.locator("#inspectTitle")).toContainText("Pulse Relay");
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1");
   await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 30%");
   // Deterministically reproduce a save that is still pending when the player
@@ -332,6 +350,7 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
   await page.locator("#popupCloseBtn").click();
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await selectSlot(page, 1);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
   await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await page.evaluate(() => window.relayUpgradeGate.release());
   // Wait for the actual committed upgrade to be reconciled into the game,
@@ -340,6 +359,7 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
     const { state } = await import("/scr/core/state.js");
     return state.towers.find(t => t.slot.index === 0)?.level;
   })).toBe(2);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
   await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await expect(page.locator("#inspectStats")).toContainText("สูงสุด 40 ต่อป้อม");
   await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
