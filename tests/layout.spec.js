@@ -38,7 +38,7 @@ async function expectBoardFits(page) {
 }
 
 test("a full wave-95 board stays bounded when buttons, balances and orientation change", async ({ page }) => {
-  // This journey includes setup, five viewport rotations, canvas hit testing and a dialog.
+  // This journey includes setup, viewport rotations, canvas hit testing and a dialog.
   // Preserve the normal assertion timeouts; give the complete WebKit journey time to finish.
   test.slow();
   // 1180×682 is the supplied iPad screenshot's CSS viewport below browser chrome.
@@ -70,7 +70,7 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
   await expect(page.locator("#fieldMoney")).toHaveAttribute("title", "9,007,199,254,740,991");
   expect((await expectBoardFits(page)).height).toBeCloseTo(initial.height, 1);
 
-  for (const [width, height] of [[820, 1024], [390, 844], [320, 568], [844, 390], [1180, 682]]) {
+  for (const [width, height] of [[820, 1024], [390, 844], [320, 568], [280, 320], [844, 390], [1180, 682]]) {
     await page.setViewportSize({ width, height });
     await expectBoardFits(page);
     await expectPageFits(page, { width, height });
