@@ -1,7 +1,6 @@
 // src/entities/ZombieProjectiles.js
 import { state } from "../core/state.js";
-import { devState } from "../systems/devState.js";
-import { spawnDamage } from "../systems/damageSystem.js";
+import { hitTower } from "./Tower.js";
 
 export class ZombieBullet {
   constructor(x, y, target, damage, angle, skin) {
@@ -40,10 +39,7 @@ export class ZombieBullet {
       let isCrit = false;
       if (Math.random() < 0.05) { finalDamage *= 1.6; isCrit = true; }
 
-      // บั๊กเดิม: โหมด "ป้อมอมตะ" ไม่เช็คตรงนี้ (AUDIT.md ข้อ 5) ทำให้ป้อมโดนกระสุนไกลตายได้
-      if (!devState.DEV_TOWER_IMMORTAL) this.target.hp -= finalDamage;
-
-      spawnDamage(this.target.x, this.target.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
+      hitTower(this.target, finalDamage, isCrit);
     }
   }
 
@@ -89,10 +85,7 @@ export class ZombieLightning {
       let isCrit = false;
       if (Math.random() < 0.07) { finalDamage *= 1.7; isCrit = true; }
 
-      // บั๊กเดิม: เหมือนกับ ZombieBullet ไม่เคยเช็คโหมดป้อมอมตะ (AUDIT.md ข้อ 5)
-      if (!devState.DEV_TOWER_IMMORTAL) current.hp -= finalDamage;
-
-      spawnDamage(current.x, current.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
+      hitTower(current, finalDamage, isCrit);
 
       let next = null;
       let minDist = Infinity;

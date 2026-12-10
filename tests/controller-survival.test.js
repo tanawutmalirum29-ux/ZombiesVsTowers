@@ -52,6 +52,7 @@ function freezeAtTerminal(outcome) {
   state.waveOutcome = outcome;
   Object.assign(state.towers[0], {
     hp: 37, dead: false, destroying: false, respawnProgress: 1, cooldown: .7,
+    barrier: { capacity: 10, remaining: 3, timeLeft: .6 },
   });
   Object.assign(state.towers[1], {
     hp: 89.1, maxHp: 90, dead: true, destroying: false,
@@ -79,6 +80,7 @@ function assertPrepared() {
   assert.equal(savedRow().active_wave, null);
   for (const tower of state.towers) {
     assert.equal(tower.hp, tower.maxHp);
+    assert.equal(tower.barrier, null);
     assert.equal(tower.dead, false);
     assert.equal(tower.destroying, false);
     assert.equal(tower.respawnProgress, 1);

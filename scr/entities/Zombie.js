@@ -1,12 +1,11 @@
 // src/entities/Zombie.js
 import { state, makeMapConfig } from "../core/state.js";
 import { devState } from "../systems/devState.js";
-import { spawnDamage } from "../systems/damageSystem.js";
 import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
 import { ZOMBIE_ART } from "../render/zombieMotion.js";
 import { getZombieAttackClip, zombieAttackSockets } from "../render/zombieAttacks.js";
 import { spawnImpact } from "../systems/vfxSystem.js";
-import { destroyTower } from "./Tower.js";
+import { destroyTower, hitTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
 
 let mapConfig = null;
@@ -41,10 +40,11 @@ export class Zombie {
 
     this.baseSpeed = speed; // ห้ามเปลี่ยนตรงนี้
     this.speedMult = 1;
+    this.cryoFactor = 1;
+    this.pulse = null;
     this.speed = speed;
 
     this.retargetDelay = 0;
-    this.recoverSpeed = false;
 
     this.hp = hp;
     this.maxHp = hp;
@@ -98,10 +98,20 @@ export class Zombie {
 
   updateSpeed() {
     const oldSpeed = Math.max(0.0001, this.speed);
-    this.speed = this.baseSpeed * this.speedMult;
+    this.speed = this.baseSpeed * this.speedMult * Math.min(this.cryoFactor, this.pulse?.factor ?? 1);
     const scale = this.speed / oldSpeed;
     this.vx *= scale;
     this.vy *= scale;
+  }
+
+  applyPulseSlow(factor, duration, gap) {
+    if (this.pulse?.factor === 1) return; // All emitters share this target's recovery window.
+    if (this.pulse) {
+      this.pulse.factor = Math.min(this.pulse.factor, factor);
+    } else {
+      this.pulse = { factor, timeLeft: duration + gap, gap };
+    }
+    this.updateSpeed();
   }
 
   update(dt) {
@@ -114,6 +124,14 @@ export class Zombie {
     // Simulation owns the event, so a skipped render frame cannot lose or repeat a hit.
     this.advanceAttack(dt);
     this.updateBehavior(dt);
+    if (this.pulse) {
+      this.pulse.timeLeft -= dt;
+      if (this.pulse.factor < 1 && this.pulse.timeLeft <= this.pulse.gap + 1e-9) {
+        this.pulse.factor = 1;
+        this.updateSpeed();
+      }
+      if (this.pulse.timeLeft <= 1e-9) this.pulse = null;
+    }
     // Wander and entry movement change position directly without setting vx/vy.
     const dx = this.x - x, dy = this.y - y;
     const distance = Math.hypot(dx, dy);
@@ -172,8 +190,7 @@ export class Zombie {
         let finalDamage = damage;
         let isCrit = false;
         if (Math.random() < this.critChance) { finalDamage *= this.critDamage; isCrit = true; }
-        if (!devState.DEV_TOWER_IMMORTAL) target.hp -= finalDamage;
-        spawnDamage(target.x, target.y, Math.floor(finalDamage), isCrit ? "zombieCrit" : "tower");
+        hitTower(target, finalDamage, isCrit);
         spawnImpact(socket.x, socket.y, { color: skin === "Songkran" ? "#ffb9ab" : "#e6a059", count: 4, speed: 24 });
         break;
       }
@@ -225,9 +242,8 @@ export class Zombie {
       return;
     }
 
-    if (this.recoverSpeed) {
-      this.speedMult += dt * 1.2;
-      if (this.speedMult >= 1) { this.speedMult = 1; this.recoverSpeed = false; }
+    if (this.cryoFactor < 1) {
+      this.cryoFactor = Math.min(1, this.cryoFactor + dt * 1.2);
       this.updateSpeed();
     }
 
@@ -247,12 +263,11 @@ export class Zombie {
         const targetY = (WANDER_MIN_Y + WANDER_MAX_Y) / 2;
         this.vx = 0; this.vy = 0;
         if (this.y < targetY) {
-          this.y += this.baseSpeed * 0.4 * dt;
+          this.y += this.speed * 0.4 * dt;
           return;
         }
         this.inWanderZone = true;
         this.wanderTimer = 0;
-        this.recoverSpeed = true;
       }
 
       this.wanderTimer -= dt;
@@ -261,7 +276,7 @@ export class Zombie {
         this.wanderAngle = Math.random() * Math.PI * 2;
       }
 
-      const idleSpeed = this.baseSpeed * 0.25;
+      const idleSpeed = this.speed * 0.25;
       this.vx = 0; this.vy = 0;
       this.x += Math.cos(this.wanderAngle) * idleSpeed * dt;
       this.y += Math.sin(this.wanderAngle) * idleSpeed * dt;

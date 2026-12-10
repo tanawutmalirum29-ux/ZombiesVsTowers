@@ -81,12 +81,10 @@ export class Bullet {
 
       if (this.target.hp > 0) {
         spawnDamage(this.target.x, this.target.y, Math.floor(finalDamage), isCrit ? "crit" : "zombie");
-        // ป้อม cryo: ทำให้ช้าลงชั่วคราว ใช้ speedMult/recoverSpeed เดิมที่ Zombie.js มีอยู่แล้ว (สำหรับช่วง
-        // wander/กลับความเร็วปกติ) recoverSpeed=true จะให้ Zombie.update() ไล่ speedMult กลับไป 1 เองทีละนิด
-        // ถ้าโดนย้ำอีกนัดก่อนฟื้นเต็ม จะใช้ Math.min กันไม่ให้ค่าที่ต่ำกว่าถูกดันขึ้นสูงกว่าโดยไม่ตั้งใจ
+        // Cryo recovers gradually. Zombie.updateSpeed combines it with the strongest active pulse.
         if (this.slowFactor > 0) {
-          this.target.speedMult = Math.min(this.target.speedMult, this.slowFactor);
-          this.target.recoverSpeed = true;
+          this.target.cryoFactor = Math.min(this.target.cryoFactor, this.slowFactor);
+          this.target.updateSpeed();
         }
       }
 

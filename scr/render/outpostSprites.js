@@ -49,7 +49,49 @@ export function towerAtlasReady(type, skin) {
     Boolean((skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image);
 }
 
+// The relay dishes are drawn at their final size in field units (no atlas tile).
+function drawRelayHead(ctx, type, skin) {
+  const pulse = type === "pulse_relay";
+  const festival = skin === "Songkran";
+  ctx.fillStyle = festival ? "#20525e" : "#253742";
+  ctx.strokeStyle = festival ? "#f3c872" : "#899a9d";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(0, 0, 13, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = festival ? "#8dfff0" : pulse ? "#62dce3" : "#85abff";
+  ctx.fillStyle = ctx.strokeStyle;
+  if (pulse) {
+    for (const radius of [5, 9]) {
+      for (const angle of [0, Math.PI]) {
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, angle - .85, angle + .85);
+        ctx.stroke();
+      }
+    }
+    ctx.fillRect(-2, -2, 4, 4);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(8, -6);
+    ctx.lineTo(6, 3);
+    ctx.lineTo(0, 10);
+    ctx.lineTo(-6, 3);
+    ctx.lineTo(-8, -6);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillRect(-1, -4, 2, 9);
+  }
+}
+
 export function drawOutpostTower(ctx, tower, skin) {
+  if (tower.type === "pulse_relay" || tower.type === "barrier_relay") {
+    ctx.save();
+    drawRelayHead(ctx, tower.type, skin);
+    ctx.restore();
+    return true;
+  }
   const frame = towerFrames.get(tower.type);
   if (!towerAtlasReady(tower.type, skin)) {
     if (skin !== "obsidian") loadTowerSprites(skin);

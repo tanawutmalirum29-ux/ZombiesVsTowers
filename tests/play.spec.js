@@ -256,6 +256,40 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await expect(page.locator("#sellConfirmPopup")).toContainText("ได้รับค่าอัปคืนเต็มจำนวน 20 เหรียญ");
 });
 
+test("diamond relays can be drawn, deployed and inspected after reload", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    best_wave: 61, diamonds: 80, money: 8000,
+  })));
+  await page.reload();
+  await page.locator("#gachaBtn").click();
+  await page.locator("[data-select-pool=diamond]").click();
+  for (const [ticket, name] of [[.70, "Pulse Relay"], [.95, "Barrier Relay"]]) {
+    await page.evaluate(value => { Math.random = () => value; }, ticket);
+    await page.locator('[data-pool=diamond][data-amount="1"]').click();
+    await expect(page.locator(".gacha-result-name")).toHaveText(name);
+    await page.locator("#gachaResultCloseBtn").click();
+  }
+  await page.locator("#closeGachaBtn").click();
+  await page.locator("#deployBtn").click();
+  for (const [slot, name] of [[0, "Pulse Relay"], [1, "Barrier Relay"]]) {
+    await selectSlot(page, slot);
+    await page.locator("#towerList button").filter({ hasText: name }).click();
+  }
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await selectSlot(page, 0);
+  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 30%");
+  await page.locator("#popupUpgradeBtn").click();
+  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 35%");
+  await page.locator("#popupCloseBtn").click();
+  await selectSlot(page, 1);
+  await expect(page.locator("#inspectStats")).toContainText("สูงสุด 40 ต่อป้อม");
+  await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
+  await page.locator("#popupCloseBtn").click();
+  await page.locator("#startWaveBtn").click();
+  await expect(page.locator("#fieldStatus")).toHaveText("กำลังป้องกันฐาน");
+});
+
 test("diamond draws have no first-result swap, point exchange or ten-pull guarantee", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
     balance_version: 2, best_wave: 61, diamonds: 440,
@@ -270,9 +304,11 @@ test("diamond draws have no first-result swap, point exchange or ten-pull guaran
   await expect(page.locator(".depot-rules")).toContainText("ไม่มีการันตี");
   await page.locator(".gacha-info-btn").click();
   await expect(page.locator(".gacha-info-box")).toContainText("สุ่มอิสระทุกครั้ง");
-  await expect(page.locator(".gacha-info-card").filter({ hasText: "ผู้เยียวยา" })).toContainText("30.00%");
+  await expect(page.locator(".gacha-info-card").filter({ hasText: "ผู้เยียวยา" })).toContainText("20.00%");
+  await expect(page.locator(".gacha-info-card").filter({ hasText: "Pulse Relay" })).toContainText("15.00%");
+  await expect(page.locator(".gacha-info-card").filter({ hasText: "Barrier Relay" })).toContainText("10.00%");
   await page.keyboard.press("Escape");
-  await page.evaluate(() => { Math.random = () => 0.5; });
+  await page.evaluate(() => { Math.random = () => 0.35; });
   await page.locator('[data-pool=diamond][data-amount="1"]').click();
   await expect(page.locator(".gacha-result-name")).toHaveText("ผู้เยียวยา");
   await page.locator("#gachaResultCloseBtn").click();

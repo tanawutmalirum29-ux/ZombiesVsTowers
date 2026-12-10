@@ -27,6 +27,8 @@ export function setTowerStats(tower, level, modules = {}) {
   // Support HP has its own curve; damage, range and cooldown keep their existing family.
   if (cfg.hpGrowth) hp = cfg.hp * cfg.hpGrowth ** (level - 1);
   tower.level = level;
+  if (cfg.pulse) tower.pulseSlow = cfg.pulse.slow + cfg.pulse.slowPerLevel * (level - 1);
+  if (cfg.shield) tower.shieldCap = cfg.shield.cap + cfg.shield.capPerLevel * (level - 1);
   tower.modules = { ...modules };
   tower.damage = damage * bonus.damage;
   tower.bossDamageFactor = bonus.bossDamage / bonus.damage;

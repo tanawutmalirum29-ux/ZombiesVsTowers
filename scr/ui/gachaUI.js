@@ -2,7 +2,7 @@ import { icon, currencyAmount } from "./gameIcons.js";
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
 import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
-import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
+import { towerName, targetCoverage, roleInfo, towerPowerStat } from "./towerLabels.js";
 import { state } from "../core/state.js";
 import { GACHA_POOLS, availablePool, poolWeight, poolChance } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
@@ -30,9 +30,10 @@ function canAfford(pool, amount) {
   return pool.currency === "diamond" ? state.confirmedDiamonds >= cost : state.confirmedMoney >= cost;
 }
 function statLine(t) {
-  const isHealer = typeof t.healPercent === "number";
-  const attack = isHealer ? `${icon("heal")} ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม` : `${icon("damage")} ${t.damage} ดาเมจ`;
-  return `${attack} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
+  const { symbol, label, value } = towerPowerStat(t);
+  const count = t.shield?.count ?? t.healCount;
+  const targets = count ? ` · ${count} ป้อม` : t.pulse ? ` · ${t.pulse.count} เป้า` : "";
+  return `${icon(symbol)} ${label} ${value}${targets} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
 }
 
 function buildPoolTabs() {

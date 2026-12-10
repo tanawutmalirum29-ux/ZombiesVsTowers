@@ -33,7 +33,7 @@ for (const [key, expected] of Object.entries(expectedMove)) {
 }
 
 console.log("5) ทุกป้อมใหม่ต้องมี rarity ที่สมเหตุสมผล (1-100) และ มีราคาอัปเกรดด้วยเหรียญ");
-const NEW_TOWERS = ["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon"];
+const NEW_TOWERS = ["sentinel", "coil", "flak", "cryo", "artillery", "seismic", "breacher", "prism_cannon", "pulse_relay", "barrier_relay"];
 for (const type of NEW_TOWERS) {
   const cfg = TOWER_TYPES[type];
   check(cfg.rarity > 0 && cfg.rarity <= 100, `"${type}" rarity ผิดปกติ: ${cfg.rarity}`);

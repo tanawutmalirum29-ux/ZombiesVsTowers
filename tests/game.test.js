@@ -296,7 +296,7 @@ test("air supply checks both rosters, migrates once and can replace one full-boa
 
 test("first and tenth gacha draws are independent, including stale first-result options", async t => {
   const { poolChance } = await import("../scr/data/gachaPools.js");
-  const rng = t.mock.method(Math, "random", () => 0.5);
+  const rng = t.mock.method(Math, "random", () => 0.35);
   const pool = GACHA_POOLS.frontier;
   const heavy = ["artillery", "seismic", "breacher"].reduce((sum, type) => sum + poolChance(pool, type), 0);
   assert.ok(heavy > 42 && heavy < 43);
@@ -382,10 +382,10 @@ test("valid zero gacha weights remain zero and never receive a random result", a
   const original = GACHA_POOLS.diamond;
   t.after(() => { GACHA_POOLS.diamond = original; });
   GACHA_POOLS.diamond = { ...original,
-    weights: { diamond_cannon: 0, healer: 5, prism_cannon: 0, pomegranate_storm: 0 } };
+    weights: Object.fromEntries(original.towers.map(type => [type, type === "healer" ? 5 : 0])) };
   const pool = availablePool("diamond", 61);
   assert.equal(poolChance(pool, "healer"), 100);
-  for (const type of ["diamond_cannon", "prism_cannon", "pomegranate_storm"]) assert.equal(poolChance(pool, type), 0);
+  for (const type of pool.towers.filter(type => type !== "healer")) assert.equal(poolChance(pool, type), 0);
   const rng = t.mock.method(Math, "random", () => 0);
   for (const ticket of [0, Number.EPSILON, 0.5, 1 - Number.EPSILON]) {
     rng.mock.mockImplementation(() => ticket);
@@ -827,10 +827,14 @@ test("wave unlocks retain advertised odds and six independent rolls from first-c
   seedRow({ wave: 20, best_wave: 20, diamonds: 40, supply_points: { diamond: 5 } });
   await assert.rejects(api.rollGacha("diamond", 1));
   await assert.rejects(api.exchangeTower("diamond", "diamond_cannon"));
-  for (const [wave, weights] of [[21, [35, 30]], [41, [35, 30, 20]], [61, [35, 30, 20, 15]]]) {
+  const early = { diamond_cannon: 25, healer: 20 };
+  const mid = { ...early, prism_cannon: 18, pulse_relay: 15 };
+  const full = { ...mid, pomegranate_storm: 12, barrier_relay: 10 };
+  for (const [wave, weights] of [[21, early], [40, early], [41, mid], [60, mid], [61, full]]) {
     const pool = availablePool("diamond", wave);
-    assert.equal(pool.towers.length, weights.length);
-    pool.towers.forEach((type, i) => assert.ok(Math.abs(poolChance(pool, type) - 100 * weights[i] / weights.reduce((a,b) => a+b)) < 1e-12));
+    assert.deepEqual(pool.towers, Object.keys(weights));
+    const total = Object.values(weights).reduce((a, b) => a + b, 0);
+    for (const type of pool.towers) assert.ok(Math.abs(poolChance(pool, type) - 100 * weights[type] / total) < 1e-12);
   }
   seedRow({ wave: 1, best_wave: 21, supply_points: { diamond: 5 } });
   await assert.rejects(api.exchangeTower("diamond", "prism_cannon"));

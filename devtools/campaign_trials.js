@@ -9,6 +9,7 @@ import { api } from "../scr/systems/api.js";
 import { state } from "../scr/core/state.js";
 import { ACHIEVEMENTS } from "../scr/data/achievements.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
+import { availablePool, poolDistribution } from "../scr/data/gachaPools.js";
 import { MODULES, MODULE_COST, moduleFits } from "../scr/data/modules.js";
 import { EVOLVE_TREE } from "../scr/data/evolveTree.js";
 import { upgradePrice } from "../scr/data/towerUpgrades.js";
@@ -28,7 +29,7 @@ setVFXEnabled(false);
 
 // Keep two air specialists and at most two healers. Fill remaining slots by role.
 const order = ["pomegranate_storm", "sharpshooter2_evo1", "diamond_cannon_evo1", "prism_cannon", "breacher",
-  "storm", "executioner", "vanguard", "crusher", "healer", "sharpshooter2", "diamond_cannon", "artillery",
+  "storm", "executioner", "vanguard", "crusher", "healer", "sharpshooter2", "diamond_cannon", "barrier_relay", "pulse_relay", "artillery",
   "seismic", "flak", "lightning", "sharpshooter1", "gunner", "cryo", "coil", "sentinel", "soldier", "rapid", "normal"];
 function rosterScore(type) {
   const exact = order.indexOf(type);
@@ -36,13 +37,19 @@ function rosterScore(type) {
   return rosterScore(type.replace(/_evo1$/, "")) + 1.5;
 }
 
-async function rollForTrial(poolKey) {
+async function rollForTrial(poolKey, bestWave) {
   const seededRandom = Math.random;
   const override = diamondHealerOnly && poolKey === "diamond";
   try {
     // Consume the original ticket so all other RNG advances normally. This
     // stress case changes only diamond outcomes, never combat or gold rolls.
-    if (override) Math.random = () => { seededRandom(); return 0.6; };
+    if (override) {
+      const { entries, total } = poolDistribution(availablePool(poolKey, bestWave));
+      const i = entries.findIndex(entry => entry.type === "healer");
+      const lower = entries.slice(0, i).reduce((sum, entry) => sum + entry.weight, 0);
+      const ticket = (lower + entries[i].weight / 2) / total;
+      Math.random = () => { seededRandom(); return ticket; };
+    }
     const result = await api.rollGacha(poolKey, 1);
     if (override && result.results.some(type => type !== "healer")) {
       throw new Error("The diamond-only stress ticket no longer selects Healer");
@@ -55,7 +62,7 @@ async function plan(row) {
   const wave = row.wave;
   const preparationDraws = [];
   const draw = async poolKey => {
-    const result = await rollForTrial(poolKey);
+    const result = await rollForTrial(poolKey, row.playerData.bestWave);
     preparationDraws.push({ pool: poolKey, results: result.results });
     return result.state;
   };
@@ -161,7 +168,7 @@ const report = {
   kind: "continuous_fresh_account_S2_campaign", firstSeed, seedCount, lastWave, maxAttempts,
   gachaRulesVersion: 1,
   diamondScenario: diamondHealerOnly ? "healer_only_stress" : "seeded_independent_draws",
-  diamondOverride: diamondHealerOnly ? "Only diamond tickets are replaced by 0.60 after consuming the seeded ticket; the original generator is restored immediately. Gold and combat RNG are unchanged." : null,
+  diamondOverride: diamondHealerOnly ? "Each diamond ticket uses the midpoint of Healer's currently unlocked interval after consuming the seeded ticket. Gold and combat use the original generator." : null,
   simulationStepSeconds: 1/60, observationCutoffSeconds: 300,
   rules: "Actual production S2, all-down loss, fixed-step combat; 300s is censored. Full repair in preparation after each outcome, as in the client.",
   economy: "Fresh 3 Normal copies and 100 gold; actual API purchases/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. Every gacha draw is independent, with no exchanges or first-result swaps. No achievements, daily rewards, external gifts, unowned towers or free levels.",

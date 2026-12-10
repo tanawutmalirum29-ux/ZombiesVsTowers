@@ -50,6 +50,7 @@ const DAMAGE_COLORS = {
   zombieCrit: "#ff2222",
   crit: "#ff00ff",
   heal: "#00ff88",
+  shield: "#85abff",
   exp: "#00ccff",
 };
 

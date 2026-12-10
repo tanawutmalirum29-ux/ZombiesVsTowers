@@ -61,6 +61,9 @@ export const TOWER_HEADS = {
   sharpshooter2_evo1:  head(ember,   2.2, ports(124,65),         ports(118,64),          ports(48,0)),
   lightning_evo1:      head(volt,    2.8, ports(118,46,60,75),   ports(116,49,62,74),    ports(0,0)),
   diamond_cannon_evo1: head(diamond, 3.5, ports(118,64),         ports(117,64),          ports(26,0)),
+  // The procedural relay heads emit from their centre in both skins.
+  pulse_relay:         head(ice,     2.5, ports(64,64),          ports(64,64),           ports(0,0)),
+  barrier_relay:       head(volt,    2.5, ports(64,64),          ports(64,64),           ports(0,0)),
 };
 
 export const FIRE_DURATION = .08;

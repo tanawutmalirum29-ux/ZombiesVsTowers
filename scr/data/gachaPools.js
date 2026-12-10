@@ -34,9 +34,9 @@ export const GACHA_POOLS = {
   diamond: {
     currency: "diamond",
     cost: 40,
-    towers: ["diamond_cannon", "healer", "prism_cannon", "pomegranate_storm"],
-    unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pomegranate_storm: 60 },
-    weights: { diamond_cannon: 35, healer: 30, prism_cannon: 20, pomegranate_storm: 15 },
+    towers: ["diamond_cannon", "healer", "prism_cannon", "pulse_relay", "pomegranate_storm", "barrier_relay"],
+    unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pulse_relay: 40, pomegranate_storm: 60, barrier_relay: 60 },
+    weights: { diamond_cannon: 25, healer: 20, prism_cannon: 18, pulse_relay: 15, pomegranate_storm: 12, barrier_relay: 10 },
   },
   // ROADMAP.md หัวข้อ 7 — ตู้ใหม่ (นอกเหนือจากเติมป้อมใหม่ในตู้เก่าด้านบนแล้ว) รวมป้อมใหม่ที่เป็นสายเงินไว้ในที่
   // เดียว โดยสุ่มอิสระจากน้ำหนักของแต่ละตัว ไม่มีแต้มแลกหรือการเปลี่ยนผลตามประวัติการสุ่ม

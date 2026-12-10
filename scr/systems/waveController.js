@@ -93,6 +93,7 @@ export function resetWave() {
   clearHealerPulses();
   for (const tower of state.towers) {
     resetRebuildAssist(tower);
+    tower.barrier = null;
     tower.dead = false;
     tower.destroying = false;
     tower.destroyAnim = 0;

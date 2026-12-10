@@ -1,6 +1,6 @@
 import { icon, currencyAmount } from "./gameIcons.js";
 // scr/ui/towerPopupUI.js
-import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
+import { towerName, targetCoverage, roleInfo, towerPowerStat } from "./towerLabels.js";
 import { showToast } from "./toast.js";
 import { state } from "../core/state.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
@@ -23,7 +23,8 @@ export function renderTowerPopup() {
     if (state.towerInventory[type] <= 0) continue;
     const t = TOWER_TYPES[type];
     if (!t) continue;
-    const isHealer = typeof t.healPercent === "number";
+    const power = towerPowerStat(t);
+    const allies = t.shield?.count ?? t.healCount;
 
     const card = document.createElement("button");
     card.type = "button";
@@ -41,12 +42,12 @@ export function renderTowerPopup() {
         <span class="tower-stock" aria-label="มี ${state.towerInventory[type]} ป้อม">×${state.towerInventory[type]}</span>
       </span>
       <span class="tower-choice-specs">
-        <span>${icon(isHealer ? "heal" : "damage")}${isHealer ? "ฮีล" : "ดาเมจ"} <b>${isHealer ? (t.healPercent * 100).toFixed(1) + "%" : t.damage}</b></span>
+        <span>${icon(power.symbol)}${power.label} <b>${power.value}</b></span>
         <span>${icon("timer")}คูลดาวน์ <b>${t.cooldown} วิ</b></span>
         <span>${icon("range")}ระยะ <b>${t.range}</b></span>
         <span>${icon("heart")}HP <b>${t.hp}</b></span>
       </span>
-      <span class="tower-choice-target">${icon("target")} เป้าหมาย ${isHealer ? t.healCount + " ป้อมร่วมทีม" : targetCoverage(t.target)}</span>
+      <span class="tower-choice-target">${icon("target")} เป้าหมาย ${allies ? allies + " ป้อมร่วมทีม" : targetCoverage(t.target)}</span>
     `;
 
     card.onclick = async () => {
@@ -129,6 +130,9 @@ export function refreshTowerInspectLive() {
   if (recovery) recovery.textContent = isOperational(tower) ? "พร้อมรบ" :
     tower.destroying ? "ป้อมแตก · ยังไม่นับเป็นป้อมพร้อมรบ" :
     `กำลังฟื้น ${Math.floor(tower.respawnProgress * 100)}% · ฮีลช่วยได้อีก ${Math.round(remainingRebuildAssist(tower) * 100)}%`;
+  if (recovery && tower.barrier?.remaining > 0) {
+    recovery.textContent += ` · โล่ ${Math.ceil(tower.barrier.remaining)} · เหลือ ${tower.barrier.timeLeft.toFixed(1)} วิ`;
+  }
 }
 
 export function refreshTowerInspectAll() {
@@ -148,6 +152,8 @@ export function openTowerInspect(tower) {
   state.selectedTower = tower;
 
   const cfg = TOWER_TYPES[tower.type];
+  const power = towerPowerStat(cfg, tower);
+  const allies = cfg.shield?.count ?? tower.healCount;
   const maxLevel = cfg.maxLevel || MAX_TOWER_LEVEL;
   const isMax = tower.level >= maxLevel;
   const price = upgradePrice(tower.type, tower.level);
@@ -156,7 +162,7 @@ export function openTowerInspect(tower) {
   document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}</small>`;
   animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
 
-  const targetSettings = tower.isHealer ? "" : `
+  const targetSettings = tower.targetType === "tower" || cfg.pulse ? "" : `
     ${tower.targetType === "both" ? `
       <fieldset><legend>เมื่อเป้าเท่ากัน ให้เล็ง</legend><div class="tower-modes">
         <button class="mode-btn" data-priority="ground">${icon("ground")}พื้นดิน</button>
@@ -179,7 +185,8 @@ export function openTowerInspect(tower) {
         <span class="upgrade-price">ค่าอัป ${upgradeCostAmount("money", price)}</span></div>
       <div class="upgrade-gains">${tower.isHealer
         ? `<span>${icon("heal")} ฮีล +${((next.healPercent - tower.healPercent) * 100).toFixed(2)}%</span>`
-        : `<span>${icon("damage")} ดาเมจ +${(next.damage - tower.damage).toFixed(1)}</span><span>${icon("range")} ระยะ +${(next.range - tower.range).toFixed(1)}</span>`}
+        : `<span>${icon(power.symbol)} ${power.label} +${cfg.shield ? next.shieldCap - tower.shieldCap : (next.damage - tower.damage).toFixed(1)}</span><span>${icon("range")} ระยะ +${(next.range - tower.range).toFixed(1)}</span>`}
+        ${cfg.pulse ? `<span>สโลว์ ${Math.round(next.pulseSlow * 100)}%</span>` : ""}
         <span>${icon("timer")} คูลดาวน์ ${next.cooldownMax.toFixed(2)} วิ</span></div>
     </div>`;
 
@@ -191,12 +198,14 @@ export function openTowerInspect(tower) {
         <p id="popupRecoveryText" class="tower-recovery-note"></p>
       </div>
       <dl class="tower-readings">
-        <div><dt>${icon(tower.isHealer ? "heal" : "damage")} ${tower.isHealer ? "ฮีล" : "ดาเมจ"}</dt><dd>${tower.isHealer ? (tower.healPercent * 100).toFixed(1) + "%" : tower.damage.toFixed(1)}</dd></div>
+        <div><dt>${icon(power.symbol)} ${power.label}</dt><dd>${power.value}</dd></div>
         <div><dt>${icon("timer")} คูลดาวน์</dt><dd>${tower.cooldownMax.toFixed(2)} วิ</dd></div>
         <div><dt>${icon("range")} ระยะ</dt><dd>${Math.round(tower.range)}</dd></div>
-        <div><dt>${icon("target")} เป้าหมาย</dt><dd>${tower.isHealer ? tower.healCount + " ป้อม" : targetCoverage(tower.targetType)}</dd></div>
+        <div><dt>${icon("target")} เป้าหมาย</dt><dd>${allies ? allies + " ป้อม" : targetCoverage(tower.targetType)}</dd></div>
       </dl>
       ${tower.isHealer ? `<p class="tower-recovery-note">เติมหลอดฟื้น +${Math.round(rebuildPulseForLevel(tower.level) * 100)}% ต่อครั้ง · ใช้ร่วมกับฮีลรวม ${tower.healCount} เป้าหมาย<br>รักษาป้อมเลือดต่ำกว่า 60% ก่อน · ป้อมหนึ่งรับการช่วยฟื้นได้รวม 50% ต่อการแตก</p>` : ""}
+      ${cfg.pulse ? `<p class="tower-recovery-note">ชะลอการเดิน ${Math.round(tower.pulseSlow * 100)}% นาน ${cfg.pulse.duration} วิ เลือกศัตรูใกล้สุดไม่เกิน ${cfg.pulse.count} ตัว<br>พัลส์ซ้อนใช้ผลแรงสุด แล้วเว้นอย่างน้อย ${cfg.pulse.gap} วิ ศัตรูยังโจมตีตามจังหวะเดิม</p>` : ""}
+      ${cfg.shield ? `<p class="tower-recovery-note">คุ้มกันป้อมร่วมทีมที่พร้อมรบใกล้สุด ${cfg.shield.count} ป้อม นาน ${cfg.shield.duration} วิ โล่รับดาเมจได้ ${cfg.shield.hpFraction * 100}% ของ HP สูงสุดของเป้า สูงสุด ${tower.shieldCap} ต่อป้อม<br>โล่ซ้อนใช้เพดานสูงสุดร่วมกัน ส่วนการรักษาและเติมหลอดฟื้นเป็นหน้าที่ของ Healer</p>` : ""}
       ${credit ? `<p>เครดิตอัปเกรด ${credit.toLocaleString("en-US")} · ใช้ก่อนหักเหรียญ</p>` : ""}
       ${preview}
     </div>

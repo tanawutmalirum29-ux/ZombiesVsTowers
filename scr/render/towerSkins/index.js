@@ -53,8 +53,9 @@ const fallbackHeads = {
 };
 
 export const TOWER_DRAW_REGISTRY = Object.fromEntries(
-  Object.entries(fallbackHeads).map(([type, fallback]) => [type, (ctx, tower, skin = equippedTowerSkin(type)) => {
+  [...Object.keys(fallbackHeads), "pulse_relay", "barrier_relay"].map(type => [type, (ctx, tower, skin = equippedTowerSkin(type)) => {
     if (drawOutpostTower(ctx, tower, skin)) return;
+    const fallback = fallbackHeads[type];
     const draw = skin === "Songkran" ? songkranFallbacks[type] ?? fallback : fallback;
     // Both render paths recoil as one head. The shared flash supplies the skin colours.
     ctx.save();
