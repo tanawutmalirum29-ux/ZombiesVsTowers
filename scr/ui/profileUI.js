@@ -2,7 +2,7 @@ import { currencyAmount, icon } from "./gameIcons.js";
 import { getPlayerRank, getPlayerRankCatalog } from "../data/playerRanks.js";
 import { dialogHeader } from "./dialogs.js";
 // scr/ui/profileUI.js
-import { resetWave } from "../systems/waveController.js";
+import { resetWave, refreshPlanningPreview } from "../systems/waveController.js";
 import { state } from "../core/state.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { openMapThemePage } from "./mapThemeUI.js";
@@ -325,6 +325,7 @@ async function openPrestigePopup() {
         const result = await api.prestige();
         applyFullGameData(result.state);
         resetWave();
+        refreshPlanningPreview();
         saveGame();
         overlay.remove();
         closeProfilePage();
