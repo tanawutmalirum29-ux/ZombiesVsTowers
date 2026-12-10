@@ -86,6 +86,10 @@ export function previewRoster(enemies) {
   return enemies.map(e => ({
     key: e.key, type: e.type, attackMode: e.attackMode, count: e.count,
     isBoss: Boolean(e.isBoss), armored: e.armor > 0,
+    // These are the issued per-enemy combat stats, including scout, boss,
+    // challenge and late-wave overrides. Never rescale ENEMY_BASE in the UI.
+    hp: e.hp, damage: e.damage, speed: e.speed,
+    armor: e.armor || 0, regenPercent: e.regenPercent || 0,
   }));
 }
 

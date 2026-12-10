@@ -10,6 +10,8 @@ import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { animateZombiePreview } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
+import { openMenuDialog } from "./dialogs.js";
+import { zombieAttackProfile } from "../data/zombieCombat.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -27,12 +29,48 @@ export function initWavePreviewUI() {
   renderedRoster = null;
 }
 
-function buildItem(group) {
-  const item = document.createElement("div");
+const statNumber = value => Number.isFinite(value)
+  ? value.toLocaleString("en-US", { maximumFractionDigits: 2 })
+  : "—";
+
+function openWaveEnemyDetails(group, wave, challenge) {
+  const cfg = ENEMY_BASE[group.key];
+  const dialog = openMenuDialog("waveEnemyDetails", cfg.name, "wave-enemy-details");
+  if (!dialog) return;
+  const mode = { melee: "ประชิด", ranged: "ยิงไกล", lightning: "สายฟ้า" }[group.attackMode];
+  const movement = group.type === "air" ? "อากาศ" : "พื้นดิน";
+  const attack = zombieAttackProfile(group.attackMode);
+  const stats = [
+    ["hp", "HP ต่อตัว", group.hp, ""],
+    ["damage", "ดาเมจต่อครั้ง", group.damage, ""],
+    ["speed", "ความเร็วเคลื่อนที่", group.speed, " หน่วย/วิ"],
+    ["armor", "เกราะ", group.armor, ""],
+    ["regen", "ฟื้น HP / วิ", Number.isFinite(group.regenPercent) ? group.regenPercent * 100 : NaN, "%"],
+    ["range", "ระยะโจมตี", attack.range, " หน่วย"],
+    ["cooldown", "คูลดาวน์โจมตี", attack.cooldown, " วิ"],
+    ["count", "จำนวนในด่าน", group.count, " ตัว"],
+  ];
+  dialog.body.innerHTML = `
+    <div class="wave-enemy-identity">
+      <canvas width="112" height="112" aria-hidden="true"></canvas>
+      <div><strong class="wave-enemy-level">${challenge ? "เลเวล" : "ด่าน"} ${statNumber(wave)}</strong>
+        <span>${movement} · ${mode}${group.isBoss ? " · บอส" : ""}</span>
+        ${group.armored ? `<span class="wave-enemy-armor">${icon("armor")} มีเกราะ</span>` : ""}
+      </div>
+    </div>
+    <dl class="wave-enemy-stats">${stats.map(([key, label, value, unit]) => `
+      <div><dt>${label}</dt><dd data-enemy-stat="${key}">${statNumber(value)}${Number.isFinite(value) ? unit : ""}</dd></div>`).join("")}</dl>
+    <small class="wave-enemy-note">ค่าต่อศัตรู 1 ตัวในด่านนี้ ก่อนคริติคอลและผลของป้อม · คูลดาวน์เป็นค่าที่ตั้งไว้ ระยะเวลาท่าโจมตีอาจนานกว่า</small>`;
+  animateZombiePreview(dialog.body.querySelector("canvas"), playerData.zombieSkin.equipped[group.key], group.key);
+}
+
+function buildItem(group, wave, challenge) {
+  const item = document.createElement("button");
+  item.type = "button";
   item.className = "wave-preview-item" + (group.isBoss ? " wave-preview-item--boss" : "");
   item.dataset.enemy = group.key;
 
-  const iconWrap = document.createElement("div");
+  const iconWrap = document.createElement("span");
   iconWrap.className = "wave-preview-icon";
 
   const canvas = document.createElement("canvas");
@@ -46,9 +84,15 @@ function buildItem(group) {
   if (group.isBoss) labels.unshift("บอส");
   if (group.armored) labels.push("เกราะ");
   canvas.setAttribute("aria-hidden", "true");
-  item.setAttribute("role", "img");
-  item.setAttribute("aria-label", `${cfg.name} ${group.count} ตัว · ${labels.join(" · ")} · ${traits.label}`);
+  item.setAttribute("aria-haspopup", "dialog");
+  item.setAttribute("aria-label", `ดูรายละเอียด ${cfg.name} ${group.count} ตัว · ${labels.join(" · ")} · ${traits.label}`);
   item.title = item.getAttribute("aria-label");
+  item.addEventListener("click", () => {
+    // Safari touch/click does not always focus buttons. Preserve the opener
+    // so the existing dialog stack restores focus after closing.
+    item.focus({ preventScroll: true });
+    openWaveEnemyDetails(group, wave, challenge);
+  });
   animateZombiePreview(canvas, playerData.zombieSkin.equipped[key], key);
   iconWrap.appendChild(canvas);
 
@@ -73,7 +117,7 @@ function buildItem(group) {
   name.textContent = cfg.name;
   item.appendChild(name);
 
-  const meta = document.createElement("div");
+  const meta = document.createElement("span");
   meta.className = "wave-preview-meta";
   meta.innerHTML = (group.isBoss ? icon("boss") : "") + traits.html;
   const tags = document.createElement("span");
@@ -90,11 +134,16 @@ function buildItem(group) {
 export function renderWavePreview(preview) {
   if (!listEl) return;
   const roster = preview || [];
-  const key = JSON.stringify(roster.map(group => [group.key, group.count, group.isBoss, group.armored,
-    playerData.zombieSkin.equipped[group.key]]));
+  const wave = state.wave;
+  const challenge = state.challengeSession?.id || null;
+  // Include the actual stat payload and mode. Equal counts/skins in later
+  // waves must not retain a click handler with the previous wave's numbers.
+  const key = JSON.stringify([wave, challenge, roster.map(group => [
+    group, playerData.zombieSkin.equipped[group.key],
+  ])]);
   if (key === renderedRoster) return;
   renderedRoster = key;
-  listEl.replaceChildren(...roster.map(buildItem));
+  listEl.replaceChildren(...roster.map(group => buildItem(group, wave, challenge)));
 }
 
 export function showWaveRewards(summary) {

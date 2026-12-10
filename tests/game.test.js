@@ -1509,7 +1509,7 @@ test("reducing future achievement rewards never claws back legacy wallets or reo
 
 test("preparation preview matches actual issued roster without starting a battle or spending rewards", async () => {
   const { waveRoster, previewRoster } = await import("../scr/systems/waveGenerator.js");
-  for (const wave of [1, 5, 8, 10, 64, 100, 300]) {
+  for (const wave of [1, 5, 8, 10, 64, 74, 100, 300, 1000]) {
     seedRow({ wave, best_wave: wave, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
     const loaded = await api.getState({ restartWave: true });
     const before = saved.get("tvz_local_player");
@@ -1517,14 +1517,34 @@ test("preparation preview matches actual issued roster without starting a battle
     assert.ok(preview.length);
     assert.equal(saved.get("tvz_local_player"), before);
     assert.equal(JSON.parse(before).active_wave, null);
-    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    const issued = (await api.startWave()).enemies;
+    assert.deepEqual(preview, previewRoster(issued));
+    for (const [i, group] of preview.entries()) {
+      const enemy = issued[i];
+      assert.deepEqual([group.hp, group.damage, group.speed, group.armor, group.regenPercent],
+        [enemy.hp, enemy.damage, enemy.speed, enemy.armor || 0, enemy.regenPercent || 0]);
+      assert.ok(group.hp > 0 && group.damage > 0 && group.speed > 0);
+    }
+    if (wave === 8) {
+      const scout = preview.find(e => e.key === "armored_ground");
+      assert.deepEqual([scout.hp, scout.damage, scout.armor], [68, 7, 2]);
+    }
+    if (wave === 10) {
+      const boss = preview.find(e => e.isBoss);
+      assert.deepEqual([boss.hp, boss.damage, boss.armor], [900, 20, 3]);
+    }
     await api.failWave();
   }
   for (const id of ["one_tower", "no_upgrade", "speedrun"]) {
     const { state: loaded } = await api.startChallenge(id);
     await api.placeTower("normal", 0);
     const preview = previewRoster(waveRoster(loaded.wave, loaded.playerData.challengeSession));
-    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    const issued = (await api.startWave()).enemies;
+    assert.deepEqual(preview, previewRoster(issued));
+    for (const [i, group] of preview.entries()) {
+      assert.deepEqual([group.hp, group.damage, group.speed, group.armor, group.regenPercent],
+        [issued[i].hp, issued[i].damage, issued[i].speed, issued[i].armor || 0, issued[i].regenPercent || 0]);
+    }
     const result = await api.exitChallenge();
     assert.equal(result.summary.reason, "จบการท้าทายด้วยตนเอง");
     assert.deepEqual(result.summary.rewards, { money: 0, diamonds: 0 });
