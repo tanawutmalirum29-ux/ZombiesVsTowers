@@ -21,3 +21,6 @@ Scope: web game, campaign and challenge, Deadgrid Arcade identity. Review base: 
 
 ## Verification gate and limits
 The PR remains open until the exact head's unit/combat, build, deployment validation and Chromium/WebKit end-to-end checks pass. Browser CI is the execution environment; local interactive browser and physical device testing are not available in this session. Visual acceptance on real phones/tablets and profiling on low-end hardware still require verification. Language remains Thai as implemented in this game; no new locale or unrelated screen is introduced.
+
+### Follow-up from the prior UI revision
+CI 48523087108 (156/174 browser cases passed) exposed a real obsolete challenge focus target and map-coordinate test helpers reading the canvas while hidden. Repaired challenge focus to target a real cell or the field return button. The test helper now waits for visible geometry, without bypassing pointer input or weakening assertions. Added build protection against reintroducing the removed slot IDs. The field reveal no longer translates the board. Latest head must be tested again.

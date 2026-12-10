@@ -75,7 +75,12 @@ export async function openChallengePage(enterBattle, summary = null) {
     try {
       if (await enterBattle(button.dataset.play)) {
         overlay.remove();
-        queueMicrotask(() => document.getElementById("quickBuildBtn").focus({ preventScroll: true }));
+        queueMicrotask(() => {
+          // The chooser's removal releases the field from inert. Restore
+          // focus to an actionable map cell, never the retired slot menu.
+          const target = document.querySelector("#fieldSlotKeys button:not(:disabled)") || document.getElementById("fieldReturn");
+          target?.focus({ preventScroll: true });
+        });
       } else {
         status.textContent = "เปิดสนามไม่สำเร็จ ลองเข้าสนามอีกครั้ง";
       }

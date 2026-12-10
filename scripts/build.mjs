@@ -10,8 +10,10 @@ const retiredFile = /^(?:devState|devTools|debugConsole)\.js$/;
 const retiredCode = /\b(?:DEV_MODE|DEV_PAUSE|DEV_TOWER_IMMORTAL|GAME_SPEED|clearWaveInstantFull|creditDevOnlyKill|initDevTools|initDebugConsole)\b|(?:devState|devTools|debugConsole)\.js/;
 // Keep old system pickers and browser confirmation dialogs out of the game.
 const nativeGameUI = /<(?:select|option|dialog)\b|\bwindow\s*\.\s*(?:alert|confirm|prompt)\s*\(|(?:^|[\s;=({])(?:alert|confirm|prompt)\s*\(/im;
+const retiredFieldUI = /(?:quickBuildBtn|slotPicker|slotButtons|buildLabel)\b/;
 function auditUI(source, path) {
   if (nativeGameUI.test(source)) throw Error("Native browser control in game UI: " + path);
+  if (retiredFieldUI.test(source)) throw Error("Retired duplicate field control: " + path);
 }
 async function auditRuntime(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
