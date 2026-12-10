@@ -480,9 +480,20 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 }
 #battleView.auto-preparing .field-actions > button:not(#autoPlayBtn) { display: none; }
 @media (max-width: 479px) {
-  .field-intel .wave-preview-panel[data-autoplay="true"] { padding: 9px; gap: 7px; }
+  .field-intel .wave-preview-panel[data-autoplay="true"] { padding: 7px; gap: 5px; }
   [data-autoplay="true"] .wave-preview-title, .auto-play-countdown { font-size: 14px; }
-  [data-autoplay="true"] .wave-preview-item { padding: 4px; gap: 1px 5px; }
+  /* A full 14-species roster needs seven rows. Reserve real space below
+     the picture for its count without making the last card scroll offscreen. */
+  [data-autoplay="true"] .wave-preview-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  }
+  [data-autoplay="true"] .wave-preview-item {
+    grid-template-columns: 26px minmax(0, 1fr);
+    padding: 3px; gap: 0 4px;
+  }
+  [data-autoplay="true"] .wave-preview-icon { width: 26px; height: 26px; }
+  [data-autoplay="true"] .wave-preview-name { font-size: 11px; line-height: 1.2; }
+  [data-autoplay="true"] .wave-preview-tags { font-size: 10px; line-height: 1.15; }
 }
 @media (min-width: 480px) and (max-height: 440px) {
   .field-intel .wave-preview-panel[data-autoplay="true"] { padding: 8px; gap: 6px; }

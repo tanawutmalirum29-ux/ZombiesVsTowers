@@ -215,6 +215,8 @@ test("the late-wave roster and Cancel stay visible without stretching the canvas
       return [root.scrollWidth, root.scrollHeight, scrollX, scrollY];
     })).toEqual([width, height, 0, 0]);
     expect(await page.locator("#wavePreviewList").evaluate(list => list.scrollWidth - list.clientWidth)).toBeLessThanOrEqual(1);
+    const panel = page.locator("#wavePreviewPanel");
+    expect(await panel.evaluate(el => el.scrollHeight - el.clientHeight), `briefing fits vertically at ${width}×${height}`).toBeLessThanOrEqual(1);
   }
   await page.locator("#autoPlayBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
