@@ -354,12 +354,11 @@ test("the real field keeps its geometry through menus, long HUD values and touch
   await stable(board);
 });
 
-test("obscured animated previews stop painting and resume after the actual dialog closes", async ({ page }) => {
+test("zombie portraits stay still and obscured tower previews pause and resume", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
   const preview = await enterPlanningField(page);
   await preview.evaluate(async canvas => {
-    // A decoded sheet also requests a one-off redraw. Measure only animation frames.
     const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
     await loadZombieSprites("default");
     const context = canvas.getContext("2d");
@@ -368,16 +367,46 @@ test("obscured animated previews stop painting and resume after the actual dialo
     context.clearRect = (...args) => { canvas.rosterDraws++; clear(...args); };
   });
   const drawCount = () => preview.evaluate(canvas => canvas.rosterDraws);
-  await expect.poll(drawCount).toBeGreaterThan(1);
-  await page.locator('.field-tools [data-action="settings"]').click();
-  await expect(page.locator("#appShell")).toHaveJSProperty("inert", true);
-  const stopped = await drawCount();
-  // Observe several 25 fps tick opportunities while the dialog is open.
-  await page.evaluate(async () => {
+  const observeFrames = () => page.evaluate(async () => {
     const end = performance.now() + 160;
     while (performance.now() < end) await new Promise(requestAnimationFrame);
   });
-  expect(await drawCount()).toBe(stopped);
+  const portrait = await preview.evaluate(canvas => canvas.toDataURL());
+  await observeFrames();
+  expect(await drawCount()).toBe(0);
+  await page.locator('.field-tools [data-action="settings"]').click();
+  await expect(page.locator("#appShell")).toHaveJSProperty("inert", true);
+  await observeFrames();
+  expect(await drawCount()).toBe(0);
   await page.locator("#closeSettingsBtn").click();
-  await expect.poll(drawCount).toBeGreaterThan(stopped);
+  await expect(page.locator("#appShell")).toHaveJSProperty("inert", false);
+  await observeFrames();
+  expect(await drawCount()).toBe(0);
+  expect(await preview.evaluate(canvas => canvas.toDataURL())).toBe(portrait);
+
+  // Tower previews still animate. Keep the original pause/resume contract
+  // for that renderer by opening a real nested skin dialog over its inspector.
+  await selectSlot(page, 9);
+  const sprite = page.locator("#inspectSprite");
+  await expect(sprite).toBeVisible();
+  await sprite.evaluate(async canvas => {
+    const { loadTowerSprites } = await import("/scr/render/outpostSprites.js");
+    await loadTowerSprites("default");
+    const context = canvas.getContext("2d");
+    const clear = context.clearRect.bind(context);
+    canvas.previewDraws = 0;
+    context.clearRect = (...args) => { canvas.previewDraws++; clear(...args); };
+  });
+  const towerDraws = () => sprite.evaluate(canvas => canvas.previewDraws);
+  await expect.poll(towerDraws).toBeGreaterThan(1);
+  await page.locator("#popupSkinBtn").click();
+  await expect(page.locator("#towerSkinSelector")).toBeVisible();
+  await expect(page.locator("#towerInspectPopup")).toHaveJSProperty("inert", true);
+  const stopped = await towerDraws();
+  await observeFrames();
+  expect(await towerDraws()).toBe(stopped);
+  await page.locator("#towerSkinSelector .tower-dismiss").click();
+  await expect(page.locator("#towerInspectPopup")).toHaveJSProperty("inert", false);
+  await expect.poll(towerDraws).toBeGreaterThan(stopped);
+  await page.locator("#popupCloseBtn").click();
 });

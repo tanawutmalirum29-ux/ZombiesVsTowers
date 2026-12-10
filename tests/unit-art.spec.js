@@ -1,6 +1,29 @@
 import { test, expect } from "@playwright/test";
 import { selectFirstSlot, selectSlot } from "./slotPicker.js";
 
+// Observe real elapsed frames with normal motion enabled. This is a
+// stability assertion, not a sleep used to wait for game readiness.
+async function expectStillZombiePortraits(locator) {
+  const sample = await locator.evaluateAll(async canvases => {
+    const before = canvases.map(canvas => canvas.toDataURL());
+    const blank = canvases.filter(canvas => {
+      const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      return !pixels.some((value, i) => i % 4 === 3 && value > 128);
+    }).length;
+    const changed = new Set();
+    for (let i = 0; i < 3; i++) {
+      await new Promise(resolve => setTimeout(resolve, 100));
+      canvases.forEach((canvas, index) => {
+        if (canvas.toDataURL() !== before[index]) changed.add(index);
+      });
+    }
+    return { count: canvases.length, blank, changed: [...changed] };
+  });
+  expect(sample.count).toBeGreaterThan(0);
+  expect(sample.blank).toBe(0);
+  expect(sample.changed).toEqual([]);
+}
+
 test("both skins draw distinct art for every tower, evolution and enemy in the field and previews", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
@@ -47,7 +70,7 @@ test("both skins draw distinct art for every tower, evolution and enemy in the f
         playerData.zombieSkin.equipped[group.key] = skin;
         const expected = sample(group.key, () => drawOutpostZombie(ctx, {
           preview: true, subtype: group.key, moveType: group.type, attackMode: group.attackMode,
-          aimAngle: Math.PI, animTime: Math.PI / 2,
+          aimAngle: Math.PI, animTime: 0,
         }, group.key, skin));
         renderWavePreview([group]);
         const actual = document.querySelector("#wavePreviewList canvas").toDataURL();
@@ -133,21 +156,73 @@ test("late art updates a reduced-motion card while the game remains playable", a
 });
 
 
+test("wave portraits remain still and quantities sit below the artwork at every field size", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("tvz_local_player")) return;
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 3, gacha_rules_version: 1, wave: 18, best_wave: 18,
+      placed_towers: [{ slotIndex: 0, type: "normal", level: 1 }],
+    }));
+  });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.evaluate(async () => {
+    const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
+    await loadZombieSprites("default");
+  });
+  await page.locator("#deployBtn").click();
+  const cards = page.locator("#wavePreviewList .wave-preview-item");
+  await expect(cards).toHaveCount(4);
+  for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [280, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => cards.evaluateAll(items => items.flatMap(card => {
+      const icon = card.querySelector(".wave-preview-icon");
+      const count = card.querySelector(".wave-preview-count");
+      const art = icon.getBoundingClientRect();
+      const qty = count.getBoundingClientRect();
+      const frame = card.getBoundingClientRect();
+      const centered = Math.abs((qty.left + qty.right) - (art.left + art.right)) <= 2;
+      return icon.contains(count) || !centered || qty.top < art.bottom - .5 ||
+        qty.bottom > frame.bottom + 1 || qty.left < frame.left - 1 || qty.right > frame.right + 1
+        ? [card.dataset.enemy] : [];
+    })), `quantity below sprite at ${width}×${height}`).toEqual([]);
+    await expect(page.locator("#game")).toBeInViewport({ ratio: .99 });
+    expect(await page.evaluate(() => [document.scrollingElement.scrollWidth, document.scrollingElement.scrollHeight])).toEqual([width, height]);
+  }
+  await page.setViewportSize({ width: 1180, height: 682 });
+  await expectStillZombiePortraits(cards.locator("canvas"));
+  const walker = cards.filter({ has: page.locator(".wave-preview-count", { hasText: /^×4$/ }) });
+  await expect(walker).toHaveCount(1);
+  await walker.click();
+  const details = page.locator("#waveEnemyDetails");
+  await expect(details).toBeVisible();
+  await expect(details.locator("[data-enemy-stat=count]")).toHaveText("4 ตัว");
+  await expectStillZombiePortraits(details.locator("canvas"));
+  await details.locator(".menu-close").click();
+});
+
 test("the wardrobe lists every field portrait and equips a single zombie variant", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
   await page.locator(".base-footer [data-action=profile]").click();
   await page.locator("#openZombieSkinBtn").click();
+  await expect(page.locator("#zombieSkinPage .zombie-subtitle")).toHaveCount(0);
+  await expect(page.locator("#zombieSkinPage")).not.toContainText("ซอมบี้ในสนาม 14 ชนิด");
   const roster = await page.evaluate(async () => {
     const { ENEMY_BASE } = await import("/scr/data/waveConfig.js");
     const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
-    await loadZombieSprites();
+    await Promise.all([loadZombieSprites("default"), loadZombieSprites("Songkran")]);
     const tabs = [...document.querySelectorAll("#zombieTabs button")];
     return { types: tabs.map(tab => tab.dataset.type), roster: Object.keys(ENEMY_BASE),
       pictures: new Set(tabs.map(tab => tab.querySelector("canvas").toDataURL())).size };
   });
   expect(roster.types).toEqual(roster.roster);
   expect(roster.pictures).toBe(roster.roster.length);
+  await expectStillZombiePortraits(page.locator("#zombieTabs canvas, #zombieGrid canvas"));
   await expect(page.locator("#zombieTabs .enemy-traits > i")).toHaveCount(2 * roster.roster.length);
   const styles = await page.locator("#zombieTabs .enemy-traits").evaluateAll(pairs => pairs.map(pair => {
     const [movement, attack] = pair.children;
