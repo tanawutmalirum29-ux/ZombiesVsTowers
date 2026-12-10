@@ -18,12 +18,14 @@ let panelEl = null;
 let listEl = null;
 let rewardsEl = null;
 let labelEl = null;
+let renderedRoster = null;
 
 export function initWavePreviewUI() {
   panelEl = document.getElementById("wavePreviewPanel");
   listEl = document.getElementById("wavePreviewList");
   rewardsEl = document.getElementById("waveRewards");
   labelEl = document.getElementById("wavePreviewLabel");
+  renderedRoster = null;
 }
 
 function buildItem(group) {
@@ -88,10 +90,12 @@ function buildItem(group) {
 
 export function renderWavePreview(preview) {
   if (!listEl) return;
-  listEl.innerHTML = "";
-  for (const group of preview || []) {
-    listEl.appendChild(buildItem(group));
-  }
+  const roster = preview || [];
+  const key = JSON.stringify(roster.map(group => [group.key, group.count, group.isBoss, group.armored,
+    playerData.zombieSkin.equipped[group.key]]));
+  if (key === renderedRoster) return;
+  renderedRoster = key;
+  listEl.replaceChildren(...roster.map(buildItem));
 }
 
 export function showWaveRewards(summary) {

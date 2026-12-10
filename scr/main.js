@@ -71,6 +71,7 @@ export async function init({ signal } = {}) {
   window.addEventListener("pagehide", flushPlayTime);
   updateUI();
   document.getElementById("deployBtn").disabled = false;
+  document.getElementById("deployBtn").removeAttribute("aria-busy");
   document.getElementById("appShell").inert = false;
   startGameLoop();
 }

@@ -2,7 +2,7 @@ import { flushPlayTime } from "../core/playTime.js";
 import { state } from "../core/state.js";
 
 const dialogSelector = ".overlay, .gacha-overlay, .gacha-result-popup, .gacha-info-popup, .evolve-overlay, .help-overlay, .confirm-overlay, .tower-skin-overlay, .zombie-overlay, #towerInspectPopup, #towerPopup";
-const focusable = "button:not(:disabled), a[href], summary, input:not(:disabled), select:not(:disabled), [tabindex='0']";
+const focusable = "button:not(:disabled), a[href], summary, input:not(:disabled), textarea:not(:disabled), [tabindex='0']";
 const dismiss = "[data-dismiss], [aria-label='ปิด'], [id*='close' i], [id*='cancel' i], .tower-skin-close, .gacha-close-btn";
 
 // Titles and IDs are fixed strings supplied by the menu templates.
@@ -143,20 +143,20 @@ export function initDialogs(onChange) {
       const picker = event.target.closest(".field-select[open]");
       if (picker) {
         picker.open = false;
-        picker.querySelector("summary").focus();
+        picker.querySelector("summary").focus({ preventScroll: true });
         return;
       }
       top.querySelector(dismiss)?.click();
     } else if (event.key === "Tab") {
-      const controls = [...top.querySelectorAll(focusable)].filter(el => el.getClientRects().length);
+      const controls = [...top.querySelectorAll(focusable)].filter(el => el.getClientRects().length && !el.closest("[inert]") && el.tabIndex >= 0 && (!el.matches("input[type=radio]") || el.checked));
       const first = controls[0], last = controls.at(-1);
       if (!first) {
         event.preventDefault();
         top.focus({ preventScroll: true });
       } else if (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement))) {
-        event.preventDefault(); last?.focus();
+        event.preventDefault(); last?.focus({ preventScroll: true });
       } else if (!event.shiftKey && (!top.contains(document.activeElement) || document.activeElement === last)) {
-        event.preventDefault(); first?.focus();
+        event.preventDefault(); first?.focus({ preventScroll: true });
       }
     }
   });

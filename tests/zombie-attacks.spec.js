@@ -21,6 +21,8 @@ test("reloading while the startup module is pending cannot start the obsolete do
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => typeof window.releaseStartupModule === "function");
   await expect(page.locator("#deployBtn")).toBeDisabled();
+  await expect(page.locator("#deployBtn")).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#deployLabel")).toHaveText("กำลังโหลดเกม...");
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
     name: "Reload survivor", wave: 34, best_wave: 51, money: 4321, diamonds: 85,
   })));

@@ -224,3 +224,91 @@ test("phone board and loot layer never move when tapping map towers or cycling p
     await fixed();
   }
 });
+
+
+test("the real field keeps its geometry through menus, long HUD values and touch or pointer navigation", async ({ page, isMobile }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toHaveCSS("transform", "none");
+  const bounds = () => page.locator("#game").boundingBox();
+  const stable = async baseline => {
+    const current = await bounds();
+    for (const key of ["x","y","width","height"]) {
+      expect(current[key], "field " + key).toBeCloseTo(baseline[key], 1);
+    }
+    await expectBoardFits(page);
+    const loot = await page.locator("#fieldLoot").boundingBox();
+    const keys = await page.locator("#fieldSlotKeys").boundingBox();
+    for (const layer of [loot, keys]) {
+      for (const key of ["x","y","width","height"]) expect(layer[key]).toBeCloseTo(current[key], 1);
+    }
+  };
+  for (const [width, height] of [[390,740], [820,1024], [844,390], [1366,850]]) {
+    await page.setViewportSize({ width, height });
+    const initial = await expectBoardFits(page);
+    for (const action of ["guide","settings","profile"]) {
+      await page.locator('.field-tools [data-action="' + action + '"]').click();
+      await expect(page.getByRole("dialog").last()).toBeVisible();
+      await stable(initial);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await stable(initial);
+    }
+    await page.evaluate(async () => {
+      const { state } = await import("/scr/core/state.js");
+      const { updateUI } = await import("/scr/ui/hud.js");
+      const { showWaveDefeat, showWavePreview } = await import("/scr/ui/wavePreviewUI.js");
+      state.money = state.diamonds = Number.MAX_SAFE_INTEGER;
+      updateUI();
+      showWaveDefeat({ wave: state.wave, deaths: 9999, rangedLeft: 7,
+        boss: { hp: 999999999, maxHp: 1000000000 } });
+      const before = document.querySelector("#wavePreviewList canvas");
+      showWavePreview();
+      if (before !== document.querySelector("#wavePreviewList canvas")) throw Error("Unchanged roster rebuilt its art");
+    });
+    await stable(initial);
+    await expectPageFits(page, { width, height });
+    await selectSlot(page, 9);
+    await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
+    await stable(initial);
+    await page.locator("#popupCloseBtn").click();
+    await stable(initial);
+  }
+  await page.setViewportSize({ width: 390, height: 740 });
+  const board = await expectBoardFits(page);
+  const x = board.x + board.width * 340 / 400, y = board.y + board.height * 720 / 775;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 36, y - 30, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
+  if (isMobile) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
+  await page.locator("#popupCloseBtn").click();
+  await stable(board);
+});
+
+test("obscured animated previews stop painting and resume after the actual dialog closes", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#deployBtn").click();
+  await page.evaluate(() => {
+    const context = document.querySelector("#wavePreviewList canvas").getContext("2d");
+    const clear = context.clearRect.bind(context);
+    window.rosterDraws = 0;
+    context.clearRect = (...args) => { window.rosterDraws++; clear(...args); };
+  });
+  await expect.poll(() => page.evaluate(() => window.rosterDraws)).toBeGreaterThan(1);
+  await page.locator('.field-tools [data-action="settings"]').click();
+  await expect(page.locator("#appShell")).toHaveJSProperty("inert", true);
+  // One late-decoded asset may repaint once; take the sample after that settles.
+  await page.waitForTimeout(200);
+  const stopped = await page.evaluate(() => window.rosterDraws);
+  await page.waitForTimeout(180);
+  expect(await page.evaluate(() => window.rosterDraws)).toBe(stopped);
+  await page.locator("#closeSettingsBtn").click();
+  await expect.poll(() => page.evaluate(() => window.rosterDraws)).toBeGreaterThan(stopped);
+});

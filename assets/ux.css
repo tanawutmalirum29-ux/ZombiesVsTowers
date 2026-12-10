@@ -179,7 +179,6 @@ body.ux-placement .battle-advisor { opacity:.55; }
 }
 #bottomDock .dock-btn-primary .dock-icon { font-size:22px; }
 #bottomDock .dock-btn-primary .dock-label { font-weight:800; }
-body.ux-placement #quickBuildBtn { opacity:.55; }
 @media (max-width:380px) {
   #bottomDock .dock-label { font-size:9px; }
   #bottomDock .dock-btn { padding-left:2px; padding-right:2px; }

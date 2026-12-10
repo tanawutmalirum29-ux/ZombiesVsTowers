@@ -82,7 +82,7 @@ test("navigation animates into the profile and battlefield and back to base", as
   await page.evaluate(() => {
     window.arrivals = [];
     document.addEventListener("animationstart", event => {
-      if (event.animationName === "enterGameView") window.arrivals.push(event.target.id);
+      if (["enterGameView", "fieldReveal"].includes(event.animationName)) window.arrivals.push(event.target.id);
     });
   });
   for (const [i, [button, view]] of [
@@ -91,6 +91,10 @@ test("navigation animates into the profile and battlefield and back to base", as
   ].entries()) {
     await page.locator(button).click();
     await expect.poll(() => page.evaluate(i => window.arrivals[i], i)).toBe(view);
+    if (view === "battleView") {
+      await expect(page.locator("#battleView")).toHaveCSS("animation-name", "fieldReveal");
+      await expect(page.locator("#battleView")).toHaveCSS("transform", "none");
+    }
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.locator("#deployBtn").click();

@@ -28,8 +28,21 @@ export function initInputHandler(canvas) {
     keys.append(button);
   }
 
+  let down = null, dragged = false;
+  canvas.addEventListener("pointerdown", event => {
+    if (!event.isPrimary) { dragged = true; return; }
+    down = { x: event.clientX, y: event.clientY, id: event.pointerId };
+    dragged = false;
+  });
+  canvas.addEventListener("pointermove", event => {
+    if (down?.id === event.pointerId && Math.hypot(event.clientX - down.x, event.clientY - down.y) > 12) dragged = true;
+  });
+  canvas.addEventListener("pointercancel", () => { down = null; dragged = true; });
   canvas.addEventListener("click", e => {
-    if (!state.inBattle || state.modalOpen) return;
+    const ignore = dragged;
+    down = null;
+    dragged = false;
+    if (ignore || !state.inBattle || state.modalOpen) return;
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const mx = (e.clientX - rect.left) * canvas.width / rect.width;
@@ -50,10 +63,7 @@ export function initInputHandler(canvas) {
       state.focusedZombie = candidates[(idx + 1) % candidates.length];
       return;
     }
-    if (slot) {
-      openSlot(slot);
-      return;
-    }
+    // Empty cells are not interactive during combat; only valid towers and enemies respond.
     state.focusedZombie = null;
   });
 }

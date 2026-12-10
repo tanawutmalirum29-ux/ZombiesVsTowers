@@ -1,45 +1,63 @@
-// One clock for visible inventory canvases. Closed panels and offscreen cards use no frames.
+// One 25fps clock for visible, unobscured inventory canvases.
+// A hidden tab or inert modal below another dialog does not need rendering.
 const draws = new WeakMap();
 const visible = new Set();
-let observer;
-let scheduled = false;
-let lastFrame = 0;
+let observer, scheduled = false, lastFrame = 0, watched = false;
+const canDraw = canvas => canvas.isConnected && !canvas.closest("[inert], [hidden]") && !document.hidden;
 
 function frame(time) {
   scheduled = false;
-  if (time - lastFrame >= 40) {
-    lastFrame = time;
-    for (const canvas of visible) {
-      if (canvas.isConnected) draws.get(canvas)?.();
-      else {
-        visible.delete(canvas);
-        observer.unobserve(canvas);
-      }
+  if (document.hidden) return;
+  const redraw = time - lastFrame >= 40;
+  if (redraw) lastFrame = time;
+  let active = false;
+  for (const canvas of visible) {
+    if (!canvas.isConnected) {
+      visible.delete(canvas);
+      observer?.unobserve(canvas);
+      continue;
     }
+    if (!canDraw(canvas)) continue;
+    active = true;
+    if (redraw) draws.get(canvas)?.();
   }
-  if (visible.size) schedule();
+  if (active) schedule();
 }
 function schedule() {
-  if (scheduled) return;
+  if (scheduled || document.hidden) return;
   scheduled = true;
   requestAnimationFrame(frame);
+}
+function watchVisibility() {
+  if (watched) return;
+  watched = true;
+  // Opening/closing the existing dialog stack toggles inert on the app or
+  // an underlying menu. Restart only when an interactive preview is visible.
+  const resume = () => {
+    if ([...visible].some(canDraw)) schedule();
+  };
+  document.addEventListener("visibilitychange", resume);
+  new MutationObserver(resume).observe(document.body, {
+    subtree: true, attributes: true, attributeFilter: ["inert"],
+  });
 }
 export function animateVisible(canvas, draw, artReady) {
   draws.set(canvas, draw);
   draw();
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    artReady.then(() => {
-      if (canvas.isConnected && draws.get(canvas) === draw) draw();
-    });
-    return;
-  }
+  // Decode failure retains the existing renderer fallback; it must not
+  // create an unhandled rejected promise or leave a static preview blank.
+  Promise.resolve(artReady).then(() => {
+    if (canvas.isConnected && draws.get(canvas) === draw) draw();
+  }, () => {});
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  watchVisibility();
   observer ??= new IntersectionObserver(entries => {
     for (const entry of entries) {
-      if (entry.isIntersecting) visible.add(entry.target);
+      if (entry.isIntersecting && entry.target.isConnected) visible.add(entry.target);
       else visible.delete(entry.target);
       if (!entry.target.isConnected) observer.unobserve(entry.target);
     }
-    if (visible.size) schedule();
+    if ([...visible].some(canDraw)) schedule();
   });
   observer.observe(canvas);
 }

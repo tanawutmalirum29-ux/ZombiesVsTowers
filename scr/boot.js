@@ -17,6 +17,9 @@ import("./main.js").then(({ init }) => {
 }).catch(error => {
   if (startup.signal.aborted) return;
   console.error("Game startup failed", error);
+  document.getElementById("deployBtn")?.removeAttribute("aria-busy");
+  const label = document.getElementById("deployLabel");
+  if (label) label.textContent = "โหลดเกมไม่สำเร็จ";
   const panel = document.createElement("section");
   panel.className = "boot-error";
   panel.setAttribute("role", "alert");

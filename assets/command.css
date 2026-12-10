@@ -158,7 +158,7 @@ body[data-view="battle"] .topbar { display: none; }
   --rail-width: clamp(235px, 20vw, 360px);
   --field-gap: clamp(10px, 1.4vw, 24px);
   width: min(calc(100% - 24px), calc(100dvh * 400 / 775 + 2 * (var(--rail-width) + var(--field-gap))));
-  display: grid; grid-template-rows: auto minmax(0,1fr);
+  display: grid; grid-template-rows: 50px minmax(0,1fr);
   gap: var(--field-gap); padding-block: clamp(6px,1.2dvh,16px);
 }
 .field-top { min-width: 0; display: flex; align-items: center; gap: clamp(6px,1.2vw,20px); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
@@ -373,7 +373,8 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 }
 /* A tablet can give the board its full height by sharing a single side rail. */
 @media (min-width: 700px) and (max-width: 1039px) and (min-height: 601px) {
-  .field-layout { grid-template: "stage intel" auto "stage controls" minmax(0,1fr) / minmax(0,1fr) clamp(204px,29%,290px); }
+  .field-layout { grid-template: "stage intel" minmax(0, 2fr) "stage controls" minmax(0, 1fr) / minmax(0,1fr) clamp(204px,29%,290px); }
+  .field-intel, .field-controls { align-self: stretch; }
 }
 @media (max-width: 699px) and (orientation: portrait), (max-width: 479px) {
   .field-content { width: 100%; padding: 3px 7px 5px; gap: 4px; }
@@ -383,7 +384,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .field-tools { gap: 3px; }
   .field-top .icon-button, .field-top .back-button { min-height: 40px; min-width: 36px; }
   .back-button { padding-inline: 6px; font-size: 13px; }
-  .field-layout { grid-template: "intel" auto "stage" minmax(0,1fr) "controls" auto / minmax(0,1fr); gap: 5px; }
+  .field-layout { gap: 5px; }
   .field-intel { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; padding: 4px 8px; }
   .wave-heading { flex: 1; flex-wrap: nowrap; align-items: center; justify-content: start; gap: 6px; }
   .wave-heading h2 { gap: 4px; font-size: 12px; }
@@ -418,15 +419,8 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .field-top:has(.field-speed:not([hidden])) .field-tools { gap: 2px; }
   .field-actions button > .ico { display: none; }
 }
-@media (max-width: 479px) and (max-height: 480px) {
-  /* The briefing and board share a row so a long roster cannot use up the board's height. */
-  .field-layout {
-    grid-template: "intel stage" minmax(0, 1fr)
-                   "controls controls" fit-content(40%) / minmax(0, 2fr) minmax(0, 1fr);
-  }
-}
 @media (min-width: 480px) and (orientation: landscape) and (max-height: 600px) {
-  .field-content { width: 100%; padding: 3px 7px 5px; gap: 4px; }
+  .field-content { width: 100%; padding: 3px 7px 5px; gap: 4px; grid-template-rows: 42px minmax(0,1fr); }
   .field-layout { grid-template-columns: minmax(0,1fr) minmax(0,calc((100dvh - 50px) * 400 / 775)) minmax(0,1.12fr); gap: 6px; }
   .field-top { gap: 7px; padding-bottom: 3px; }
   .field-top .icon-button, .field-top .back-button { min-height: 35px; min-width: 35px; height: 35px; }
@@ -500,9 +494,12 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   [data-autoplay="true"] .wave-preview-title, .auto-play-countdown { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #appShell[data-navigated] > main:not([hidden]) { animation: enterGameView .28s cubic-bezier(.2,.75,.25,1); }
+  #appShell[data-navigated] > #baseView:not([hidden]) { animation: enterGameView .28s cubic-bezier(.2,.75,.25,1); }
+  /* The battlefield is painted at its final hit-test coordinates before it appears. */
+  #appShell[data-navigated] > #battleView:not([hidden]) { animation: fieldReveal .18s ease-out; }
   #baseView { --entry-offset: max(-7vw, -70px); }
 }
+@keyframes fieldReveal { from { opacity: .7; } to { opacity: 1; } }
 @keyframes enterGameView {
   from { transform: translateX(var(--entry-offset, min(7vw, 70px))); opacity: .25; }
   to { transform: translateX(0); opacity: 1; }
@@ -623,6 +620,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
     overflow: auto; overscroll-behavior: contain;
   }
   .field-live-stats:not(:has(.field-metric:not([hidden]), #mode:not(:empty))) { display: none; }
+  .field-readouts:has(#waveRewards:not([hidden])) .field-live-stats { max-height: 45%; flex: 0 1 auto; }
   .field-readouts .field-metric { flex: 0 0 auto; margin: 0; gap: 3px; line-height: 1.2; }
   .field-readouts #mode { font-size: 11px; }
   .field-readouts #waveRewards {
@@ -674,8 +672,10 @@ button.tower-card { display: block; width: 100%; text-align: left; }
     align-self: stretch; height: 100%; max-height: 100%;
     padding: 4px; overflow: hidden;
   }
-  .field-actions { min-height: 0; min-width: 0; align-items: stretch; overflow-y: auto; }
+  .field-actions { min-height: 0; min-width: 0; align-items: stretch; overflow: auto; overscroll-behavior: contain; }
   .field-actions button { min-height: 42px; height: 100%; max-height: 100%; line-height: 1.15; }
+  .field-actions .primary-action { flex: 1.65; }
+  .field-actions button:not(.primary-action) { flex: 1; }
   /* A briefing already has a three-second timer and its own roster overlay.
      Cancel occupies the dock, rather than floating across other buttons. */
   #battleView.auto-preparing #autoPlayBtn {
@@ -712,4 +712,53 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .field-slot-key:focus-visible {
   outline: 2px solid var(--phosphor); outline-offset: 2px;
   background: #c0fb5022;
+}
+
+/* Shared interaction and overflow contract. Pointer feedback is in the theme;
+   keyboard focus remains visible without shifting an element's border box. */
+:root { --focus-ring: var(--phosphor); }
+:is(button, a[href], summary, input, textarea, [role="button"]) {
+  -webkit-tap-highlight-color: transparent;
+}
+:is(button, summary, [role="button"]) {
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+:is(button, a[href], summary, input, textarea, [role="button"]):focus:not(:focus-visible) {
+  outline: none;
+}
+:is(button, a[href], summary, input, textarea, [role="button"]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+:where(button):disabled { cursor: not-allowed; }
+#battleView, #gameStage, #fieldSlotKeys, #game {
+  -webkit-user-select: none;
+  user-select: none;
+}
+#game { touch-action: none; -webkit-touch-callout: none; }
+.field-slot-key { border: 0; background: transparent; box-shadow: none; }
+.field-slot-key:focus-visible { outline-offset: 0; }
+.field-top { min-height: 0; align-self: stretch; }
+.field-top .field-wallet { flex: 1 1 auto; max-width: max-content; min-width: 0; }
+.field-top .wallet span { flex: 1 1 auto; }
+.field-top .wallet b { font-variant-numeric: tabular-nums; }
+.field-intel, .field-controls, .field-readouts, .field-detail, .field-actions {
+  min-inline-size: 0;
+}
+.field-status, .field-advisor, #waveRewards { overflow-wrap: anywhere; }
+@media (max-width: 699px) and (orientation: portrait), (max-width: 479px) {
+  .field-top .field-wallet { max-width: none; }
+  .field-top .back-button { white-space: nowrap; }
+  .field-actions button { font-size: clamp(10px, 3.05vw, 12px); }
+  .field-actions .primary-action { font-size: clamp(11px, 3.25vw, 13px); }
+}
+@media (max-width: 359px) {
+  .field-top .field-wallet span { padding-inline: 2px; gap: 2px; }
+  .field-top .field-wallet .ico { font-size: 12px; }
+  .field-top .field-tools { gap: 2px; }
+}
+@media (forced-colors: active) {
+  :is(button, a[href], summary, input, textarea, [role="button"]):focus-visible { outline-color: Highlight; }
 }

@@ -107,7 +107,8 @@ export function updateUI() {
   }
   const full = state.towers.length >= state.towerLimit;
   const lockedType = session?.allowedTowerType;
-  ui.fieldSlotKeys.setAttribute("aria-label", "ช่องป้อมบนสนาม · " + state.towers.length + " / " + state.towerLimit);
+  const formation = "ช่องป้อมบนสนาม · " + state.towers.length + " / " + state.towerLimit;
+  if (ui.fieldSlotKeys.getAttribute("aria-label") !== formation) ui.fieldSlotKeys.setAttribute("aria-label", formation);
   const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
   const starter = !challenge && state.planning && state.wave === 1 && state.towers.length < 3 && state.towerInventory.normal > 0;
   const attackers = state.towers.filter(t => t.damage > 0 && !t.isHealer);

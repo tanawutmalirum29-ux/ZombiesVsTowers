@@ -22,11 +22,12 @@ let nextHudUpdate = 0;
 const monotonicNow = performance.now.bind(performance);
 const wallNow = Date.now.bind(Date);
 const fieldClock = createFrameClock();
-let clockField, lastFrameStamp, loopStarted = false;
+let clockField, lastFrameStamp, loopStarted = false, reducedMotion;
 
 export function startGameLoop() {
   if (loopStarted) return;
   loopStarted = true;
+  reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)");
   state.lastTime = monotonicNow();
   requestAnimationFrame(frame);
 }
@@ -182,7 +183,7 @@ function frame() {
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
-  const shake = getScreenShake();
+  const shake = reducedMotion?.matches ? 0 : getScreenShake();
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawMapTheme();
   drawSlots(ctx);
