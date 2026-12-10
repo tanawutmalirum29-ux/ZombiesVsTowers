@@ -814,3 +814,17 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 @media (max-width: 479px) and (max-height: 480px) {
   .field-intel .wave-heading { flex: none; }
 }
+
+/* Preparation cards are real controls; preserve the existing compact roster
+   geometry and make their hover/focus state discoverable without extra labels. */
+:where(button.wave-preview-item) {
+  appearance: none; margin: 0; padding: 3px; min-width: 0;
+  border: 1px solid var(--line); border-radius: 4px;
+  background: var(--steel-0); color: var(--ink-0); text-align: start;
+}
+button.wave-preview-item:hover, button.wave-preview-item:focus-visible {
+  border-color: var(--phosphor);
+}
+button.wave-preview-item:focus-visible {
+  outline: 2px solid var(--phosphor); outline-offset: -2px;
+}

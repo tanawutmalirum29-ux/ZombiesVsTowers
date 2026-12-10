@@ -211,3 +211,24 @@ test("the late-wave roster and Cancel stay visible without stretching the canvas
   await page.locator("#autoPlayBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
 });
+
+
+test("opening wave enemy intelligence pauses the automatic briefing until closed", async ({ page }) => {
+  test.slow();
+  await prepareWave(page, 9);
+  await page.locator("#startWaveBtn").click();
+  await awaitBattle(page, 9);
+  await clearWave(page);
+  const boss = page.locator("#wavePreviewList button.wave-preview-item--boss");
+  await boss.click();
+  const dialog = page.locator("#waveEnemyDetails");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('[data-enemy-stat="hp"]')).toHaveText("900");
+  await expect(dialog.locator('[data-enemy-stat="damage"]')).toHaveText("20");
+  const remaining = await page.evaluate(() => window.autoTest.state.autoPlayRemaining);
+  await page.waitForTimeout(3500);
+  expect(await page.evaluate(() => window.autoTest.state.autoPlayRemaining)).toBe(remaining);
+  expect(await page.evaluate(() => window.autoTest.state.planning)).toBe(true);
+  await dialog.locator(".menu-close").click();
+  await awaitBattle(page, 10);
+});

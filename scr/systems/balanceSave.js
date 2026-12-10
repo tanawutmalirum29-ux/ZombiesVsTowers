@@ -1,6 +1,7 @@
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { investmentAtLevel } from "../data/towerUpgrades.js";
 import { MODULES, MODULE_COST } from "../data/modules.js";
+import { ARMOR_SCOUT_WAVE, ENEMY_BASE } from "../data/waveConfig.js";
 
 export const ROW_KEY = "tvz_local_player";
 export const BACKUP_KEY = "tvz_before_econ_b";
@@ -18,6 +19,10 @@ function parseObject(raw) {
 
 function rowFromMirror(data) {
   const p = data.playerData || {};
+  // Legacy mirrors omitted the supply checks. Once the lifetime campaign has
+  // reached a supply gate, assume it was processed rather than grant it again.
+  // Explicit flags in newer mirrors always win, including false before a gate.
+  const reached = Math.max(Number(p.bestWave) || 1, Number(data.wave) || 1);
   const fields = {
     balance_version: data.balanceVersion, name: p.name, money: data.money, diamonds: data.diamonds,
     wave: data.wave, best_wave: p.bestWave, level: p.level, exp: p.exp, total_money_earned: p.totalMoneyEarned,
@@ -25,10 +30,13 @@ function rowFromMirror(data) {
     total_play_time: data.totalPlayTime, total_zombies_killed: data.totalZombiesKilled,
     prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, run_best_wave: p.runBestWave, supply_points: p.supplyPoints,
     first_diamond_used: p.firstDiamondUsed, air_supply_swap: p.airSupplySwap,
+    armor_supply_checked: p.armorSupplyChecked ?? (reached >= ARMOR_SCOUT_WAVE),
+    air_supply_checked: p.airSupplyChecked ?? (Boolean(p.airSupplySwap) || reached >= ENEMY_BASE.air_melee.unlockWave),
     gacha_rules_version: p.gachaRulesVersion, retired_gacha: p.retiredGacha,
     challenge_best: p.challengeBest, challenge_progress: p.challengeProgress,
     skins: p.skins, zombie_skin: p.zombieSkin, map_theme: p.mapTheme,
     login_streak: p.loginStreak, last_login_date: p.lastLoginDate,
+    daily_quest_progress: p.dailyQuestProgress, daily_quest_date: p.dailyQuestDate,
     upgrade_credit: p.upgradeCredit, modules: p.modules,
     claimed_first_clears: p.claimedFirstClears, first_clear_legacy_through: p.firstClearLegacyThrough,
     healer_supply_claims: p.healerSupplyClaims,

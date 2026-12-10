@@ -382,7 +382,11 @@ function toClientState(row) {
       challengeSession: row.challenge_session || null,
       challengeBest: row.challenge_best || {},
       challengeProgress: row.challenge_progress,
+      armorSupplyChecked: row.armor_supply_checked,
+      airSupplyChecked: row.air_supply_checked,
       airSupplySwap: row.air_supply_swap,
+      dailyQuestProgress: row.daily_quest_progress,
+      dailyQuestDate: row.daily_quest_date,
       gachaRulesVersion: row.gacha_rules_version,
       retiredGacha: row.retired_gacha,
       // Compatibility for older consumers only; current rolls never earn points.

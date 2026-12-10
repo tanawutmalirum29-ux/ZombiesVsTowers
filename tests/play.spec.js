@@ -842,3 +842,71 @@ test("a failed result mirror exposes a retry button without paying the clear twi
   });
   expect(final).toEqual({ ...committed, calls: 1 });
 });
+
+
+test("wave enemy cards show the actual wave stats and update on the next wave", async ({ page, isMobile }) => {
+  test.slow();
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 2, gacha_rules_version: 1, wave: 74, best_wave: 74,
+      placed_towers: [{ slotIndex: 0, type: "normal", level: 1, totalInvest: 0 }],
+    }));
+  });
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  const board = page.locator("#game");
+  await expect(board).toBeVisible();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  const initial = await board.boundingBox();
+  expect(initial).not.toBeNull();
+  const card = key => page.locator(`#wavePreviewList button[data-enemy="${key}"]`);
+  const dialog = page.locator("#waveEnemyDetails");
+  async function checkStats(key, wave) {
+    const expected = await page.evaluate(async key => {
+      const { state } = await import("/scr/core/state.js");
+      const { waveRoster } = await import("/scr/systems/waveGenerator.js");
+      const { zombieAttackProfile } = await import("/scr/data/zombieCombat.js");
+      const group = waveRoster(state.wave, state.challengeSession).find(e => e.key === key);
+      const profile = zombieAttackProfile(group.attackMode);
+      const fmt = n => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
+      return {
+        hp: fmt(group.hp), damage: fmt(group.damage), speed: fmt(group.speed) + " หน่วย/วิ",
+        armor: fmt(group.armor || 0), regen: fmt((group.regenPercent || 0) * 100) + "%",
+        range: fmt(profile.range) + " หน่วย", cooldown: fmt(profile.cooldown) + " วิ",
+        count: fmt(group.count) + " ตัว",
+      };
+    }, key);
+    await card(key).scrollIntoViewIfNeeded();
+    if (isMobile) await card(key).tap();
+    else await card(key).click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(dialog.locator(".wave-enemy-level")).toHaveText("ด่าน " + wave);
+    for (const [stat, value] of Object.entries(expected)) {
+      await expect(dialog.locator(`[data-enemy-stat="${stat}"]`)).toHaveText(value);
+    }
+    expect(await board.boundingBox()).toEqual(initial);
+    await expect(dialog.locator(".menu-close")).toBeInViewport({ ratio: .99 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(card(key)).toBeFocused();
+    return expected;
+  }
+  const walker = await checkStats("ground_melee", 74);
+  await checkStats("armored_ground", 74);
+  await checkStats("brute_ground", 74);
+  // Move to the next real roster via the existing deterministic preview path.
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { refreshPlanningPreview } = await import("/scr/systems/waveController.js");
+    state.wave = 75;
+    refreshPlanningPreview();
+  });
+  const next = await checkStats("ground_melee", 75);
+  expect(next.hp).not.toBe(walker.hp);
+  expect(next.speed).not.toBe(walker.speed);
+  // Both damage values are individually checked against the actual roster
+  // above. Adjacent waves can legitimately display the same rounded damage.
+});

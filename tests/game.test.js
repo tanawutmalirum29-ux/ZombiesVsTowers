@@ -1507,9 +1507,112 @@ test("reducing future achievement rewards never claws back legacy wallets or reo
 });
 
 
+
+test("Prestige and client mirror recovery preserve daily quest claims and one-time supply checks", async () => {
+  const { saveGame } = await import("../scr/systems/saveSystem.js");
+  const { selectDailyQuests } = await import("../scr/data/dailyQuests.js");
+  const today = new Date().toISOString().slice(0, 10);
+  const counts = { kill: 100, wave: 10, gacha: 10, money: 3000, boss: 2 };
+  const firstQuest = selectDailyQuests(1, today)[0];
+  seedRow({ balance_version: 2, gacha_rules_version: 1,
+    wave: 100, best_wave: 100, run_best_wave: 100, diamonds: 17,
+    tower_inventory: { normal: 1 }, armor_supply_checked: true, air_supply_checked: true,
+    air_supply_swap: false, healer_supply_claims: { first: true, second: true },
+    claimed_first_clears: { 5: true, 10: true },
+    daily_quest_date: today, daily_quest_progress: { counts, claimed: [] } });
+  await api.claimDailyQuest(firstQuest.id);
+  const after = (await api.prestige()).state;
+  assert.equal(after.wave, 1);
+  assert.equal(after.money, 100);
+  assert.equal(after.diamonds, 18);
+  assert.equal(after.playerData.bestWave, 100);
+  assert.equal(after.playerData.armorSupplyChecked, true);
+  assert.equal(after.playerData.airSupplyChecked, true);
+  assert.equal(after.playerData.dailyQuestDate, today);
+  assert.deepEqual(after.playerData.dailyQuestProgress, { counts, claimed: [firstQuest.id] });
+  await assert.rejects(api.claimDailyQuest(firstQuest.id), /รับรางวัลเควสนี้ไปแล้ว/);
+
+  // Use the real UI save path, not an independently fabricated recovery record.
+  applyFullGameData(after);
+  saveGame();
+  const mirror = saved.get("tvz_fullsave");
+  for (const primary of [null, "{invalid json"]) {
+    saved.set("tvz_fullsave", mirror);
+    if (primary === null) saved.delete("tvz_local_player");
+    else saved.set("tvz_local_player", primary);
+    const recovered = await api.getState({ restartWave: true });
+    assert.equal(recovered.playerData.armorSupplyChecked, true);
+    assert.equal(recovered.playerData.airSupplyChecked, true);
+    assert.equal(recovered.playerData.airSupplySwap, false);
+    assert.equal(recovered.playerData.dailyQuestDate, today);
+    assert.deepEqual(recovered.playerData.dailyQuestProgress, after.playerData.dailyQuestProgress);
+    assert.equal(recovered.diamonds, 18);
+    assert.ok((await api.getDailyQuests()).quests.find(q => q.id === firstQuest.id).claimed);
+    await assert.rejects(api.claimDailyQuest(firstQuest.id), /รับรางวัลเควสนี้ไปแล้ว/);
+    await deployStarter();
+    for (let wave = 1; wave <= 12; wave++) {
+      await api.startWave();
+      const result = await api.completeWave();
+      assert.equal(result.armorSupplyGranted, false);
+      assert.equal(result.airSupplyGranted, false);
+      assert.equal(result.firstClearDiamonds, 0);
+      assert.equal(result.firstClearGold, 0);
+      assert.equal(result.state.towerInventory.soldier || 0, 0);
+      assert.equal(result.state.towerInventory.rapid || 0, 0);
+    }
+    await assert.rejects(api.claimDailyQuest(firstQuest.id), /รับรางวัลเควสนี้ไปแล้ว/);
+    assert.equal((await api.getState()).diamonds, 18);
+  }
+
+  // Recovery must not turn a daily claim into a permanent lock on later days.
+  const yesterday = JSON.parse(mirror);
+  yesterday.playerData.dailyQuestDate = "2000-01-01";
+  saved.set("tvz_fullsave", JSON.stringify(yesterday));
+  saved.delete("tvz_local_player");
+  const quests = await api.getDailyQuests();
+  assert.ok(quests.quests.every(q => !q.claimed && q.progress === 0));
+});
+
+test("legacy mirrors infer past supply checks, while new mirrors retain explicit unchecked gates", async () => {
+  const { saveGame } = await import("../scr/systems/saveSystem.js");
+  const old = { balanceVersion: 2, wave: 1, money: 100, diamonds: 0,
+    towerInventory: { normal: 1 }, placedTowers: [],
+    playerData: { bestWave: 100, runBestWave: 1, prestigeLevel: 1 } };
+  saved.set("tvz_fullsave", JSON.stringify(old));
+  let row = await api.getState();
+  assert.equal(row.playerData.armorSupplyChecked, true);
+  assert.equal(row.playerData.airSupplyChecked, true);
+  assert.equal(row.towerInventory.soldier || 0, 0);
+  assert.equal(row.towerInventory.rapid || 0, 0);
+
+  saved.clear();
+  seedRow({ balance_version: 2, gacha_rules_version: 1, wave: 7,
+    tower_inventory: { normal: 1 }, armor_supply_checked: false, air_supply_checked: false });
+  row = await api.getState();
+  assert.equal(row.playerData.armorSupplyChecked, false);
+  assert.equal(row.playerData.airSupplyChecked, false);
+  applyFullGameData(row);
+  saveGame();
+  saved.delete("tvz_local_player");
+  row = await api.getState();
+  assert.equal(row.playerData.armorSupplyChecked, false);
+  assert.equal(row.playerData.airSupplyChecked, false);
+  await deployStarter();
+  for (let wave = 7; wave <= 12; wave++) {
+    await api.startWave();
+    const result = await api.completeWave();
+    assert.equal(result.armorSupplyGranted, wave === 7);
+    // The soldier from the armor gate does not shoot air.
+    assert.equal(result.airSupplyGranted, wave === 11);
+  }
+  row = await api.getState();
+  assert.equal(row.towerInventory.soldier, 1);
+  assert.equal(row.towerInventory.rapid, 1);
+});
+
 test("preparation preview matches actual issued roster without starting a battle or spending rewards", async () => {
   const { waveRoster, previewRoster } = await import("../scr/systems/waveGenerator.js");
-  for (const wave of [1, 5, 8, 10, 64, 100, 300]) {
+  for (const wave of [1, 5, 8, 10, 64, 74, 100, 300, 1000]) {
     seedRow({ wave, best_wave: wave, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
     const loaded = await api.getState({ restartWave: true });
     const before = saved.get("tvz_local_player");
@@ -1517,14 +1620,34 @@ test("preparation preview matches actual issued roster without starting a battle
     assert.ok(preview.length);
     assert.equal(saved.get("tvz_local_player"), before);
     assert.equal(JSON.parse(before).active_wave, null);
-    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    const issued = (await api.startWave()).enemies;
+    assert.deepEqual(preview, previewRoster(issued));
+    for (const [i, group] of preview.entries()) {
+      const enemy = issued[i];
+      assert.deepEqual([group.hp, group.damage, group.speed, group.armor, group.regenPercent],
+        [enemy.hp, enemy.damage, enemy.speed, enemy.armor || 0, enemy.regenPercent || 0]);
+      assert.ok(group.hp > 0 && group.damage > 0 && group.speed > 0);
+    }
+    if (wave === 8) {
+      const scout = preview.find(e => e.key === "armored_ground");
+      assert.deepEqual([scout.hp, scout.damage, scout.armor], [68, 7, 2]);
+    }
+    if (wave === 10) {
+      const boss = preview.find(e => e.isBoss);
+      assert.deepEqual([boss.hp, boss.damage, boss.armor], [900, 20, 3]);
+    }
     await api.failWave();
   }
   for (const id of ["one_tower", "no_upgrade", "speedrun"]) {
     const { state: loaded } = await api.startChallenge(id);
     await api.placeTower("normal", 0);
     const preview = previewRoster(waveRoster(loaded.wave, loaded.playerData.challengeSession));
-    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    const issued = (await api.startWave()).enemies;
+    assert.deepEqual(preview, previewRoster(issued));
+    for (const [i, group] of preview.entries()) {
+      assert.deepEqual([group.hp, group.damage, group.speed, group.armor, group.regenPercent],
+        [issued[i].hp, issued[i].damage, issued[i].speed, issued[i].armor || 0, issued[i].regenPercent || 0]);
+    }
     const result = await api.exitChallenge();
     assert.equal(result.summary.reason, "จบการท้าทายด้วยตนเอง");
     assert.deepEqual(result.summary.rewards, { money: 0, diamonds: 0 });

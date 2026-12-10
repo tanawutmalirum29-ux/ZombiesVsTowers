@@ -6,6 +6,7 @@ import { getZombieAttackClip, zombieAttackSockets } from "../render/zombieAttack
 import { spawnImpact } from "../systems/vfxSystem.js";
 import { destroyTower, hitTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
+import { zombieAttackProfile } from "../data/zombieCombat.js";
 
 let mapConfig = null;
 export function setZombieMapConfig(canvas) {
@@ -57,9 +58,10 @@ export class Zombie {
     // แปลว่า ground_lightning/air_lightning ยืนยิงจากระยะที่ป้อมแทบทุกตัวสวนกลับไม่ได้เลย กลายเป็นตัวปั่นดาเมจฟรี
     // ที่ไม่มีทางสู้ตั้งแต่เวฟ 70 เป็นต้นไป — ลดเหลือ 170 ให้ยังไกลกว่า "ranged"(160) สมกับเป็นด่านถัดไป
     // แต่ป้อมสาย both เกรดกลางๆ (diamond_cannon/lightning/storm/vanguard aimRange 200-262.5) ยิงโต้ได้จริง
-    this.attackRange = attackMode === "melee" ? 40 : attackMode === "ranged" ? 160 : 170;
+    const attackProfile = zombieAttackProfile(attackMode);
+    this.attackRange = attackProfile.range;
     this.stopRange = this.attackRange;
-    this.attackCooldown = attackMode === "lightning" ? 2.1 : attackMode === "ranged" ? 1.5 : 0.5;
+    this.attackCooldown = attackProfile.cooldown;
     this.attackTimer = 0;
     this.attackAnimation = null;
     this.attackSequence = 0;

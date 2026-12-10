@@ -35,6 +35,8 @@ async function creditRealKill(z) {
     playerData.level = result.state.playerData.level;
     playerData.exp = result.state.playerData.exp;
     playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
+    playerData.dailyQuestProgress = result.state.playerData.dailyQuestProgress;
+    playerData.dailyQuestDate = result.state.playerData.dailyQuestDate;
     savePlayerData();
   }
 
