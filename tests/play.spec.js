@@ -271,7 +271,15 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await recipe.getByRole("radio", { name: "ช่อง 4 · Lv.3" }).check();
   await expect(recipe.locator(".evolve-progress-text")).toContainText("เลเวล 3");
   await recipe.getByRole("button", { name: "อีโวป้อมหลัก" }).click();
+  // A click starts an asynchronous, origin-wide save transaction. Reload
+  // only after the chosen tower is actually evolved and the UI is refreshed.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player"))
+    .placed_towers.find(t => t.slotIndex === 3))).toMatchObject({
+      type: "normal_evo1", level: 3, totalInvest: 20,
+    });
+  await expect(recipe.locator(".evolve-btn-main")).not.toHaveText("กำลังอีโว...");
   await page.keyboard.press("Escape");
+  await expect(page.locator("#evolvePage")).toBeHidden();
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 3);
@@ -302,13 +310,44 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 0);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.1");
   await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 30%");
+  // Deterministically reproduce a save that is still pending when the player
+  // closes Pulse Relay's inspector and opens Barrier Relay. The real upgrade
+  // API runs after the gate; no currency or game rules are mocked.
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    const upgrade = api.upgradeTower;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    window.relayUpgradeGate = { release, started: false };
+    api.upgradeTower = async (...args) => {
+      window.relayUpgradeGate.started = true;
+      await gate;
+      return upgrade(...args);
+    };
+  });
   await page.locator("#popupUpgradeBtn").click();
-  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 35%");
+  await expect.poll(() => page.evaluate(() => window.relayUpgradeGate.started)).toBe(true);
   await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await selectSlot(page, 1);
+  await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
+  await page.evaluate(() => window.relayUpgradeGate.release());
+  // Wait for the actual committed upgrade to be reconciled into the game,
+  // rather than accidentally matching an upgrade preview.
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return state.towers.find(t => t.slot.index === 0)?.level;
+  })).toBe(2);
+  await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await expect(page.locator("#inspectStats")).toContainText("สูงสุด 40 ต่อป้อม");
   await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
+  await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
+  await selectSlot(page, 0);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
+  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 35%");
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#waveThreat")).toBeVisible();
