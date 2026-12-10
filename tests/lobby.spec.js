@@ -528,37 +528,115 @@ test("first entry and reload show the exact upcoming roster, including challenge
 });
 
 
-test("restoring a backup uses an in-game confirmation, cancellation leaves the save intact", async ({ page }) => {
+test("settings hide every legacy backup action without deleting the original backups or campaign", async ({ page }) => {
   test.slow();
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
-  await page.evaluate(() => {
+  const keys = ["tvz_before_econ_b", "tvz_before_survival_s2", "tvz_before_blueprints_v3"];
+  const originals = await page.evaluate(keys => {
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
-    localStorage.setItem("tvz_before_econ_b", JSON.stringify({ ...row, money: 777 }));
-    localStorage.setItem("tvz_before_survival_s2", JSON.stringify({ ...row, money: 888 }));
-  });
+    keys.forEach((key, index) => localStorage.setItem(key, JSON.stringify({ ...row, money: 777 + index })));
+    return keys.map(key => localStorage.getItem(key));
+  }, keys);
   await page.reload();
   await expect(page.locator("#deployBtn")).toBeEnabled();
-  let nativeDialogs = 0;
-  page.on("dialog", async dialog => { nativeDialogs++; await dialog.dismiss(); });
-  const money = () => page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).money);
-  const original = await money();
+  const progress = () => page.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return [row.money, row.diamonds, row.wave, row.placed_towers, row.tower_inventory];
+  });
+  const original = await progress();
+  const settings = page.locator("#settingsPage");
+  const inspect = async () => {
+    await expect(settings).toBeVisible();
+    await expect(settings.locator("#exportBlueprintBackup, #exportBalanceBackup, #restoreBalanceBackup, #exportSurvivalBackup, #restoreSurvivalBackup")).toHaveCount(0);
+    await expect(settings).not.toContainText(/ดาวน์โหลดสำเนา|กู้คืนสำเนา|เซฟก่อน/);
+    await expect(settings.locator("#settingSound")).toBeVisible();
+    await expect(settings.locator("#testSoundBtn")).toBeVisible();
+    await expect(settings.locator("#replayTutorialBtn")).toBeVisible();
+    await page.locator("#closeSettingsBtn").click();
+    await expect(settings).toBeHidden();
+  };
+  await page.locator("#setBtn").click();
+  await inspect();
   await page.locator("#deployBtn").click();
   await page.locator('.field-tools [data-action="settings"]').click();
-  for (const id of ["#restoreBalanceBackup", "#restoreSurvivalBackup"]) {
-    await page.locator(id).click();
-    const dialog = page.getByRole("dialog", { name: "กู้คืนสำเนาเซฟ?" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toHaveAttribute("aria-modal", "true");
-    await expect(page.locator("#gameActionAccept")).toBeInViewport({ ratio: .99 });
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
-    expect(await money()).toBe(original);
-  }
-  await page.locator("#restoreBalanceBackup").click();
-  await Promise.all([page.waitForEvent("load"), page.locator("#gameActionAccept").click()]);
+  await inspect();
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  expect(await progress()).toEqual(original);
+  expect(await page.evaluate(keys => keys.map(key => localStorage.getItem(key)), keys)).toEqual(originals);
+});
+
+test("real audio unlocks on player input, produces a signal and recovers after suspension", async ({ page, hasTouch }) => {
+  test.slow();
+  await page.addInitScript(() => {
+    const Native = window.AudioContext || window.webkitAudioContext;
+    window.audioProbe = { contexts: [], starts: [], gains: [] };
+    if (!Native) return;
+    const createGain = Native.prototype.createGain;
+    Native.prototype.createGain = function(...args) {
+      const gain = createGain.apply(this, args);
+      if (!window.audioProbe.contexts.includes(this)) window.audioProbe.contexts.push(this);
+      window.audioProbe.gains.push(gain);
+      return gain;
+    };
+    const createOscillator = Native.prototype.createOscillator;
+    Native.prototype.createOscillator = function(...args) {
+      const osc = createOscillator.apply(this, args);
+      const start = osc.start.bind(osc);
+      const frequency = osc.frequency.setValueAtTime.bind(osc.frequency);
+      let hz;
+      osc.frequency.setValueAtTime = (value, when) => { hz = value; return frequency(value, when); };
+      osc.start = (...args) => {
+        const result = start(...args);
+        window.audioProbe.starts.push({ hz, type: osc.type, state: this.state });
+        return result;
+      };
+      return osc;
+    };
+  });
+  await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
-  expect(await money()).toBe(777);
-  expect(nativeDialogs).toBe(0);
-  await expect(page.locator("select")).toHaveCount(0);
+  expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(0);
+  const tap = async locator => hasTouch ? locator.tap() : locator.click();
+  await tap(page.locator("#setBtn"));
+  const contextState = () => page.evaluate(() => window.audioProbe.contexts[0]?.state);
+  await expect.poll(contextState, { timeout: 10000 }).toBe("running");
+  await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 220 && s.state === "running"))).toBe(true);
+  // Attach a real analyser to the mixed output without replacing the audio graph.
+  await page.evaluate(() => {
+    const probe = window.audioProbe;
+    const analyser = probe.contexts[0].createAnalyser();
+    probe.gains[0].connect(analyser);
+    probe.analyser = analyser;
+  });
+  await tap(page.locator("#testSoundBtn"));
+  await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
+  await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 880 && s.state === "running"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.audioProbe.analyser, data = new Uint8Array(a.fftSize);
+    a.getByteTimeDomainData(data);
+    return data.some(value => Math.abs(value - 128) > 1);
+  })).toBe(true);
+  await page.evaluate(() => window.audioProbe.contexts[0].suspend());
+  await expect.poll(contextState).toBe("suspended");
+  // An interrupted/suspended context must recover on another trusted gesture,
+  // not get stuck because a one-time handler was already consumed.
+  await tap(page.locator("#testSoundBtn"));
+  await expect.poll(contextState).toBe("running");
+  await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
+  expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(1);
+  await page.locator("#settingMusic").uncheck();
+  await page.locator("#settingSound").uncheck();
+  await expect.poll(() => page.evaluate(() => window.audioProbe.gains.slice(1, 3).map(gain => gain.gain.value))).toEqual([0, 0]);
+  const before = await page.evaluate(() => window.audioProbe.starts.length);
+  await tap(page.locator("#testSoundBtn"));
+  await expect(page.locator("#testSoundStatus")).toHaveText("เปิดเสียงและเพิ่มระดับเสียงก่อนทดสอบ");
+  expect(await page.evaluate(() => window.audioProbe.starts.length)).toBe(before);
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await tap(page.locator("#setBtn"));
+  await expect(page.locator("#settingSound")).not.toBeChecked();
+  await expect(page.locator("#settingMusic")).not.toBeChecked();
+  expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(0);
 });
