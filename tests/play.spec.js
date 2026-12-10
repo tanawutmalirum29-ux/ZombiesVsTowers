@@ -257,18 +257,24 @@ test("a returning full board can deploy air support and evolve a chosen field to
 });
 
 test("diamond relays can be drawn, deployed and inspected after reload", async ({ page }) => {
+  // This journey spans the depot, two placements, a reload, an upgrade and wave start.
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    best_wave: 61, diamonds: 80, money: 8000,
+    best_wave: 61, diamonds: 400, money: 8000,
   })));
   await page.reload();
   await page.locator("#gachaBtn").click();
   await page.locator("[data-select-pool=diamond]").click();
-  for (const [ticket, name] of [[.70, "Pulse Relay"], [.95, "Barrier Relay"]]) {
-    await page.evaluate(value => { Math.random = () => value; }, ticket);
-    await page.locator('[data-pool=diamond][data-amount="1"]').click();
-    await expect(page.locator(".gacha-result-name")).toHaveText(name);
-    await page.locator("#gachaResultCloseBtn").click();
+  await page.evaluate(() => {
+    let ticket = 0;
+    Math.random = () => (++ticket % 2 ? .70 : .95);
+  });
+  await page.locator('[data-pool=diamond][data-amount="10"]').click();
+  for (const name of ["Pulse Relay", "Barrier Relay"]) {
+    await expect(page.locator(".gacha-result-card").filter({ hasText: name })).toContainText("×5");
   }
+  await page.locator("#gachaResultCloseBtn").click();
   await page.locator("#closeGachaBtn").click();
   await page.locator("#deployBtn").click();
   for (const [slot, name] of [[0, "Pulse Relay"], [1, "Barrier Relay"]]) {
