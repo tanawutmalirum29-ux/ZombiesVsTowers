@@ -287,6 +287,13 @@ button.tower-card:disabled { opacity: .55; cursor: default; }
   .wave-enemy-drops img { width: 17px; height: 17px; }
 }
 @media (max-width: 559px) and (max-height: 380px) {
+  /* Use the safe viewport rather than letting the common dialog margins consume
+     space needed by the eight stats and up to six complete reward entries. */
+  #waveEnemyDetails {
+    --dialog-top: max(4px, env(safe-area-inset-top));
+    --dialog-bottom: max(4px, env(safe-area-inset-bottom));
+    padding-inline: max(4px, env(safe-area-inset-left)) max(4px, env(safe-area-inset-right));
+  }
   .wave-enemy-details .menu-header { padding: 2px 8px; }
   .wave-enemy-details .menu-header h2 { font-size: 15px; }
   .wave-enemy-details .menu-close { flex-basis: 32px; width: 32px; height: 32px; font-size: 18px; }
@@ -296,8 +303,8 @@ button.tower-card:disabled { opacity: .55; cursor: default; }
   .wave-enemy-identity canvas { width: 30px; height: 30px; }
   .wave-enemy-identity > div { gap: 0; font-size: 10px; line-height: 1.1; }
   .wave-enemy-level { font-size: 16px; }
-  .wave-enemy-stats { gap: 2px; }
-  .wave-enemy-stats > div { padding: 1px 4px; gap: 0; }
+  .wave-enemy-stats { gap: 1px 3px; }
+  .wave-enemy-stats > div { padding: 0 4px; gap: 0; border: 0; border-bottom: 1px solid var(--line); }
   .wave-enemy-stats dt { font-size: 10px; line-height: 1.1; }
   .wave-enemy-stats dd { font-size: 11px; line-height: 1.1; }
   .wave-enemy-reward-head { padding-bottom: 2px; }
