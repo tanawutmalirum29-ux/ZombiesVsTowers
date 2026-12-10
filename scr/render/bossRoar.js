@@ -1,5 +1,6 @@
 import { SOURCE_TILE } from "./zombieMotion.js";
 import { BOSS_ROAR } from "../data/zombieCombat.js";
+import { drawSplashWave, drawWaterFlower } from "./songkranWater.js";
 
 export const ROAR_TILE = 144;
 export const ROAR_FRAMES = 20;
@@ -30,6 +31,51 @@ export function drawRoarPose(ctx, sheet, z, skin, size) {
   ctx.restore();
 }
 
+function drawSongkranRoar(ctx, elapsed, beat) {
+  const warning = beat < 0;
+  const settling = Math.max(0, elapsed - windup - pulses * interval);
+  ctx.globalAlpha *= Math.max(0, 1 - settling / recovery);
+  ctx.beginPath(); ctx.arc(0, 0, radius, 0, tau);
+  ctx.fillStyle = warning ? "#17adbc17" : "#159ab426";
+  ctx.fill();
+  ctx.strokeStyle = "#086183";
+  ctx.lineWidth = 3.4; ctx.stroke();
+  ctx.strokeStyle = warning ? "#a0f7f5" : "#80e8ef";
+  ctx.lineWidth = 1.8;
+  if (warning) ctx.setLineDash([8, 6]);
+  ctx.stroke(); ctx.setLineDash([]);
+
+  if (warning) {
+    // Four streams curl inward as the boss inhales. Gold tips point back at the boss.
+    const charge = Math.min(1, elapsed / windup);
+    const reach = radius * (.88 - .58 * charge);
+    ctx.rotate(charge * .46);
+    ctx.lineCap = "round";
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(tau / 4);
+      ctx.strokeStyle = "#57dee8";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(reach, 0);
+      ctx.quadraticCurveTo(reach + 10, -4, reach + 17, -19); ctx.stroke();
+      ctx.fillStyle = "#ffe391";
+      ctx.beginPath(); ctx.moveTo(reach - 4, 1); ctx.lineTo(reach + 4, -4);
+      ctx.lineTo(reach + 3, 3); ctx.closePath(); ctx.fill();
+      drawWaterFlower(ctx, reach + 16, -15, 4.6, charge * 2 + i, i % 2 === 0);
+    }
+  } else if (beat < pulses) {
+    const phase = beat % 1;
+    const front = 12 + (radius - 12) * (1 - (1 - phase) ** 2);
+    const rotation = Math.floor(beat) * .48 + phase * .22;
+    ctx.globalAlpha *= 1 - phase * phase;
+    drawSplashWave(ctx, front, 5 + 5 * Math.sin(Math.PI * phase), rotation);
+    for (let i = 0; i < 5; i++) {
+      const a = rotation + .28 + i * tau / 5;
+      const r = front * (.78 + .06 * Math.sin(a));
+      drawWaterFlower(ctx, r * Math.cos(a), r * Math.sin(a), 4.2, a + phase * 2, i % 2 === 0);
+    }
+  }
+}
+
 export function drawRoarRadius(ctx, z) {
   const elapsed = z.roar.elapsed;
   const beat = roarBeat(elapsed);
@@ -37,6 +83,11 @@ export function drawRoarRadius(ctx, z) {
   const phase = beat % 1;
   ctx.save();
   ctx.translate(z.x, z.y);
+  if (z.roar.skin === "Songkran") {
+    drawSongkranRoar(ctx, elapsed, beat);
+    ctx.restore();
+    return;
+  }
   ctx.beginPath();
   ctx.arc(0, 0, radius, 0, tau);
   ctx.fillStyle = warning ? "rgba(248,177,75,.08)" : "rgba(255,104,75,.10)";

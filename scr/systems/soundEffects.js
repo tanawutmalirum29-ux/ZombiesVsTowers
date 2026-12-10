@@ -17,6 +17,8 @@ export const EFFECTS = {
   heal: [450, [bell(554, .24), bell(830, .27, .085)]],
   death: [160, [voice("sawtooth", 192, 55, .22, .20), grit(1080, 370, .22, .42)]],
   poisonBurst: [100, [voice("triangle", 178, 53, .22, .58), grit(1950, 360, .36, .68), voice("sine", 560, 166, .18, .31, .045)]],
+  songkranBurst: [100, [grit(3300, 570, .25, .68), voice("sine", 335, 85, .16, .49),
+    voice("sine", 800, 360, .10, .32, .09), voice("sine", 590, 245, .13, .28, .17)]],
   towerDestroy: [280, [voice("triangle", 145, 41, .38, .60), grit(2300, 280, .39, .73)]],
   waveStart: [450, [bell(294, .40), bell(440, .38, .16), bell(587, .40, .32)]],
   success: [320, [bell(523, .40), bell(659, .36, .11), bell(784, .37, .22), bell(1047, .29, .35)]],
@@ -25,6 +27,8 @@ export const EFFECTS = {
   bossFall: [420, [grit(1200, 220, .48, .65), voice("sawtooth", 139, 42, .54, .33)]],
   inhale: [300, [grit(360, 1870, .67, .65), voice("triangle", 84, 165, .56, .26)]],
   roar: [85, [voice("growl", 116, 52, .42, .75), grit(1380, 370, .36, .58)]],
+  songkranRoar: [85, [voice("growl", 116, 52, .42, .73), grit(3100, 640, .31, .59),
+    voice("sine", 660, 205, .16, .31, .06), grit(1800, 930, .10, .28, .19)]],
 };
 
 let noiseContext, noise, growl;

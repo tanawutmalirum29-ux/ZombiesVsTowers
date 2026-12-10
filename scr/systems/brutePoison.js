@@ -12,13 +12,14 @@ function inPool(tower, pool) {
   return (tower.x - pool.x) ** 2 + (tower.y - pool.y) ** 2 <= radius ** 2;
 }
 
-function expose(tower, damage, duration) {
+function expose(tower, pool, duration) {
   if (tower.poison) {
     // More acid refreshes one status without restarting its heartbeat.
     tower.poison.remaining = Math.max(tower.poison.remaining, duration);
-    tower.poison.damage = Math.max(tower.poison.damage, damage);
+    tower.poison.damage = Math.max(tower.poison.damage, pool.damage);
+    tower.poison.skin = pool.skin;
   } else {
-    tower.poison = { remaining: duration, untilTick: tickSeconds, damage };
+    tower.poison = { remaining: duration, untilTick: tickSeconds, damage: pool.damage, skin: pool.skin };
   }
 }
 
@@ -30,13 +31,13 @@ function damageTower(tower, amount) {
 export function burstBrute(zombie, skin) {
   const pool = { x: zombie.x, y: zombie.y, age: 0, skin, damage: Math.max(1, zombie.attackDamage * tickFactor) };
   state.poisonPools.push(pool);
-  playSFX("poisonBurst");
+  playSFX(skin === "Songkran" ? "songkranBurst" : "poisonBurst");
   addScreenShake(.8);
   const blast = Math.max(1, zombie.attackDamage * blastFactor);
   for (const tower of state.towers) {
     if (!isOperational(tower) || !inPool(tower, pool)) continue;
     damageTower(tower, blast);
-    if (isOperational(tower)) expose(tower, pool.damage, lingerSeconds);
+    if (isOperational(tower)) expose(tower, pool, lingerSeconds);
   }
 }
 
@@ -58,7 +59,7 @@ export function advanceBrutePoison(dt) {
     for (const pool of pools) {
       if (inPool(tower, pool)) {
         const contact = Math.min(dt, poolSeconds - pool.age);
-        expose(tower, pool.damage, contact + lingerSeconds);
+        expose(tower, pool, contact + lingerSeconds);
       }
     }
     const poison = tower.poison;
