@@ -131,3 +131,91 @@ test("supply details scroll inside the dialog while the close button stays reach
   await page.locator("#closeGachaBtn").click();
   await expect(page.locator("#gachaPage")).toBeHidden();
 });
+
+
+test("phone board and loot layer never move when opening slots or cycling planning, combat and reward briefings", async ({ page }) => {
+  test.slow();
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.locator("#deployBtn").click();
+  // Freeze only the live RAF in this fixture so we can inspect each genuine
+  // controller transition without racing the automatic three-second timer.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", {
+    configurable: true, get: () => true,
+  }));
+  const snapshot = async () => {
+    const result = {};
+    for (const id of ["#gameStage", "#game", "#fieldLoot"]) {
+      result[id] = await page.locator(id).boundingBox();
+      expect(result[id]).not.toBeNull();
+    }
+    return result;
+  };
+  for (const [width, height] of [[390, 740], [320, 568], [280, 320], [844, 390]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+    await expectBoardFits(page);
+    const baseline = await snapshot();
+    const fixed = async () => {
+      await expectBoardFits(page);
+      const current = await snapshot();
+      for (const id of Object.keys(baseline)) {
+        for (const key of ["x", "y", "width", "height"]) {
+          expect(current[id][key], id + " " + key + " at " + width + "x" + height).toBeCloseTo(baseline[id][key], 1);
+        }
+      }
+      await expectPageFits(page, { width, height });
+    };
+
+    const summary = page.locator("#slotPicker > summary");
+    await summary.click();
+    await expect(page.locator("#slotPicker")).toHaveJSProperty("open", true);
+    for (const slot of await page.locator("#slotButtons button").all()) {
+      await slot.scrollIntoViewIfNeeded();
+      await expect(slot).toBeInViewport({ ratio: .99 });
+    }
+    await fixed();
+    await summary.click();
+    await fixed();
+
+    await page.locator("#startWaveBtn").click();
+    await expect(page.locator("#waveThreat")).toBeVisible();
+    await expect(page.locator("#wavePreviewPanel")).toBeHidden();
+    await fixed();
+    await summary.click();
+    await fixed();
+    await summary.click();
+
+    await page.evaluate(async () => {
+      const { state } = await import("/scr/core/state.js");
+      const { completeWaveOnServer } = await import("/scr/systems/waveController.js");
+      // Exercise the real settlement and issued next-wave roster.
+      state.waveOutcome = "clear";
+      await completeWaveOnServer();
+    });
+    await expect(page.locator("#autoPlayCountdown")).toBeVisible();
+    await expect(page.locator("#waveRewards")).toBeVisible();
+    await expect(page.locator("#autoPlayBtn")).toBeInViewport({ ratio: .99 });
+    await fixed();
+    await page.locator("#autoPlayBtn").click();
+    await expect(page.locator("#startWaveBtn")).toBeVisible();
+    await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+    await fixed();
+
+    // Exercise actual defeat summary, including a long boss-health/advice
+    // string, without allocating even one extra pixel of canvas space.
+    await page.locator("#startWaveBtn").click();
+    await expect(page.locator("#waveThreat")).toBeVisible();
+    await page.locator("#autoPlayBtn").click();
+    await page.evaluate(async () => {
+      const { failWave } = await import("/scr/systems/waveController.js");
+      await failWave(undefined, { reason: "retreated" });
+      const { state } = await import("/scr/core/state.js");
+      const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
+      showWaveDefeat({ wave: state.wave, deaths: 13, rangedLeft: 2,
+        boss: { hp: 999999999, maxHp: 1000000000 } });
+    });
+    await expect(page.locator("#waveRewards")).toContainText("บอสเหลือ");
+    await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+    await fixed();
+  }
+});

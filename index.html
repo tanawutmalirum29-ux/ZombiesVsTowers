@@ -121,31 +121,35 @@
           <h2>เลเวล <b id="wave">01</b></h2>
           <span class="field-status" id="fieldStatus">เตรียมการ</span>
         </div>
-        <div id="waveClock" class="field-metric" hidden>
-          <span><i class="ico i-timer"></i><span id="timeLabel">เวลาภารกิจ</span></span><b><span id="time">0</span> <small>วิ</small></b>
-        </div>
-        <div id="towerSurvival" class="field-metric" hidden title="แพ้ทันทีเมื่อไม่มีป้อมที่ทำงานอยู่ ป้อมที่กำลังฟื้นยังไม่นับ">
-          <span><i class="ico i-turret"></i>พร้อมรบ <b id="operationalTowers">0</b></span>
-          <span>กำลังฟื้น <b id="rebuildingTowers">0</b></span>
-        </div>
-        <div id="waveThreat" class="field-metric" hidden>
-          <span><i class="ico i-skull"></i>ศัตรูที่เหลือ</span><b id="zombieLeft">0</b>
-          <div class="threat-track" aria-hidden="true"><i id="hudThreatProgress"></i></div>
-        </div>
-        <p id="mode" role="img"></p>
-        <p id="battleAdvisorText" class="field-advisor" role="status" hidden></p>
-        <div class="wave-preview-title" id="waveRewards" hidden></div>
-        <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none">
-          <div class="wave-preview-heading">
-            <div class="wave-preview-title" id="wavePreviewLabel">ศัตรูเวฟถัดไป</div>
-            <div id="autoPlayCountdown" class="auto-play-countdown" role="status" aria-live="polite" hidden></div>
+        <div class="field-readouts">
+          <div id="waveClock" class="field-metric" hidden>
+            <span><i class="ico i-timer"></i><span id="timeLabel">เวลาภารกิจ</span></span><b><span id="time">0</span> <small>วิ</small></b>
           </div>
-          <div id="wavePreviewList" class="wave-preview-list"></div>
+          <div id="towerSurvival" class="field-metric" hidden title="แพ้ทันทีเมื่อไม่มีป้อมที่ทำงานอยู่ ป้อมที่กำลังฟื้นยังไม่นับ">
+            <span><i class="ico i-turret"></i>พร้อมรบ <b id="operationalTowers">0</b></span>
+            <span>กำลังฟื้น <b id="rebuildingTowers">0</b></span>
+          </div>
+          <div id="waveThreat" class="field-metric" hidden>
+            <span><i class="ico i-skull"></i>ศัตรูที่เหลือ</span><b id="zombieLeft">0</b>
+            <div class="threat-track" aria-hidden="true"><i id="hudThreatProgress"></i></div>
+          </div>
+          <p id="mode" role="img"></p>
+          <div class="wave-preview-title" id="waveRewards" hidden></div>
         </div>
-        <div id="targetQuickCard" class="focus-card" hidden>
-          <strong><span id="targetQuickName"></span> <span id="targetQuickTraits"></span></strong><span id="targetQuickMeta"></span>
-          <div class="threat-track" aria-hidden="true"><i id="targetQuickHp"></i></div>
-          <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย"><i class="ico i-close" aria-hidden="true"></i></button>
+        <div class="field-detail">
+          <p id="battleAdvisorText" class="field-advisor" role="status" hidden></p>
+          <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none">
+            <div class="wave-preview-heading">
+              <div class="wave-preview-title" id="wavePreviewLabel">ศัตรูเวฟถัดไป</div>
+              <div id="autoPlayCountdown" class="auto-play-countdown" role="status" aria-live="polite" hidden></div>
+            </div>
+            <div id="wavePreviewList" class="wave-preview-list"></div>
+          </div>
+          <div id="targetQuickCard" class="focus-card" hidden>
+            <strong><span id="targetQuickName"></span> <span id="targetQuickTraits"></span></strong><span id="targetQuickMeta"></span>
+            <div class="threat-track" aria-hidden="true"><i id="targetQuickHp"></i></div>
+            <button id="targetQuickClear" aria-label="ยกเลิกเป้าหมาย"><i class="ico i-close" aria-hidden="true"></i></button>
+          </div>
         </div>
       </aside>
 
