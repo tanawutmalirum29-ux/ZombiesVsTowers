@@ -1,0 +1,436 @@
+{
+  "model": "independent_gacha_draws_no_guarantees",
+  "source": "scr/data/gachaPools.js",
+  "formulas": {
+    "chance": "weight / sum of weights for currently unlocked outcomes",
+    "noCopyAfterN": "(1 - p)^n",
+    "expectedDrawsForFirstCopy": "1 / p",
+    "expectedCopiesInN": "n * p"
+  },
+  "assumptions": [
+    "The selected pool, unlock state and per-outcome weights stay fixed throughout each calculation.",
+    "No first-draw substitution, point exchange, pity, ownership bias or guaranteed tenth draw.",
+    "Expectations are long-run averages; no finite number of draws guarantees a requested outcome.",
+    "This is exact probability arithmetic, not a combat simulation or an observed player outcome."
+  ],
+  "screenshotWallet": {
+    "money": 97733,
+    "diamond": 1461
+  },
+  "wallets": [
+    {
+      "pool": "money_basic",
+      "currency": "money",
+      "cost": 25,
+      "affordableDraws": 3909,
+      "remainder": 8,
+      "condition": "Each row is a separate allocation of the same wallet, not simultaneous purchases."
+    },
+    {
+      "pool": "money_mid",
+      "currency": "money",
+      "cost": 300,
+      "affordableDraws": 325,
+      "remainder": 233,
+      "condition": "Each row is a separate allocation of the same wallet, not simultaneous purchases."
+    },
+    {
+      "pool": "money_high",
+      "currency": "money",
+      "cost": 2600,
+      "affordableDraws": 37,
+      "remainder": 1533,
+      "condition": "Each row is a separate allocation of the same wallet, not simultaneous purchases."
+    },
+    {
+      "pool": "diamond",
+      "currency": "diamond",
+      "cost": 40,
+      "affordableDraws": 36,
+      "remainder": 21,
+      "condition": "Each row is a separate allocation of the same wallet, not simultaneous purchases."
+    },
+    {
+      "pool": "frontier",
+      "currency": "money",
+      "cost": 2000,
+      "affordableDraws": 48,
+      "remainder": 1733,
+      "condition": "Each row is a separate allocation of the same wallet, not simultaneous purchases."
+    }
+  ],
+  "diamondStages": [
+    {
+      "clearedWave": 20,
+      "reachedWave": 21,
+      "cost": 40,
+      "totalWeight": 65,
+      "rows": [
+        {
+          "type": "diamond_cannon",
+          "weight": 35,
+          "chancePercent": 53.84615384615385,
+          "expectedDrawsForFirstCopy": 1.8571428571428572,
+          "expectedGemsForFirstCopy": 74.28571428571429,
+          "noCopyPercent": {
+            "10": 0.043861045619322615,
+            "20": 0.00001923791322820299,
+            "50": 1.6232854794679303e-15
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 19.384615384615383,
+            "noCopyPercent": 8.15613359478407e-11
+          }
+        },
+        {
+          "type": "healer",
+          "weight": 30,
+          "chancePercent": 46.15384615384615,
+          "expectedDrawsForFirstCopy": 2.166666666666667,
+          "expectedGemsForFirstCopy": 86.66666666666667,
+          "noCopyPercent": {
+            "10": 0.2049023206415191,
+            "20": 0.000419849610042799,
+            "50": 3.611888918443369e-12
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 16.615384615384613,
+            "noCopyPercent": 2.096856728201296e-8
+          }
+        }
+      ]
+    },
+    {
+      "clearedWave": 40,
+      "reachedWave": 41,
+      "cost": 40,
+      "totalWeight": 85,
+      "rows": [
+        {
+          "type": "diamond_cannon",
+          "weight": 35,
+          "chancePercent": 41.1764705882353,
+          "expectedDrawsForFirstCopy": 2.4285714285714284,
+          "expectedGemsForFirstCopy": 97.14285714285714,
+          "noCopyPercent": {
+            "10": 0.4960332468155184,
+            "20": 0.00246048981946345,
+            "50": 3.002990311793567e-10
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 14.823529411764707,
+            "noCopyPercent": 5.056369818787396e-7
+          }
+        },
+        {
+          "type": "healer",
+          "weight": 30,
+          "chancePercent": 35.294117647058826,
+          "expectedDrawsForFirstCopy": 2.833333333333333,
+          "expectedGemsForFirstCopy": 113.33333333333333,
+          "noCopyPercent": {
+            "10": 1.2865824938866737,
+            "20": 0.016552945135756527,
+            "50": 3.525235938909095e-8
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 12.705882352941178,
+            "noCopyPercent": 0.000015630594486422415
+          }
+        },
+        {
+          "type": "prism_cannon",
+          "weight": 20,
+          "chancePercent": 23.529411764705884,
+          "expectedDrawsForFirstCopy": 4.25,
+          "expectedGemsForFirstCopy": 169.99999999999997,
+          "noCopyPercent": {
+            "10": 6.83823953129502,
+            "20": 0.46761519887365943,
+            "50": 0.00014952766325652237
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 8.470588235294118,
+            "noCopyPercent": 0.006394395781181515
+          }
+        }
+      ]
+    },
+    {
+      "clearedWave": 60,
+      "reachedWave": 61,
+      "cost": 40,
+      "totalWeight": 100,
+      "rows": [
+        {
+          "type": "diamond_cannon",
+          "weight": 35,
+          "chancePercent": 35,
+          "expectedDrawsForFirstCopy": 2.857142857142857,
+          "expectedGemsForFirstCopy": 114.28571428571429,
+          "noCopyPercent": {
+            "10": 1.3462743344628911,
+            "20": 0.018124545836335004,
+            "50": 4.422499903881132e-8
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 12.6,
+            "noCopyPercent": 0.000018402670033873238
+          }
+        },
+        {
+          "type": "healer",
+          "weight": 30,
+          "chancePercent": 30,
+          "expectedDrawsForFirstCopy": 3.3333333333333335,
+          "expectedGemsForFirstCopy": 133.33333333333334,
+          "noCopyPercent": {
+            "10": 2.8247524899999985,
+            "20": 0.0797922662976119,
+            "50": 0.0000017984650426474064
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 10.799999999999999,
+            "noCopyPercent": 0.00026517308458596476
+          }
+        },
+        {
+          "type": "prism_cannon",
+          "weight": 20,
+          "chancePercent": 20,
+          "expectedDrawsForFirstCopy": 5,
+          "expectedGemsForFirstCopy": 200,
+          "noCopyPercent": {
+            "10": 10.737418240000006,
+            "20": 1.1529215046068484,
+            "50": 0.0014272476927059637
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 7.2,
+            "noCopyPercent": 0.03245185536584273
+          }
+        },
+        {
+          "type": "pomegranate_storm",
+          "weight": 15,
+          "chancePercent": 15,
+          "expectedDrawsForFirstCopy": 6.666666666666667,
+          "expectedGemsForFirstCopy": 266.6666666666667,
+          "noCopyPercent": {
+            "10": 19.687440434072258,
+            "20": 3.875953108451433,
+            "50": 0.029576466371269896
+          },
+          "screenshotWallet": {
+            "affordableDraws": 36,
+            "gemsLeft": 21,
+            "expectedCopies": 5.3999999999999995,
+            "noCopyPercent": 0.28779372850256735
+          }
+        }
+      ]
+    }
+  ],
+  "coinPools": [
+    {
+      "pool": "money_basic",
+      "cost": 25,
+      "rows": [
+        {
+          "type": "normal",
+          "chancePercent": 60.60606060606061,
+          "expectedGoldForFirstCopy": 41.25
+        },
+        {
+          "type": "rapid",
+          "chancePercent": 24.242424242424242,
+          "expectedGoldForFirstCopy": 103.125
+        },
+        {
+          "type": "soldier",
+          "chancePercent": 15.151515151515152,
+          "expectedGoldForFirstCopy": 165
+        }
+      ]
+    },
+    {
+      "pool": "money_mid",
+      "cost": 300,
+      "rows": [
+        {
+          "type": "normal_evo1",
+          "chancePercent": 10.729613733905579,
+          "expectedGoldForFirstCopy": 2796
+        },
+        {
+          "type": "rapid_evo1",
+          "chancePercent": 8.583690987124463,
+          "expectedGoldForFirstCopy": 3495.0000000000005
+        },
+        {
+          "type": "soldier_evo1",
+          "chancePercent": 6.437768240343348,
+          "expectedGoldForFirstCopy": 4660
+        },
+        {
+          "type": "sharpshooter1",
+          "chancePercent": 12.875536480686696,
+          "expectedGoldForFirstCopy": 2330
+        },
+        {
+          "type": "gunner",
+          "chancePercent": 10.729613733905579,
+          "expectedGoldForFirstCopy": 2796
+        },
+        {
+          "type": "lightning",
+          "chancePercent": 6.437768240343348,
+          "expectedGoldForFirstCopy": 4660
+        },
+        {
+          "type": "sharpshooter2",
+          "chancePercent": 4.291845493562231,
+          "expectedGoldForFirstCopy": 6990.000000000001
+        },
+        {
+          "type": "sentinel",
+          "chancePercent": 15.450643776824034,
+          "expectedGoldForFirstCopy": 1941.6666666666667
+        },
+        {
+          "type": "coil",
+          "chancePercent": 9.44206008583691,
+          "expectedGoldForFirstCopy": 3177.272727272727
+        },
+        {
+          "type": "flak",
+          "chancePercent": 8.15450643776824,
+          "expectedGoldForFirstCopy": 3678.9473684210525
+        },
+        {
+          "type": "cryo",
+          "chancePercent": 6.866952789699571,
+          "expectedGoldForFirstCopy": 4368.75
+        }
+      ]
+    },
+    {
+      "pool": "money_high",
+      "cost": 2600,
+      "rows": [
+        {
+          "type": "sharpshooter1_evo1",
+          "chancePercent": 18.51851851851852,
+          "expectedGoldForFirstCopy": 14040
+        },
+        {
+          "type": "gunner_evo1",
+          "chancePercent": 16.666666666666668,
+          "expectedGoldForFirstCopy": 15599.999999999998
+        },
+        {
+          "type": "lightning_evo1",
+          "chancePercent": 9.25925925925926,
+          "expectedGoldForFirstCopy": 28080
+        },
+        {
+          "type": "sharpshooter2_evo1",
+          "chancePercent": 7.407407407407407,
+          "expectedGoldForFirstCopy": 35100
+        },
+        {
+          "type": "crusher",
+          "chancePercent": 11.11111111111111,
+          "expectedGoldForFirstCopy": 23400
+        },
+        {
+          "type": "storm",
+          "chancePercent": 5.555555555555555,
+          "expectedGoldForFirstCopy": 46800
+        },
+        {
+          "type": "executioner",
+          "chancePercent": 4.62962962962963,
+          "expectedGoldForFirstCopy": 56160
+        },
+        {
+          "type": "vanguard",
+          "chancePercent": 3.7037037037037037,
+          "expectedGoldForFirstCopy": 70200
+        },
+        {
+          "type": "artillery",
+          "chancePercent": 10.185185185185185,
+          "expectedGoldForFirstCopy": 25527.272727272728
+        },
+        {
+          "type": "seismic",
+          "chancePercent": 7.407407407407407,
+          "expectedGoldForFirstCopy": 35100
+        },
+        {
+          "type": "breacher",
+          "chancePercent": 5.555555555555555,
+          "expectedGoldForFirstCopy": 46800
+        }
+      ]
+    },
+    {
+      "pool": "frontier",
+      "cost": 2000,
+      "rows": [
+        {
+          "type": "sentinel",
+          "chancePercent": 22.36024844720497,
+          "expectedGoldForFirstCopy": 8944.444444444443
+        },
+        {
+          "type": "coil",
+          "chancePercent": 13.664596273291925,
+          "expectedGoldForFirstCopy": 14636.363636363636
+        },
+        {
+          "type": "flak",
+          "chancePercent": 11.801242236024844,
+          "expectedGoldForFirstCopy": 16947.368421052633
+        },
+        {
+          "type": "cryo",
+          "chancePercent": 9.937888198757763,
+          "expectedGoldForFirstCopy": 20125
+        },
+        {
+          "type": "artillery",
+          "chancePercent": 18.012422360248447,
+          "expectedGoldForFirstCopy": 11103.448275862069
+        },
+        {
+          "type": "seismic",
+          "chancePercent": 13.664596273291925,
+          "expectedGoldForFirstCopy": 14636.363636363636
+        },
+        {
+          "type": "breacher",
+          "chancePercent": 10.559006211180124,
+          "expectedGoldForFirstCopy": 18941.176470588234
+        }
+      ]
+    }
+  ]
+}

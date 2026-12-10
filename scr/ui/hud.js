@@ -36,6 +36,12 @@ function write(element, value) {
   const text = String(value);
   if (element.textContent !== text) element.textContent = text;
 }
+function writeWallet(element, value) {
+  write(element, value);
+  // The narrow field header can truncate large balances visually. Keep the full
+  // number in its text and tooltip without allowing it to enlarge the toolbar.
+  if (element.title !== value) element.title = value;
+}
 export function updateZombieUI() {
   if (!ui) return;
   const total = state.zombiesTotalThisWave;
@@ -55,16 +61,16 @@ export function updateUI() {
     for (const img of ui.operationImages) img.src = map.operations[img.dataset.operationArt];
     loadBattlefield(map);
   }
-  write(ui.money, state.money.toLocaleString("en-US"));
-  write(ui.diamond, state.diamonds.toLocaleString("en-US"));
+  writeWallet(ui.money, state.money.toLocaleString("en-US"));
+  writeWallet(ui.diamond, state.diamonds.toLocaleString("en-US"));
   write(ui.bestWave, String(playerData.bestWave || 1).padStart(2, "0"));
   write(ui.statZombiesKilled, state.totalZombiesKilled.toLocaleString("en-US"));
   write(ui.statTowersPlaced, state.towers.length);
   write(ui.giftLabel, shouldShowDailyRewardPopup() ? "รับเสบียงรายวัน" : "ดูเสบียงรายวัน");
   write(ui.deployLabel, state.battleLoading ? "กำลังโหลดสนามรบ..." : state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
   if (!state.inBattle) return;
-  write(ui.fieldMoney, ui.money.textContent);
-  write(ui.fieldDiamonds, ui.diamond.textContent);
+  writeWallet(ui.fieldMoney, ui.money.textContent);
+  writeWallet(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
   const session = state.challengeSession;
   const planningLimit = session?.timeLimitSeconds;
@@ -114,7 +120,12 @@ export function updateUI() {
   const practice = practiceWave(state.wave);
   ui.practiceWaveBtn.hidden = !state.planning || Boolean(session) || !practice;
   ui.practiceWaveBtn.disabled = !state.towers.length;
-  write(ui.practiceWaveBtn, `ฝึกเวฟ ${practice} เพื่อเก็บเสบียง`);
+  write(ui.practiceWaveBtn, `ฝึกเวฟ ${practice}`);
+  const practiceDescription = `ฝึกเวฟ ${practice} เพื่อเก็บเสบียง`;
+  if (ui.practiceWaveBtn.title !== practiceDescription) {
+    ui.practiceWaveBtn.title = practiceDescription;
+    ui.practiceWaveBtn.setAttribute("aria-label", practiceDescription);
+  }
   ui.startWaveBtn.hidden = !state.planning;
   ui.startWaveBtn.disabled = !state.towers.length;
   for (const slot of state.buildSlots) {

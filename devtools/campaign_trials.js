@@ -1,7 +1,9 @@
 // node devtools/campaign_trials.js [firstSeed=1] [seedCount=8] [lastWave=35] [maxAttempts=3]
+//   [--diamond-healer-only] [--output=devtools/independent_gacha_campaign_results.json]
 // Sequential S2 accounts, one documented spending policy. Every acquisition,
 // upgrade, reward and retry uses the local API; no grants or max-level shortcuts.
 import fs from "node:fs";
+import { parseArgs } from "node:util";
 import "./headless_env.js";
 import { api } from "../scr/systems/api.js";
 import { state } from "../scr/core/state.js";
@@ -34,10 +36,30 @@ function rosterScore(type) {
   return rosterScore(type.replace(/_evo1$/, "")) + 1.5;
 }
 
+async function rollForTrial(poolKey) {
+  const seededRandom = Math.random;
+  const override = diamondHealerOnly && poolKey === "diamond";
+  try {
+    // Consume the original ticket so all other RNG advances normally. This
+    // stress case changes only diamond outcomes, never combat or gold rolls.
+    if (override) Math.random = () => { seededRandom(); return 0.6; };
+    const result = await api.rollGacha(poolKey, 1);
+    if (override && result.results.some(type => type !== "healer")) {
+      throw new Error("The diamond-only stress ticket no longer selects Healer");
+    }
+    return result;
+  } finally { Math.random = seededRandom; }
+}
+
 async function plan(row) {
   const wave = row.wave;
-  while (row.diamonds >= 40 && row.playerData.bestWave > 20) row = (await api.rollGacha("diamond", 1, { swapFirstHealer: true })).state;
-  if (row.playerData.supplyPoints.diamond >= 5) row = (await api.exchangeTower("diamond", "pomegranate_storm")).state;
+  const preparationDraws = [];
+  const draw = async poolKey => {
+    const result = await rollForTrial(poolKey);
+    preparationDraws.push({ pool: poolKey, results: result.results });
+    return result.state;
+  };
+  while (row.diamonds >= 40 && row.playerData.bestWave > 20) row = await draw("diamond");
   // Choose a ground damage dealer and an air counter with gold before chasing upgrades.
   const wants = [[7, "money_basic", "soldier", 2], [12, "money_mid", "sharpshooter1", 1],
     [16, "money_mid", "gunner", 2], [23, "money_mid", "lightning", 1], [30, "money_mid", "sharpshooter2", 1], [34, "money_high", "artillery", 1], [36, "money_high", "crusher", 1],
@@ -53,7 +75,7 @@ async function plan(row) {
   const pool = wave < 10 ? "money_basic" : wave < 36 ? "money_mid" : "money_high";
   const draws = wave === 1 ? 4 : 1;
   const price = { money_basic: 25, money_mid: 300, money_high: 2600 }[pool];
-  for (let n = 0; !saving && n < draws && row.money >= price; n++) row = (await api.rollGacha(pool, 1)).state;
+  for (let n = 0; !saving && n < draws && row.money >= price; n++) row = await draw(pool);
   for (const t of row.placedTowers) {
     if (row.towerInventory[t.type] >= EVOLVE_TREE[t.type]?.need - 1) row = (await api.evolve(t.type, t.slotIndex)).state;
   }
@@ -117,19 +139,32 @@ async function plan(row) {
   for (const [i, slot] of [6, 8].entries()) {
     if (healers[i] && healers[i].slot.index !== slot) await moveTower(healers[i].slot.index, slot);
   }
+  return preparationDraws;
 }
 
-console.log("seed,wave,attempt,status,seconds,tower_deaths,gold,diamonds,banked_points,placed,healer_grants,roster");
-const firstSeed = Number(process.argv[2] || 1);
-const seedCount = Number(process.argv[3] || 8);
-const lastWave = Number(process.argv[4] || 35);
-const maxAttempts = Number(process.argv[5] || 3);
+console.log("seed,wave,attempt,status,seconds,tower_deaths,gold,diamonds,placed,healer_grants,roster");
+const { positionals, values } = parseArgs({ allowPositionals: true, options: {
+  "diamond-healer-only": { type: "boolean", default: false },
+  output: { type: "string" },
+} });
+if (positionals.length > 4) throw new Error("Expected at most four positional arguments");
+const [firstSeed, seedCount, lastWave, maxAttempts] = [1, 8, 35, 3].map((fallback, index) => Number(positionals[index] ?? fallback));
+if (![firstSeed, seedCount, lastWave, maxAttempts].every(value => Number.isSafeInteger(value) && value > 0)) {
+  throw new Error("Seed, count, wave and attempt arguments must be positive integers");
+}
+const diamondHealerOnly = values["diamond-healer-only"];
+const outputPath = values.output || new URL(diamondHealerOnly
+  ? "./independent_gacha_healer_stress_results.json"
+  : "./independent_gacha_campaign_results.json", import.meta.url);
 const originalRandom = Math.random;
 const report = {
   kind: "continuous_fresh_account_S2_campaign", firstSeed, seedCount, lastWave, maxAttempts,
+  gachaRulesVersion: 1,
+  diamondScenario: diamondHealerOnly ? "healer_only_stress" : "seeded_independent_draws",
+  diamondOverride: diamondHealerOnly ? "Only diamond tickets are replaced by 0.60 after consuming the seeded ticket; the original generator is restored immediately. Gold and combat RNG are unchanged." : null,
   simulationStepSeconds: 1/60, observationCutoffSeconds: 300,
   rules: "Actual production S2, all-down loss, fixed-step combat; 300s is censored. Full repair in preparation after each outcome, as in the client.",
-  economy: "Fresh 3 Normal copies and 100 gold; actual API purchases/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. No achievements, daily rewards, external gifts, unowned towers or free levels.",
+  economy: "Fresh 3 Normal copies and 100 gold; actual API purchases/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. Every gacha draw is independent, with no exchanges or first-result swaps. No achievements, daily rewards, external gifts, unowned towers or free levels.",
   policy: "Four basic draws on wave1, then at most one affordable banner draw each preparation; deterministic gold recruits by role; keep at most2 air specialists and2 healers; spend available surplus on stronger owned roles; retain kill gold on a real defeat and retry the same wave up to the configured count.",
   accounts: [], rows: [],
 };
@@ -149,7 +184,7 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
     applyFullGameData(row);
     resetWave();
     const beforePlan = { gold: row.money, diamonds: row.diamonds };
-    await plan(row);
+    const gachaDraws = await plan(row);
     const planned = await api.getState();
     const wave = row.wave;
     await api.startWave();
@@ -173,6 +208,7 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
     elapsedCombatSeconds += duration;
     const record = { seed, wave, attempt, status: result.status, duration, elapsedCombatSeconds,
       towerDeaths: result.towerDeaths, healerGrants,
+      gachaDraws,
       beforePlan, afterPlan: { gold: planned.money, diamonds: planned.diamonds },
       afterFight: { gold: row.money, diamonds: row.diamonds },
       netPrepGoldSpent: beforePlan.gold - planned.money,
@@ -182,7 +218,7 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
     };
     report.rows.push(record);
     console.log([seed, wave, attempt, result.status, duration.toFixed(2), result.towerDeaths,
-      row.money, row.diamonds, row.playerData.supplyPoints.diamond || 0, row.placedTowers.length, healerGrants,
+      row.money, row.diamonds, row.placedTowers.length, healerGrants,
       row.placedTowers.map(t => t.type + ":" + t.level).join(" ")].join(","));
     if (result.status === "censored") break;
     attempt = result.cleared ? 1 : attempt + 1;
@@ -194,4 +230,4 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
   });
 }
 } finally { Math.random = originalRandom; }
-fs.writeFileSync(new URL("./survival_campaign_results.json", import.meta.url), JSON.stringify(report, null, 2));
+fs.writeFileSync(outputPath, JSON.stringify(report, null, 2));

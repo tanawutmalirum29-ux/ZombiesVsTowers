@@ -25,6 +25,7 @@ function rowFromMirror(data) {
     total_play_time: data.totalPlayTime, total_zombies_killed: data.totalZombiesKilled,
     prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, supply_points: p.supplyPoints,
     first_diamond_used: p.firstDiamondUsed, air_supply_swap: p.airSupplySwap,
+    gacha_rules_version: p.gachaRulesVersion, retired_gacha: p.retiredGacha,
     challenge_best: p.challengeBest, challenge_progress: p.challengeProgress,
     skins: p.skins, zombie_skin: p.zombieSkin, map_theme: p.mapTheme,
     login_streak: p.loginStreak, last_login_date: p.lastLoginDate,
