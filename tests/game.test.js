@@ -237,8 +237,17 @@ test("scout waves, the first boss and long queues use the live wave settings", a
     assert.ok(schedule.at(-1).at <= LAST_SPAWN_TIME);
     assert.ok(schedule.every((entry, i) => !i || schedule[i - 1].at <= entry.at));
     const releases = new Map();
-    for (const entry of schedule) releases.set(entry.at, (releases.get(entry.at) || 0) + 1);
-    assert.ok([...releases.values()].every(n => n >= 1 && n <= 5));
+    for (const entry of schedule) {
+      const batch = releases.get(entry.at) || [];
+      batch.push(entry);
+      releases.set(entry.at, batch);
+    }
+    for (const batch of releases.values()) {
+      if (["swarm_fast", "air_swarm"].includes(batch[0].enemy.key)) {
+        assert.ok(batch.every(e => e.enemy.key === batch[0].enemy.key));
+        assert.equal(batch.length, enemies.filter(e => e.key === batch[0].enemy.key).reduce((n, e) => n + e.count, 0));
+      } else assert.ok(batch.length >= 1 && batch.length <= 5);
+    }
     for (const [groupIndex, enemy] of enemies.entries()) {
       assert.equal(schedule.filter(entry => entry.groupIndex === groupIndex).length, enemy.count);
     }
@@ -256,13 +265,13 @@ test("scout waves, the first boss and long queues use the live wave settings", a
   }
 });
 
-test("random spawn batches preserve exact issued counts, fixed boss ticks and deadlines in every mode", async t => {
-  const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME, MAX_SPAWN_BATCH } =
+test("random normal batches and whole swarms preserve exact issued counts, fixed boss ticks and deadlines in every mode", async t => {
+  const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME, MAX_SPAWN_BATCH, isSwarmEnemy } =
     await import("../scr/systems/waveGenerator.js");
   const { SIMULATION_STEP } = await import("../scr/core/state.js");
   let random = () => .999999;
   t.mock.method(Math, "random", () => random());
-  let sawSizes = new Set();
+  const sawSizes = new Set(), swarmTimes = new Map();
   function check(wave, enemies, limit = LAST_SPAWN_TIME) {
     const snapshot = JSON.stringify(enemies);
     const queue = buildSpawnSchedule(wave, enemies, limit);
@@ -276,13 +285,26 @@ test("random spawn batches preserve exact issued counts, fixed boss ticks and de
       assert.ok(i === 0 || queue[i - 1].at <= at, "sorted queue");
       const tick = Math.round(at / SIMULATION_STEP);
       assert.ok(Math.abs(at - tick * SIMULATION_STEP) < 1e-9);
-      releases.set(tick, (releases.get(tick) || 0) + 1);
+      const batch = releases.get(tick) || [];
+      batch.push(enemy);
+      releases.set(tick, batch);
       if (enemy.spawnAt != null) assert.equal(at, enemy.spawnAt);
     }
     assert.deepEqual(counts, enemies.map(e => e.count));
-    for (const size of releases.values()) {
-      assert.ok(size >= 1 && size <= MAX_SPAWN_BATCH, "one release never exceeds five");
-      sawSizes.add(size);
+    for (const [tick, batch] of releases) {
+      const pack = batch.find(isSwarmEnemy);
+      if (pack) {
+        assert.ok(batch.every(e => isSwarmEnemy(e) && e.key === pack.key), "a swarm has its own release");
+        assert.equal(batch.length, enemies.filter(e => e.key === pack.key).reduce((n, e) => n + e.count, 0),
+          "every member of this swarm arrives on exactly the same tick");
+        const key = wave + "/" + pack.key;
+        const times = swarmTimes.get(key) || new Set();
+        times.add(tick);
+        swarmTimes.set(key, times);
+      } else {
+        assert.ok(batch.length >= 1 && batch.length <= MAX_SPAWN_BATCH, "ordinary releases never exceed five");
+        sawSizes.add(batch.length);
+      }
     }
     assert.equal(JSON.stringify(enemies), snapshot, "no mutation of issued roster");
     return queue;
@@ -291,8 +313,14 @@ test("random spawn batches preserve exact issued counts, fixed boss ticks and de
   assert.deepEqual(check(1, []), []);
   assert.equal(check(1, tiny).filter(e => e.at === 0).length, 5);
   assert.equal(check(1, [{ ...tiny[0], count: 2 }]).filter(e => e.at === 0).length, 2);
+  const onlySwarm = [{ key: "swarm_fast", count: 16 }];
+  assert.equal(check(100, onlySwarm).filter(e => e.at === 0).length, 16);
+  const mixed = [...tiny, ...onlySwarm, { key: "air_swarm", count: 14 }];
+  assert.equal(new Set(check(100, mixed).filter(e => e.enemy.key === "air_swarm").map(e => e.at)).size, 1);
+  check(100, [{ key: "swarm_fast", count: 5 }, { key: "swarm_fast", count: 8 }, ...tiny]);
   random = () => 0;
   assert.equal(check(1, tiny).filter(e => e.at === 0).length, 1);
+  check(100, mixed);
   for (let seed = 1; seed <= 40; seed++) {
     let n = seed;
     random = () => ((n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -306,6 +334,8 @@ test("random spawn batches preserve exact issued counts, fixed boss ticks and de
     }
   }
   assert.deepEqual([...sawSizes].sort(), [1,2,3,4,5]);
+  assert.ok(swarmTimes.get("100/swarm_fast").size > 1, "ground swarm timing is randomized");
+  assert.ok(swarmTimes.get("100/air_swarm").size > 1, "air swarm timing is randomized");
   assert.throws(() => buildSpawnSchedule(1, [{ count: -1 }]), RangeError);
   assert.throws(() => buildSpawnSchedule(1, [{ count: 1.5 }]), RangeError);
 });
@@ -361,6 +391,45 @@ test("live grouped spawn cursor never repeats enemies after pending-count drift,
   advanceSpawns(60);
   assert.equal(state.zombies.length, total);
   assert.equal(state.zombies.filter(z => z.isBoss).length, 1);
+  await api.failWave();
+  resetWave();
+});
+
+test("the live spawn cursor releases each full swarm on one fixed tick, without extra enemies", async t => {
+  withSpawnTestDOM(t);
+  const { advanceSpawns, spawnWave, resetWave } = await import("../scr/systems/waveController.js");
+  const { SIMULATION_STEP } = await import("../scr/core/state.js");
+  const { isSwarmEnemy, LAST_SPAWN_TIME } = await import("../scr/systems/waveGenerator.js");
+  t.mock.method(Math, "random", () => .999);
+  seedRow({ wave: 140, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+  applyFullGameData(await api.getState());
+  resetWave();
+  await spawnWave();
+  assert.equal(state.waveOutcome, "active");
+  const queue = state.spawnQueue.slice(), seen = new Map();
+  const total = queue.length;
+  for (let tick = 0; tick <= Math.round(LAST_SPAWN_TIME / SIMULATION_STEP); tick++) {
+    const before = state.zombies.length;
+    advanceSpawns(SIMULATION_STEP);
+    const added = state.zombies.slice(before);
+    for (const key of ["swarm_fast", "air_swarm"]) {
+      const size = added.filter(z => z.subtype === key).length;
+      if (size) {
+        assert.equal(added.length, size, "swarm release contains no unrelated enemy");
+        assert.equal(seen.has(key), false, "never split or replay the swarm");
+        assert.equal(size, queue.filter(e => e.enemy.key === key).length);
+        seen.set(key, size);
+      }
+    }
+    if (!added.some(z => isSwarmEnemy({ key: z.subtype, isBoss: z.isBoss }))) assert.ok(added.length <= 5);
+  }
+  assert.equal(seen.size, 2);
+  assert.ok([...seen.values()].every(n => n > 5));
+  assert.equal(state.zombies.length, total);
+  assert.equal(state.zombiesPendingSpawn, 0);
+  assert.equal(state.spawnCursor, total);
+  advanceSpawns(60);
+  assert.equal(state.zombies.length, total);
   await api.failWave();
   resetWave();
 });
