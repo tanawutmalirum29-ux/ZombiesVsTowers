@@ -386,7 +386,17 @@ test("two tabs compete for one recipe and a live encounter keeps its own kill le
     const {api}=await import("/scr/systems/api.js");
     try {await api.craftTower("normal");return true;} catch {return false;}
   });
+  // Capture a real pre-spend snapshot to simulate a tab whose localStorage
+  // view has not received the first tab's commit yet (notably on WebKit).
+  const beforeCraft = await page.evaluate(() => localStorage.getItem("tvz_local_player"));
   expect((await Promise.all([craft(page),craft(other)])).filter(Boolean)).toHaveLength(1);
+  await other.evaluate(raw => localStorage.setItem("tvz_local_player", raw), beforeCraft);
+  expect(await craft(other)).toBe(false);
+  const committedWallet = await other.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return [row.diamonds, row.blueprints.normal, row.tower_inventory.normal];
+  });
+  expect(committedWallet).toEqual([0, 0, 4]);
   const id = await page.evaluate(async()=>{
     const {api}=await import("/scr/systems/api.js");
     await api.placeTower("normal",0);
