@@ -10,7 +10,6 @@ import { hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } fro
 import { playSFX } from "./soundSystem.js";
 import { showToast } from "../ui/toast.js";
 import { clearHealerPulses, resetRebuildAssist } from "./survival.js";
-import { devState } from "./devState.js";
 
 let onChallengeEnd;
 export function initWaveController(handleChallengeEnd) {
@@ -45,7 +44,7 @@ function prepareAutoPlay() {
 export function advanceAutoPlay(elapsed) {
   if (!state.autoPlay || !state.wavePrepping || !state.planning || state.waveStarting ||
       state.waveCompleting || state.isGameOver || state.settlementError ||
-      !state.inBattle || state.modalOpen || globalThis.document?.hidden || devState.DEV_PAUSE) return;
+      !state.inBattle || state.modalOpen || globalThis.document?.hidden) return;
   if (!state.towers.length) return cancelAutoPlay();
   if (!Number.isFinite(elapsed) || elapsed <= 0) return;
   state.autoPlayRemaining = Math.max(0, state.autoPlayRemaining - Math.min(elapsed, .1));
@@ -306,8 +305,3 @@ export function retryWaveResult() {
     : failWave(undefined, { reason: state.waveOutcome });
 }
 
-export async function clearWaveInstantFull() {
-  if (state.isGameOver || state.waveCompleting || state.waveOutcome !== "active") return;
-  state.waveOutcome = "clear";
-  await completeWaveOnServer();
-}

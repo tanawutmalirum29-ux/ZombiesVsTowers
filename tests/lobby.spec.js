@@ -436,3 +436,16 @@ test("Prestige unlocks the compact 1x/2x field control in campaign and challenge
   await page.locator("#deployBtn").click();
   await expect(speed).toHaveText("×2");
 });
+
+test("production has no developer controls or diagnostic console even on the old debug URL", async ({ page, request }) => {
+  await page.goto("/?debug");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(page.locator("#debugConsoleToggle, #debugConsolePanel, #dev-wrapper")).toHaveCount(0);
+  for (const name of ["devState.js", "devTools.js", "debugConsole.js"]) {
+    expect((await request.get("/scr/systems/" + name)).status()).toBe(404);
+  }
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toBeVisible();
+  await expect(page.locator("#battleSpeedBtn")).toBeHidden();
+  await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+});

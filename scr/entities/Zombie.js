@@ -1,6 +1,5 @@
 // src/entities/Zombie.js
 import { state, makeMapConfig } from "../core/state.js";
-import { devState } from "../systems/devState.js";
 import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
 import { ZOMBIE_ART } from "../render/zombieMotion.js";
 import { getZombieAttackClip, zombieAttackSockets } from "../render/zombieAttacks.js";
@@ -30,7 +29,7 @@ export class Zombie {
 
     // index ของกลุ่มศัตรูใน active_wave.enemies ฝั่ง server (ดู scr/systems/waveController.js)
     // ใช้ตอนตายจริงเพื่อขอเครดิตเงิน/เพชร/exp จาก /wave/kill ให้ตรงกับกลุ่มที่ server ออกให้
-    // null = ซอมบี้ที่มาจาก dev tool เท่านั้น (ไม่ผูกกับเวฟจริงบน server)
+    // null = ตัวอย่างภาพหรือ fixture ที่ไม่ได้อยู่ในเวฟจริง ไม่ได้รับรางวัล
     this.groupIndex = groupIndex;
 
     this.x = 180 + (Math.random() * 100 - 50);
@@ -210,7 +209,7 @@ export class Zombie {
         break;
       }
     }
-    if (!devState.DEV_TOWER_IMMORTAL && target.hp <= 0) {
+    if (target.hp <= 0) {
       destroyTower(target);
       if (this.targetTower === target) this.targetTower = null;
       this.retargetDelay = 0.25;

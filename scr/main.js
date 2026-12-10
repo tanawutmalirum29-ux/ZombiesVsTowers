@@ -28,11 +28,6 @@ import { showToast } from "./ui/toast.js";
 
 export async function init({ signal } = {}) {
   signal?.throwIfAborted();
-  if (new URLSearchParams(location.search).has("debug")) {
-    const { initDebugConsole } = await import("./systems/debugConsole.js");
-    signal?.throwIfAborted();
-    initDebugConsole();
-  }
   // Resolve required metadata before reading or changing the player's saved state.
   await loadZombieAttackManifest({ signal });
   signal?.throwIfAborted();

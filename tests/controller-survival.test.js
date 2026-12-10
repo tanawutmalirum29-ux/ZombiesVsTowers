@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout, useChallengeField } from "../scr/core/state.js";
-import { devState } from "../scr/systems/devState.js";
 import { recordPlayTime } from "../scr/core/playTime.js";
 import { playerData, setBattleSpeed } from "../scr/systems/playerData.js";
 
@@ -41,7 +40,6 @@ beforeEach(async t => {
     buildSlots: buildSlotLayout(), selectedTower: null, unrecordedPlayTime: 0,
     inBattle: true, modalOpen: false,
   });
-  Object.assign(devState, { DEV_PAUSE: false, GAME_SPEED: 1 });
   applyFullGameData(await api.getState({ restartWave: true }));
   resetWave();
   for (const slot of [0, 1]) applyFullGameData((await api.placeTower("normal", slot)).state);
@@ -227,10 +225,8 @@ test("continuous waves show their actual roster for three unscaled seconds and k
     if (previousSave == null) localStorage.removeItem("tvz_player");
     else localStorage.setItem("tvz_player", previousSave);
   });
-  for (const speed of [1, 2, 10]) {
-    // Exercise the earned toggle; legacy debug speed must have no effect.
-    assert.equal(setBattleSpeed(speed === 2 ? 2 : 1), true);
-    devState.GAME_SPEED = speed === 10 ? 10 : 1;
+  for (const speed of [1, 2]) {
+    assert.equal(setBattleSpeed(speed), true);
     const completed = state.wave;
     await completeWaveOnServer();
     const expectedEnemies = structuredClone(state.nextWavePreview);
@@ -285,7 +281,6 @@ test("menus, the base, hidden tabs and developer pause preserve the briefing tim
     [state, "modalOpen", true, false],
     [state, "inBattle", false, true],
     [document, "hidden", true, false],
-    [devState, "DEV_PAUSE", true, false],
   ]) {
     object[property] = paused;
     await tickAuto(5);

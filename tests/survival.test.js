@@ -15,7 +15,6 @@ import { advanceBattleSimulation } from "../scr/core/gameLoop.js";
 import { isOperational, allTowersDown, clearHealerPulses, queueHealerPulse, rebuildPulseForLevel } from "../scr/systems/survival.js";
 import { loadZombieAttackManifest } from "../scr/render/zombieAttacks.js";
 import { setVFXEnabled } from "../scr/systems/vfxSystem.js";
-import { devState } from "../scr/systems/devState.js";
 import { playerData, setPlayerData, setBattleSpeed, getBattleSpeed } from "../scr/systems/playerData.js";
 import { createFrameClock } from "../scr/core/frameClock.js";
 
@@ -47,7 +46,7 @@ function resetField() {
     zombiesTotalThisWave: 1, zombiesPendingSpawn: 1, totalZombiesKilled: 0, waveTowerDeaths: 0, totalPlayTime: 0, unrecordedPlayTime: 0,
   });
   for (const key of ["damage", "particles", "rings", "blood", "stains"]) state.effects[key] = [];
-  clearHealerPulses(); devState.GAME_SPEED = 1; devState.DEV_TOWER_IMMORTAL = false;
+  clearHealerPulses();
   playerData.zombieSkin.equipped = {};
 }
 
@@ -60,7 +59,7 @@ describe("S2 survival combat", () => {
     setZombieMapConfig({ width: 400, height: 775 });
   });
   beforeEach(t => { resetField(); setVFXEnabled(false); t.mock.method(Math, "random", () => .99); });
-  afterEach(() => { clearHealerPulses(); devState.GAME_SPEED = 1; setVFXEnabled(true); });
+  afterEach(() => { clearHealerPulses(); setVFXEnabled(true); });
 
   test("live generated late waves match the approved S2 stat/count fixtures", () => {
     for (const [wave, expected] of Object.entries(fixture.waves)) {
@@ -373,7 +372,7 @@ describe("S2 survival combat", () => {
     }
   });
 
-  test("legacy debug multipliers cannot exceed the earned field speed or inject extra ticks", t => {
+  test("only earned speed controls fixed combat ticks and invalid time cannot inject extra ticks", t => {
     const previous = { ...playerData }, previousSpeed = playerData.settings.gameSpeed;
     const previousSave = localStorage.getItem("tvz_player");
     t.after(() => {
@@ -385,7 +384,6 @@ describe("S2 survival combat", () => {
     setPlayerData({ ...playerData, prestigeLevel: 1 });
     function run(speed, frames) {
       resetField(); setVFXEnabled(false);
-      devState.GAME_SPEED = 1000;
       assert.equal(setBattleSpeed(speed), true);
       const gun = place(), healer = place("healer", 140);
       const zombie = new Zombie("ground", 1e9, 0, 1, 0, false, "melee", 0, 0, 0, "ground_melee");
@@ -398,10 +396,10 @@ describe("S2 survival combat", () => {
     // Invalid time and accumulated backlog must not create combat steps.
     resetField(); place("healer"); state.zombiesPendingSpawn = 1;
     setPlayerData({ ...playerData, prestigeLevel: 0 });
-    devState.GAME_SPEED = Infinity;
+    playerData.settings.gameSpeed = Infinity;
     state.simulationAccumulator = 1000000;
     assert.equal(advanceBattleSimulation(NaN), 0);
-    close(advanceBattleSimulation(.1), .1, "locked 1x ignores debug and injected backlog");
+    close(advanceBattleSimulation(.1), .1, "locked 1x ignores invalid speed and injected backlog");
     close(state.waveElapsed, .1, "bounded ticks");
     close(state.totalPlayTime, .1, "unscaled real time");
   });

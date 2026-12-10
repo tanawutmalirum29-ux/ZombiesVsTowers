@@ -1,7 +1,6 @@
 import { state, SIMULATION_STEP } from "./state.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
-import { devState } from "../systems/devState.js";
 import { getBattleSpeed } from "../systems/playerData.js";
 import { createFrameClock } from "./frameClock.js";
 import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
@@ -165,7 +164,7 @@ export function advanceBattleSimulation(elapsed) {
 function frame() {
   requestAnimationFrame(frame);
   const time = monotonicNow();
-  const paused = !state.inBattle || document.hidden || state.modalOpen || devState.DEV_PAUSE || state.isGameOver;
+  const paused = !state.inBattle || document.hidden || state.modalOpen || state.isGameOver;
   // Switching fields, closing menus, a visibility change or settlement
   // resets the baseline rather than spending time while the game was paused.
   if (state !== clockField || state.lastTime !== lastFrameStamp || paused) fieldClock.reset();
