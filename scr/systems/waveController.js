@@ -56,7 +56,7 @@ export function advanceAutoPlay(elapsed) {
   return spawnWave();
 }
 
-export async function failWave(onDone, { reason = "all_down" } = {}) {
+export async function failWave(onDone, { reason = "all_down", finalCollapse } = {}) {
   if (state.isGameOver || state.waveCompleting || state.waveOutcome === "clear") return;
   if (state.waveOutcome !== "active" && state.waveOutcome !== reason) return;
   if (reason === "retreated") cancelAutoPlay();
@@ -81,9 +81,10 @@ export async function failWave(onDone, { reason = "all_down" } = {}) {
   let settled = false;
   state.settlementError = null;
   try {
-    const result = pending.result
+    const settlement = pending.result
       ? { ...pending.result, state: await api.getState() }
-      : await api.failWave();
+      : api.failWave();
+    const [result] = await Promise.all([settlement, finalCollapse]);
     if (state !== field || currentRun !== runId) return;
     pending.result = result;
     if (result.challengeFailed) {
@@ -150,7 +151,6 @@ export function resetWave({ keepAutoPlay = false } = {}) {
     tower.dead = false;
     tower.destroying = false;
     tower.destroyAnim = 0;
-    tower.shake = 0;
     tower.respawnDelay = 0;
     tower.waitingRespawn = false;
     tower.respawnProgress = 1;

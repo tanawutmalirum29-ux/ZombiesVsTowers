@@ -11,7 +11,7 @@ function nearestTargets(relay, units, count, eligible) {
     .slice(0, count);
 }
 
-export function emitSlowPulse(relay, pulse) {
+export function emitSlowPulse(relay, pulse, color = relay.color) {
   const targets = nearestTargets(relay, state.zombies, pulse.count, z => !z.dead && z.hp > 0);
   for (const { target } of targets) {
     const damage = relay.damage * (target.isBoss ? relay.bossDamageFactor : 1);
@@ -21,15 +21,15 @@ export function emitSlowPulse(relay, pulse) {
       target.applyPulseSlow(1 - relay.pulseSlow, pulse.duration, pulse.gap);
       spawnDamage(target.x, target.y, Math.floor(hit), "zombie");
     } else {
-      target.defeatColor = relay.color;
+      target.defeatColor = color;
       if (state.focusedZombie === target) state.focusedZombie = null;
     }
-    spawnRing(target.x, target.y, 12, .2, relay.color);
+    spawnRing(target.x, target.y, 12, .2, color);
   }
-  if (targets.length) spawnRing(relay.x, relay.y, relay.range, .35, relay.color);
+  if (targets.length) spawnRing(relay.x, relay.y, relay.range, .35, color);
 }
 
-export function emitBarrier(relay, shield) {
+export function emitBarrier(relay, shield, color = relay.color) {
   const targets = nearestTargets(relay, state.towers, shield.count, t => t !== relay && isOperational(t));
   for (const { target } of targets) {
     const capacity = Math.min(relay.shieldCap, target.maxHp * shield.hpFraction);
@@ -43,7 +43,7 @@ export function emitBarrier(relay, shield) {
     } else {
       continue;
     }
-    spawnRing(target.x, target.y, 24, .3, relay.color);
+    spawnRing(target.x, target.y, 24, .3, color);
   }
 }
 

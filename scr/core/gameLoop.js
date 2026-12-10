@@ -46,14 +46,14 @@ function drawSlots(ctx) {
 }
 
 // Synchronous initial paint: no wave timers, spawns, or simulation updates.
-export function drawInitialBattlefield() {
+export function drawInitialBattlefield(towers = state.towers) {
   const { canvas, ctx } = canvasRef;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   try {
     drawMapTheme();
     drawSlots(ctx);
-    for (const tower of state.towers) tower.draw(ctx);
+    for (const tower of towers) tower.draw(ctx);
     if (!state.planning) {
       drawZombiesLayer();
       for (const projectile of [...state.bullets, ...state.zombieProjectiles]) projectile.draw(ctx);
@@ -61,6 +61,40 @@ export function drawInitialBattlefield() {
   } finally {
     ctx.restore();
   }
+}
+
+// On an all-down loss the simulation stops on the lethal hit. Finish the
+// falling heads on the frozen field while the usual settlement is in flight.
+function playFinalCollapse() {
+  const field = state;
+  if (!canvasRef.ctx || !field.inBattle || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const remaining = field.towers.map(tower => tower.destroying ? tower.destroyAnim : 0);
+  const duration = Math.max(0, ...remaining);
+  if (!duration) return;
+  const poses = field.towers.map(tower => tower.destroying ? Object.create(tower) : tower);
+  const started = performance.now();
+  return new Promise(resolve => {
+    let request, timeout;
+    const finish = () => {
+      cancelAnimationFrame(request);
+      clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", finish);
+      resolve();
+    };
+    const draw = now => {
+      if (state !== field || !field.inBattle || !field.isGameOver || field.modalOpen) return finish();
+      const elapsed = (now - started) / 1000;
+      poses.forEach((pose, i) => {
+        if (remaining[i]) pose.destroyAnim = Math.max(0, remaining[i] - elapsed);
+      });
+      drawInitialBattlefield(poses);
+      if (elapsed >= duration) finish();
+      else request = requestAnimationFrame(draw);
+    };
+    timeout = setTimeout(finish, duration * 1000 + 50);
+    document.addEventListener("visibilitychange", finish, { once: true });
+    request = requestAnimationFrame(draw);
+  });
 }
 
 // This is a diagnostic only. No progress threshold can defeat the player.
@@ -100,7 +134,7 @@ export function advanceBattleSimulation(elapsed) {
     const { status } = advanceCombatStep(SIMULATION_STEP);
     simulated += SIMULATION_STEP;
     if (status === "all_down") {
-      failWave(undefined, { reason: "all_down" });
+      failWave(undefined, { reason: "all_down", finalCollapse: playFinalCollapse() });
       break;
     }
     if (status === "clear") {

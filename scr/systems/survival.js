@@ -1,6 +1,7 @@
 // Survival rules have no rendering or global-field dependency. Healing is queued
 // until every tower has updated so a revived healer cannot act in the same step.
 export const SURVIVAL_RULES = Object.freeze({
+  destructionSeconds: 0.6,
   naturalRebuildProgressPerSecond: 0.1,
   assistBase: 0.04,
   assistPerLevel: 0.02,
