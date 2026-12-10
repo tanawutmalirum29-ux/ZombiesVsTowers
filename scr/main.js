@@ -9,7 +9,7 @@ import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
 import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "./ui/wavePreviewUI.js";
-import { ensurePlayerDataShape, loadPlayerData, playerData } from "./systems/playerData.js";
+import { ensurePlayerDataShape, loadPlayerData, playerData, getBattleSpeed, setBattleSpeed } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
 import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
@@ -235,6 +235,12 @@ function initControls() {
     if (state.waveOutcome === "active") failWave(undefined, { reason: "retreated" });
   };
   document.getElementById("retryResultBtn").onclick = retryWaveResult;
+  document.getElementById("battleSpeedBtn").onclick = () => {
+    if (!state.inBattle || state.modalOpen) return;
+    try {
+      if (setBattleSpeed(getBattleSpeed() === 2 ? 1 : 2)) updateUI();
+    } catch (error) { showToast(error.message); }
+  };
   document.getElementById("autoPlayBtn").onclick = () => {
     if (state.autoPlay) cancelAutoPlay();
     else startAutoPlay();

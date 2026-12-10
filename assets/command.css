@@ -167,6 +167,13 @@ body[data-view="battle"] .topbar { display: none; }
 .back-button { flex: none; gap: 7px; min-height: 42px; padding: 4px 11px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 14px; }
 .field-tools { display: flex; flex: none; gap: 5px; }
 .field-tools button { min-height: 42px; min-width: 42px; }
+.field-tools .field-speed {
+  flex: none; padding: 0 5px; font: 700 15px/1 var(--font-mono);
+  white-space: nowrap; color: var(--ink-1);
+}
+.field-tools .field-speed[aria-pressed="true"] {
+  color: var(--phosphor); border-color: var(--phosphor); background: #233021;
+}
 .field-layout {
   display: grid; grid-template: "intel stage controls" minmax(0,1fr) / minmax(0,1fr) minmax(0, calc(100dvh * 400 / 775)) minmax(0,1fr);
   align-items: start; min-width: 0; min-height: 0; gap: var(--field-gap);
@@ -407,6 +414,9 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 }
 @media (max-width: 359px) {
   .field-top .back-button span { display: none; }
+  .field-top:has(.field-speed:not([hidden])) .field-wallet span { gap: 2px; padding-inline: 2px; }
+  .field-top:has(.field-speed:not([hidden])) .field-wallet .ico { font-size: 13px; }
+  .field-top:has(.field-speed:not([hidden])) .field-tools { gap: 2px; }
   .field-actions button > .ico { display: none; }
 }
 @media (min-width: 480px) and (orientation: landscape) and (max-height: 600px) {

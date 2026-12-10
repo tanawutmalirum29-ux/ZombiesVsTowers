@@ -376,3 +376,63 @@ test("failed battlefield artwork still allows a playable fallback map", async ({
   expect(hasLane).toBe(true);
   await expect(page.locator("#quickBuildBtn")).toBeEnabled();
 });
+
+test("Prestige unlocks the compact 1x/2x field control in campaign and challenges, persisted across reload", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    if (localStorage.getItem("tvz_prestige_fixture")) return;
+    localStorage.setItem("tvz_prestige_fixture", "1");
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 2, gacha_rules_version: 1, wave: 100, best_wave: 100, run_best_wave: 100,
+      prestige_level: 0, tower_inventory: { normal: 3 },
+    }));
+  });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.locator("#deployBtn").click();
+  const speed = page.locator("#battleSpeedBtn");
+  await expect(speed).toBeHidden();
+  await page.locator("#fieldReturn").click();
+  await page.locator(".topnav [data-action=profile]").click();
+  await page.locator("#openPrestigeBtn").click();
+  await expect(page.locator("#confirmPrestigeBtn")).toBeEnabled();
+  await expect(page.locator("#prestigeConfirmPage")).toContainText("×2");
+  await page.locator("#confirmPrestigeBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(speed).toHaveText("×1");
+  await speed.click();
+  await expect(speed).toHaveText("×2");
+  await expect(speed).toHaveAttribute("aria-pressed", "true");
+  for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [844, 390], [280, 320]]) {
+    await page.setViewportSize({ width, height });
+    await expect(speed).toBeInViewport({ ratio: .99 });
+    await expect(page.locator("#game")).toBeInViewport({ ratio: .99 });
+    const board = await page.locator("#game").boundingBox();
+    expect(board.width / board.height).toBeCloseTo(400 / 775, 3);
+    expect(await page.evaluate(() => {
+      const root = document.scrollingElement;
+      return [root.scrollWidth, root.scrollHeight, scrollX, scrollY];
+    })).toEqual([width, height, 0, 0]);
+  }
+  await page.setViewportSize({ width: 820, height: 1024 });
+  await page.locator("#fieldReturn").click();
+  await page.locator("#openChallengeBtn").click();
+  await page.locator('[data-play="speedrun"]').click();
+  await expect(page.locator("body")).toHaveAttribute("data-mode", "challenge");
+  await expect(speed).toHaveText("×2");
+  await speed.click();
+  await expect(speed).toHaveText("×1");
+  await speed.click();
+  await expect(speed).toHaveText("×2");
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.locator("#deployBtn").click();
+  await expect(speed).toHaveText("×2");
+});

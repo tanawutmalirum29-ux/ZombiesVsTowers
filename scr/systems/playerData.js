@@ -5,6 +5,7 @@ export let playerData = {
   exp: 0,
   totalMoneyEarned: 0,
   bestWave: 1,
+  prestigeLevel: 0,
 
   skins: {
     unlocked: {
@@ -45,6 +46,25 @@ export function setPlayerData(data) {
   playerData = { ...data, settings: prevSettings || data.settings };
 }
 
+// Campaign identity is retained when entering a challenge. Both fields use
+// the same earned unlock and setting, never the temporary arena's prestige.
+export function maxBattleSpeed() {
+  return Number(playerData.prestigeLevel) >= 1 ? 2 : 1;
+}
+
+export function getBattleSpeed() {
+  return maxBattleSpeed() === 2 && playerData.settings?.gameSpeed === 2 ? 2 : 1;
+}
+
+export function setBattleSpeed(speed) {
+  if ((speed !== 1 && speed !== 2) || speed > maxBattleSpeed()) return false;
+  const previous = playerData.settings.gameSpeed;
+  playerData.settings.gameSpeed = speed;
+  try { savePlayerData(); }
+  catch (error) { playerData.settings.gameSpeed = previous; throw error; }
+  return true;
+}
+
 export function savePlayerData() {
   localStorage.setItem("tvz_player", JSON.stringify(playerData));
 }
@@ -61,7 +81,8 @@ export function loadPlayerData(applySettings) {
 }
 
 export function ensurePlayerDataShape() {
-  if (!playerData.settings || typeof playerData.settings !== "object") playerData.settings = {};
+  if (!playerData.settings || typeof playerData.settings !== "object" || Array.isArray(playerData.settings)) playerData.settings = {};
+  playerData.settings.gameSpeed = getBattleSpeed();
   if (typeof playerData.settings.sound !== "boolean") playerData.settings.sound = true;
   if (typeof playerData.settings.music !== "boolean") playerData.settings.music = true;
   if (!Number.isFinite(playerData.settings.masterVolume)) playerData.settings.masterVolume = 0.8;

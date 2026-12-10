@@ -1,5 +1,5 @@
 import { state } from "../core/state.js";
-import { playerData } from "../systems/playerData.js";
+import { playerData, maxBattleSpeed, getBattleSpeed } from "../systems/playerData.js";
 import { CHALLENGES } from "../data/challenges.js";
 import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE, practiceWave } from "../data/waveConfig.js";
@@ -16,7 +16,7 @@ let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "battleView","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "towerSurvival","operationalTowers","rebuildingTowers",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
@@ -74,6 +74,13 @@ export function updateUI() {
   ui.wavePreviewPanel.dataset.autoplay = String(autoPreparing);
   ui.autoPlayCountdown.hidden = !autoPreparing;
   if (autoPreparing) write(ui.autoPlayCountdown, `เริ่มใน ${seconds} วิ`);
+  ui.battleSpeedBtn.hidden = maxBattleSpeed() < 2;
+  const speed = getBattleSpeed();
+  write(ui.battleSpeedBtn, `×${speed}`);
+  ui.battleSpeedBtn.setAttribute("aria-pressed", String(speed === 2));
+  const speedLabel = `ความเร็วสนาม ×${speed} · แตะเปลี่ยนเป็น ×${speed === 2 ? 1 : 2}`;
+  ui.battleSpeedBtn.title = speedLabel;
+  ui.battleSpeedBtn.setAttribute("aria-label", speedLabel);
   if (!state.inBattle) return;
   writeWallet(ui.fieldMoney, ui.money.textContent);
   writeWallet(ui.fieldDiamonds, ui.diamond.textContent);

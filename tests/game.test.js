@@ -563,6 +563,63 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   assert.equal((await api.getPrestige()).canPrestige, true);
 });
 
+test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with legacy saves and reloads", async () => {
+  const { playerData, maxBattleSpeed, getBattleSpeed, setBattleSpeed, loadPlayerData } =
+    await import("../scr/systems/playerData.js");
+  seedRow({ wave: 99, run_best_wave: 99, best_wave: 99 });
+  applyFullGameData(await api.getState());
+  playerData.settings.gameSpeed = 1;
+  assert.equal(maxBattleSpeed(), 1);
+  assert.equal(setBattleSpeed(2), false);
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige());
+  await deployStarter();
+  await api.startWave();
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await api.completeWave();
+  assert.equal((await api.getPrestige()).canPrestige, true);
+  await api.startWave();
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige(), /เวฟ/);
+  await api.failWave();
+  const first = await api.prestige();
+  applyFullGameData(first.state);
+  assert.equal(first.state.wave, 1);
+  assert.equal(first.state.playerData.prestigeLevel, 1);
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(getBattleSpeed(), 1);
+  assert.equal(setBattleSpeed(2), true);
+  assert.equal(setBattleSpeed(3), false);
+  assert.equal(getBattleSpeed(), 2);
+  applyFullGameData(await api.getState());
+  assert.equal(getBattleSpeed(), 2);
+  loadPlayerData();
+  assert.equal(getBattleSpeed(), 2);
+  applyFullGameData((await api.startChallenge("speedrun")).state);
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(getBattleSpeed(), 2);
+  assert.equal((await api.getPrestige()).canPrestige, false);
+  await assert.rejects(api.prestige());
+  assert.equal(setBattleSpeed(1), true);
+  assert.equal(setBattleSpeed(2), true);
+  applyFullGameData((await api.exitChallenge()).state);
+  assert.equal(getBattleSpeed(), 2);
+  seedRow({ wave: 1, best_wave: 120, prestige_level: 5, run_best_wave: 1 });
+  applyFullGameData(await api.getState());
+  assert.equal(maxBattleSpeed(), 2);
+  assert.equal(setBattleSpeed(4), false);
+  // Mirror recovery keeps current-run eligibility independent of lifetime best.
+  seedRow({ wave: 100, best_wave: 120, prestige_level: 1, run_best_wave: 100 });
+  const snapshot = await api.getState();
+  saved.set("tvz_fullsave", JSON.stringify(snapshot));
+  saved.delete("tvz_local_player");
+  assert.equal((await api.getPrestige()).canPrestige, true);
+  seedRow({ wave: 1, best_wave: 120, prestige_level: 0, run_best_wave: 1 });
+  applyFullGameData(await api.getState());
+  assert.equal(getBattleSpeed(), 1, "restoring an unprestiged save cannot keep 2x");
+  assert.equal(playerData.settings.gameSpeed, 1);
+});
+
 // Encode total EXP in the same level + remainder format used by released saves.
 function legacyExp(total) {
   let level = 1;

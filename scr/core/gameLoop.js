@@ -2,6 +2,7 @@ import { state, SIMULATION_STEP } from "./state.js";
 import { canvasRef } from "./canvasRef.js";
 import { recordPlayTime } from "./playTime.js";
 import { devState } from "../systems/devState.js";
+import { getBattleSpeed } from "../systems/playerData.js";
 import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
 export { updateProjectiles };
 import { drawZombiesLayer } from "../systems/zombieRuntime.js";
@@ -15,6 +16,12 @@ import { refreshMechanicTips } from "../ui/mechanicTipUI.js";
 import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
 
 let nextHudUpdate = 0;
+
+// A player's unlock controls only the field simulation. Keep the existing
+// internal developer override separate from the public 1x/2x setting.
+function simulationSpeed() {
+  return devState.GAME_SPEED === 1 ? getBattleSpeed() : devState.GAME_SPEED;
+}
 
 export function startGameLoop() {
   state.lastTime = performance.now();
@@ -74,6 +81,7 @@ function playFinalCollapse() {
   if (!duration) return;
   const poses = field.towers.map(tower => tower.destroying ? Object.create(tower) : tower);
   const started = performance.now();
+  const speed = simulationSpeed();
   return new Promise(resolve => {
     let request, timeout;
     const finish = () => {
@@ -84,7 +92,7 @@ function playFinalCollapse() {
     };
     const draw = now => {
       if (state !== field || !field.inBattle || !field.isGameOver || field.modalOpen) return finish();
-      const elapsed = (now - started) / 1000;
+      const elapsed = (now - started) / 1000 * speed;
       poses.forEach((pose, i) => {
         if (remaining[i]) pose.destroyAnim = Math.max(0, remaining[i] - elapsed);
       });
@@ -92,7 +100,7 @@ function playFinalCollapse() {
       if (elapsed >= duration) finish();
       else request = requestAnimationFrame(draw);
     };
-    timeout = setTimeout(finish, duration * 1000 + 50);
+    timeout = setTimeout(finish, duration * 1000 / speed + 50);
     document.addEventListener("visibilitychange", finish, { once: true });
     request = requestAnimationFrame(draw);
   });
@@ -126,7 +134,7 @@ export function advanceBattleSimulation(elapsed) {
     failWave(undefined, { reason: "timeout" });
     return 0;
   }
-  state.simulationAccumulator += seconds * devState.GAME_SPEED;
+  state.simulationAccumulator += seconds * simulationSpeed();
   let simulated = 0;
   while (state.simulationAccumulator + 1e-9 >= SIMULATION_STEP) {
     state.simulationAccumulator = Math.max(0, state.simulationAccumulator - SIMULATION_STEP);
@@ -158,7 +166,7 @@ function frame(time) {
   // The final kill settles the wave immediately. Its visual tail can finish
   // on the field during the reward/briefing without ticking combat again.
   if (!dt && (state.planning || state.waveOutcome === "clear")) {
-    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * devState.GAME_SPEED);
+    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * simulationSpeed());
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();

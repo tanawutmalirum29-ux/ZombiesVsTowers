@@ -1,0 +1,7 @@
+# Prestige field speed
+
+Existing Prestige eligibility is the highest wave reached in the current campaign run, at least 100, while not in an active battle. Rebirth returns deployed towers/modules to inventory, resets wave and money to 1 and 100, and retains the pre-existing permanent money bonus and lifetime progression. No rewards, gacha odds, or cost formulas are changed.
+
+The first rebirth earns a permanent choice of 1x or 2x field simulation. Further rebirths do not raise the speed cap. A single header button is available in both campaign and challenge fields, including briefings and practice. The choice is a client setting; its permission always comes from the authoritative campaign Prestige level. Older saves with Prestige already earned get the same permission. Changing settings does not change the challenge or campaign row.
+
+Simulation consumes fixed 1/60s ticks; movement, attacks, cooldowns, rebuilding, projectile movement, spawns and field animation are accelerated together. The heartbeat, play time, timed challenge deadlines and score calculation, login and quest clocks, menus, and three-second auto-play briefing continue in real time. At 2x, an identical number of simulation ticks takes half as much real time, so a player may legitimately finish a challenge faster; its timer is not accelerated or adjusted. The existing internal debug speed override remains separate.

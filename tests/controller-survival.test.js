@@ -4,6 +4,7 @@ import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout, useChallengeField } from "../scr/core/state.js";
 import { devState } from "../scr/systems/devState.js";
 import { recordPlayTime } from "../scr/core/playTime.js";
+import { playerData, setBattleSpeed } from "../scr/systems/playerData.js";
 
 // Reuse the shared in-memory storage when the full Node suite runs without test
 // isolation. This file can also run independently.
@@ -214,8 +215,23 @@ test("continuous waves show their actual roster for three unscaled seconds and k
   assert.equal(state.autoPlay, true);
   assert.equal(starts, 0, "enabling during combat does not restart the current wave");
 
-  for (const speed of [1, 10]) {
-    devState.GAME_SPEED = speed;
+  const previousLevel = playerData.prestigeLevel, previousSpeed = playerData.settings.gameSpeed;
+  const earned = savedRow();
+  earned.prestige_level = 1;
+  localStorage.setItem("tvz_local_player", JSON.stringify(earned));
+  applyFullGameData(await api.getState());
+  const previousSave = localStorage.getItem("tvz_player");
+  t.after(() => {
+    playerData.prestigeLevel = previousLevel;
+    playerData.settings.gameSpeed = previousSpeed;
+    if (previousSave == null) localStorage.removeItem("tvz_player");
+    else localStorage.setItem("tvz_player", previousSave);
+  });
+  for (const speed of [1, 2, 10]) {
+    // Exercise the actual earned toggle as well as the old debug override.
+    playerData.prestigeLevel = 1;
+    assert.equal(setBattleSpeed(speed === 2 ? 2 : 1), true);
+    devState.GAME_SPEED = speed === 10 ? 10 : 1;
     const completed = state.wave;
     await completeWaveOnServer();
     const expectedEnemies = structuredClone(state.nextWavePreview);

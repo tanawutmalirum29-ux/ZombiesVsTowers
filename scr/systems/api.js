@@ -375,6 +375,7 @@ function toClientState(row) {
       healerSupplyClaims: row.healer_supply_claims,
       achievementClaims: row.achievements || {},
       prestigeLevel: row.prestige_level || 0,
+      runBestWave: row.run_best_wave,
       prestigeBonus: row.prestige_bonus || { moneyMultiplier: 1 },
       challengeSession: row.challenge_session || null,
       challengeBest: row.challenge_best || {},
@@ -942,10 +943,13 @@ export const api = {
   },
 
   getPrestige: async () => {
-    const row = loadRow();
+    const row = loadCampaignRow();
     const level = Number(row.prestige_level) || 0;
     const moneyMultiplier = getPrestigeMoneyMultiplier(row);
-    return { prestigeLevel: level, moneyMultiplier, runBestWave: row.run_best_wave, requiredBestWave: PRESTIGE_REQUIRED_WAVE, canPrestige: row.run_best_wave >= PRESTIGE_REQUIRED_WAVE };
+    const blockedReason = challengeRun ? "กลับฐานก่อนเกิดใหม่" : row.active_wave ? "จบหรือถอนกำลังจากเวฟปัจจุบันก่อน" : null;
+    return { prestigeLevel: level, moneyMultiplier, runBestWave: row.run_best_wave,
+      requiredBestWave: PRESTIGE_REQUIRED_WAVE, maxBattleSpeed: level >= 1 ? 2 : 1, blockedReason,
+      canPrestige: !blockedReason && row.run_best_wave >= PRESTIGE_REQUIRED_WAVE };
   },
 
   prestige: async () => {
