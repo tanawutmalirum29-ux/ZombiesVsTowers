@@ -29,9 +29,10 @@ export async function upgradeTower(onUpdate, onError = showToast) {
     applyFullGameData(result.state);
     saveGame();
     playSFX("upgrade");
-    // เลือกป้อมตัวเดิมต่อ (applyFullGameData สร้าง instance ใหม่ทั้งหมด อ้างอิงจาก slotIndex เดิม)
-    state.selectedTower = state.towers.find(t => t.slot?.index === tower.slot.index) || null;
-    if (onUpdate) onUpdate();
+    // Reconciliation preserves the current selection, not the selection when
+    // the request began. A queued save can finish after closing the inspector
+    // or selecting a different tower; never restore the previous popup.
+    if (state.selectedTower && onUpdate) onUpdate();
   } catch (err) {
     onError(err.message);
   }
