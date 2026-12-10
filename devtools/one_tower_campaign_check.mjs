@@ -14,14 +14,20 @@ const {applyFullGameData}=await import("../scr/systems/saveSystem.js");
 const {resetWave}=await import("../scr/systems/waveController.js");
 setVFXEnabled(false);
 const out={kind:"affordable_one_tower_first_level",seeds:16,
-  notes:"Fresh campaign starter3Normal+100gold. Normal path uses an owned starter; Soldier path recruits one Soldier for90campaign gold before entering. Each arena starts with its actual100gold, used only for affordable upgrades. Actual API challenge enemy groups, canonical strict all-down combat, 180s censoring horizon; no equipment or gifts.",rows:[]};
+  notes:"Fresh campaign starter3Normal+100gold. Normal path uses an owned starter; Soldier path attempts up to four independent basic rolls using the initial100gold; if no Soldier is drawn the seed is reported unavailable. Each arena starts with its actual100gold, used only for affordable upgrades. Actual API challenge enemy groups, canonical strict all-down combat, 180s censoring horizon; no equipment or gifts.",rows:[]};
 const random=Math.random;
 try{
   for(const type of ["normal","soldier"])for(let seed=1;seed<=16;seed++){
     let rng=seed;Math.random=()=>((rng=(Math.imul(rng,1664525)+1013904223)>>>0)/2**32);
     storage.clear();storage.set("tvz_ach_notified",JSON.stringify(ACHIEVEMENTS.map(a=>a.id)));
     resetState();let campaign=await api.getState({restartWave:true});
-    if(type==="soldier")campaign=(await api.recruitTower("money_basic","soldier")).state;
+    if(type==="soldier"){
+      while(!campaign.towerInventory.soldier && campaign.money>=25) campaign=(await api.rollGacha("money_basic",1)).state;
+      if(!campaign.towerInventory.soldier){
+        out.rows.push({type,seed,campaignGold:campaign.money,status:"unavailable"});
+        continue;
+      }
+    }
     const campaignGoldBefore=campaign.money;
     let row=(await api.startChallenge("one_tower")).state;
     row=(await api.placeTower(type,2)).state;
@@ -38,8 +44,9 @@ try{
     await api.exitChallenge();
   }
 }finally{Math.random=random;}
-fs.writeFileSync(new URL("./survival_one_tower_results.json",import.meta.url),JSON.stringify(out,null,2));
+fs.writeFileSync(new URL("./coin_bundle_one_tower_results.json",import.meta.url),JSON.stringify(out,null,2));
 for(const type of ["normal","soldier"]){
-  const rows=out.rows.filter(r=>r.type===type);
-  console.log(JSON.stringify({type,level:rows[0].tower.level,campaignGold:rows[0].campaignGold,arenaGold:rows[0].arenaGold,clear:rows.filter(r=>r.status==="clear").length,all_down:rows.filter(r=>r.status==="all_down").length,censored:rows.filter(r=>r.status==="censored").length,meanSeconds:rows.reduce((s,r)=>s+r.seconds,0)/rows.length}));
+  const all=out.rows.filter(r=>r.type===type);
+  const rows=all.filter(r=>r.status!=="unavailable");
+  console.log(JSON.stringify({type,unavailable:all.length-rows.length,level:rows[0]?.tower.level,campaignGold:rows[0]?.campaignGold,arenaGold:rows[0]?.arenaGold,clear:rows.filter(r=>r.status==="clear").length,all_down:rows.filter(r=>r.status==="all_down").length,censored:rows.filter(r=>r.status==="censored").length,meanSeconds:rows.reduce((s,r)=>s+r.seconds,0)/Math.max(1,rows.length)}));
 }

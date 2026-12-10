@@ -267,9 +267,9 @@ test("diamond draws have no first-result swap, point exchange or ten-pull guaran
   await page.locator("#gachaBtn").click();
   await page.locator("[data-select-pool=diamond]").click();
   await expect(page.locator("#swapFirstHealer, #exchangeTarget, [data-exchange], .depot-exchange")).toHaveCount(0);
-  await expect(page.locator(".depot-rules")).toContainText("ไม่มีการันตี");
+  await expect(page.locator(".depot-rules, .depot-recruits, [data-recruit], .depot-wallet > span")).toHaveCount(0);
   await page.locator(".gacha-info-btn").click();
-  await expect(page.locator(".gacha-info-box")).toContainText("สุ่มอิสระทุกครั้ง");
+  await expect(page.locator(".gacha-info-box")).not.toContainText("สุ่มอิสระทุกครั้ง");
   await expect(page.locator(".gacha-info-card").filter({ hasText: "ผู้เยียวยา" })).toContainText("30.00%");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { Math.random = () => 0.5; });
@@ -289,6 +289,37 @@ test("diamond draws have no first-result swap, point exchange or ten-pull guaran
   expect(row.tower_inventory.diamond_cannon || 0).toBe(0);
   expect(Object.hasOwn(row, "supply_points")).toBe(false);
   expect(row.retired_gacha.supplyPoints.diamond).toBe(8);
+});
+
+test("coin ten-pull prices and affordability match the 10 percent discount; gacha stays compact", async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
+    balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 225, diamonds: 400,
+  })));
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.locator("#gachaBtn").click();
+  for (const [key, price, single] of [["money_basic", "225", "25"], ["money_mid", "2,700", "300"],
+    ["money_high", "23,400", "2,600"], ["frontier", "18,000", "2,000"], ["diamond", "400", "40"]]) {
+    await page.locator(`[data-select-pool=${key}]`).click();
+    const ten = page.locator(`[data-pool=${key}][data-amount="10"]`);
+    const one = page.locator(`[data-pool=${key}][data-amount="1"]`);
+    await expect(ten.locator(".currency-value")).toHaveText(price);
+    await expect(one.locator(".currency-value")).toHaveText(single);
+    await expect(ten.locator(".depot-discount")).toHaveCount(key === "diamond" ? 0 : 1);
+    await expect(page.locator(".depot-rules, .depot-recruits, [data-recruit], .depot-wallet > span")).toHaveCount(0);
+    await expect(page.locator(".depot-pool")).not.toContainText("ป้อมกลางเกม");
+    if (key === "money_basic" || key === "diamond") await expect(ten).toBeEnabled();
+    else await expect(ten).toBeDisabled();
+  }
+  await page.locator("[data-select-pool=money_basic]").click();
+  await page.locator('[data-pool=money_basic][data-amount="10"]').click();
+  await expect(page.locator(".gacha-result-top")).toContainText("10");
+  await page.locator("#gachaResultCloseBtn").click();
+  await expect(page.locator("#gachaMoney")).toHaveText("0");
+  await expect(page.locator('[data-pool=money_basic][data-amount="10"]')).toBeDisabled();
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect(row.money).toBe(0);
+  expect(row.diamonds).toBe(400);
 });
 
 test("wave rewards and the anti-air preparation fit the responsive battlefield", async ({ page, isMobile }) => {

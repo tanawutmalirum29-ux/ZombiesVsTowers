@@ -3,7 +3,7 @@ import { beforeEach, test } from "node:test";
 import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
-import { GACHA_POOLS } from "../scr/data/gachaPools.js";
+import { GACHA_POOLS, poolRollCost } from "../scr/data/gachaPools.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { getPlayerRank, getPlayerRankCatalog } from "../scr/data/playerRanks.js";
@@ -55,6 +55,38 @@ test("gacha debits once and rejects an unaffordable ten-roll without changing th
   const before = saved.get("tvz_local_player");
   await assert.rejects(api.rollGacha("money_basic", 10));
   assert.equal(saved.get("tvz_local_player"), before);
+});
+
+test("every coin ten-pull costs exactly nine singles; diamond ten-pulls stay full price", async t => {
+  const rng = t.mock.method(Math, "random", () => 0.5);
+  const prices = { money_basic: 225, money_mid: 2700, money_high: 23400, frontier: 18000, diamond: 400 };
+  for (const [key, cost] of Object.entries(prices)) {
+    const pool = GACHA_POOLS[key];
+    const wallet = pool.currency === "money" ? "money" : "diamonds";
+    assert.equal(poolRollCost(pool, 1), pool.cost);
+    assert.equal(poolRollCost(pool, 10), cost);
+    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000, [wallet]: cost - 1 });
+    const before = new Map(saved);
+    const calls = rng.mock.callCount();
+    await assert.rejects(api.rollGacha(key, 10), /ไม่พอ/);
+    assert.deepEqual(saved, before);
+    assert.equal(rng.mock.callCount(), calls);
+    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000, [wallet]: cost });
+    const batch = await api.rollGacha(key, 10);
+    assert.equal(batch.results.length, 10);
+    assert.equal(batch.state[wallet], 0);
+    assert.equal(rng.mock.callCount(), calls + 10);
+    assert.equal(batch.state[wallet === "money" ? "diamonds" : "money"], 100000);
+    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000 });
+    const singles = [];
+    let last;
+    for (let i = 0; i < 10; i++) {
+      last = await api.rollGacha(key, 1);
+      singles.push(...last.results);
+    }
+    assert.deepEqual(singles, batch.results);
+    assert.equal(last.state[wallet], 100000 - pool.cost * 10);
+  }
 });
 
 test("a new player can equip every catalog cosmetic before playing a wave", async () => {
@@ -916,7 +948,7 @@ test("boss-first and highest-HP select independently and a manual focus still wi
   assert.equal(getTowerTarget(tower), minion);
 });
 
-test("gold specialists, daily diamonds and arena bosses follow their displayed prices", async () => {
+test("retired direct recruits reject without charging; daily diamonds and arena bosses keep their rewards", async () => {
   const { selectDailyQuests } = await import("../scr/data/dailyQuests.js");
   const { DAILY_LOGIN_REWARDS } = await import("../scr/data/dailyRewards.js");
   for (const day of DAILY_LOGIN_REWARDS) {
@@ -924,10 +956,13 @@ test("gold specialists, daily diamonds and arena bosses follow their displayed p
     assert.equal(day.diamonds + quests.reduce((n, quest) => n + quest.reward.diamonds, 0), 2);
   }
   for (const level of [1, 10, 20, 300]) assert.equal(getChallengeDefinition("speedrun", level).rewardDiamonds, level % 10 ? 0 : 2);
-  await assert.rejects(api.recruitTower("money_basic", "pomegranate_storm"));
-  const result = (await api.recruitTower("money_basic", "soldier")).state;
-  assert.deepEqual([result.money, result.towerInventory.soldier], [10, 1]);
-  await assert.rejects(api.recruitTower("money_basic", "soldier"));
+  seedRow({ money: 100000, diamonds: 1000, tower_inventory: { normal: 3 } });
+  const before = new Map(saved);
+  for (const [key, type] of [["money_basic", "soldier"], ["money_mid", "gunner"], ["money_high", "artillery"], ["diamond", "pomegranate_storm"]]) {
+    await assert.rejects(api.recruitTower(key, type), /ยกเลิกการซื้อป้อมโดยตรง/);
+    assert.deepEqual(saved, before);
+    assert.equal(Object.hasOwn(GACHA_POOLS[key], "recruits"), false);
+  }
 });
 
 test("boss module choices persist; revisits and Prestige pay parts without duplicating offers", async () => {
