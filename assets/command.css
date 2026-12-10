@@ -494,7 +494,9 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   [data-autoplay="true"] .wave-preview-title, .auto-play-countdown { font-size: 13px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  #appShell[data-navigated] > #baseView:not([hidden]) { animation: enterGameView .28s cubic-bezier(.2,.75,.25,1); }
+  /* Keep the lobby/profile navigation motion; only the playable field
+     must reveal without a translated game viewport. */
+  #appShell[data-navigated] > :is(#baseView, #profilePage):not([hidden]) { animation: enterGameView .28s cubic-bezier(.2,.75,.25,1); }
   /* The battlefield is painted at its final hit-test coordinates before it appears. */
   #appShell[data-navigated] > #battleView:not([hidden]) { animation: fieldReveal .18s ease-out; }
   #baseView { --entry-offset: max(-7vw, -70px); }

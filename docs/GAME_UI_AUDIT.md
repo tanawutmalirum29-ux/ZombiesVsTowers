@@ -24,3 +24,6 @@ The PR remains open until the exact head's unit/combat, build, deployment valida
 
 ### Follow-up from the prior UI revision
 CI 48523087108 (156/174 browser cases passed) exposed a real obsolete challenge focus target and map-coordinate test helpers reading the canvas while hidden. Repaired challenge focus to target a real cell or the field return button. The test helper now waits for visible geometry, without bypassing pointer input or weakening assertions. Added build protection against reintroducing the removed slot IDs. The field reveal no longer translates the board. Latest head must be tested again.
+
+### Navigation animation regression
+CI 48525576605: 136/136 unit tests and build/deployment validation passed; 177/180 browser tests passed. All three failures were the same navigation animation regression (desktop, mobile, iPad): restricting the former main-view animation to #baseView also excluded the standalone profile. Restore enterGameView for the lobby and standalone profile only. Keep fieldReveal opacity-only and preserve reduced-motion behavior. Existing browser assertions remain unchanged; the new head must pass the full suite before merge.
