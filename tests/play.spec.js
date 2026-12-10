@@ -416,6 +416,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
     }).observe(panel, { attributes: true, attributeFilter: ["style"] });
   });
   await page.locator("#startWaveBtn").click();
+  // This scenario intentionally inspects the manual preparation path.
+  await page.locator("#autoPlayBtn").click();
   async function eliminateWave(keepLast = false) {
     await page.evaluate(async keepLast => {
       const { advanceSpawns } = await import("/scr/systems/waveController.js");
@@ -438,6 +440,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   await expect(page.locator("#waveClock")).toBeHidden();
   await page.locator("#startWaveBtn").click();
+  // This scenario intentionally inspects the manual preparation path.
+  await page.locator("#autoPlayBtn").click();
   await page.waitForFunction(() => window.resumeWaveStart !== undefined);
   await expect(panel).toBeHidden();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -463,6 +467,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(isMobile ? 320 : 1366);
 
   await page.locator("#startWaveBtn").click();
+  // This scenario intentionally inspects the manual preparation path.
+  await page.locator("#autoPlayBtn").click();
   await expect(page.locator("#waveThreat")).toBeVisible();
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
@@ -519,6 +525,8 @@ test("campaign survival has no deadline and an all-down defeat retries the same 
   await page.locator("#starterSquadBtn").click();
   await expect(page.locator("#slotCount")).toHaveText("3 / 10");
   await page.locator("#startWaveBtn").click();
+  // Keep this survival check on the manual preparation path after defeat.
+  await page.locator("#autoPlayBtn").click();
   const result = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { devState } = await import("/scr/systems/devState.js");
@@ -630,6 +638,8 @@ test("a failed result mirror exposes a retry button without paying the clear twi
   await page.locator("#deployBtn").click();
   await page.locator("#starterSquadBtn").click();
   await page.locator("#startWaveBtn").click();
+  // Inspect the settled wallet without a subsequent automatic battle spending time.
+  await page.locator("#autoPlayBtn").click();
   const committed = await page.evaluate(async () => {
     const { api } = await import("/scr/systems/api.js");
     const { clearWaveInstantFull } = await import("/scr/systems/waveController.js");

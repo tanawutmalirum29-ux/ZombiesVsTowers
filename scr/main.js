@@ -22,7 +22,7 @@ import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
 import { openChallengePage } from "./ui/challengeUI.js";
 import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
-import { initWaveController, spawnWave, failWave, retryWaveResult } from "./systems/waveController.js";
+import { initWaveController, spawnWave, startAutoPlay, cancelAutoPlay, failWave, retryWaveResult } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
@@ -93,6 +93,7 @@ function enterChallenge(id) {
 async function leaveChallenge() {
   flushPlayTime();
   const result = await api.exitChallenge();
+  cancelAutoPlay();
   useChallengeField(false);
   applyFullGameData(result.state);
   saveGame();
@@ -128,6 +129,7 @@ async function switchView(battle, mission = null) {
       if (mission) {
         flushPlayTime();
         const result = await api.startChallenge(mission);
+        cancelAutoPlay();
         useChallengeField(true);
         applyFullGameData(result.state);
       }
@@ -233,6 +235,10 @@ function initControls() {
     if (state.waveOutcome === "active") failWave(undefined, { reason: "retreated" });
   };
   document.getElementById("retryResultBtn").onclick = retryWaveResult;
+  document.getElementById("autoPlayBtn").onclick = () => {
+    if (state.autoPlay) cancelAutoPlay();
+    else startAutoPlay();
+  };
   document.getElementById("starterSquadBtn").onclick = async event => {
     if (!state.planning || state.challengeSession || state.wave !== 1) return;
     event.currentTarget.disabled = true;
@@ -256,7 +262,7 @@ function initControls() {
     if (!state.planning || !state.towers.length) return;
     document.getElementById("slotPicker").open = false;
     state.lastTime = performance.now();
-    spawnWave();
+    startAutoPlay();
     updateUI();
   };
 }

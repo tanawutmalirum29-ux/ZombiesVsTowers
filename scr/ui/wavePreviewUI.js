@@ -18,11 +18,13 @@ const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟ
 let panelEl = null;
 let listEl = null;
 let rewardsEl = null;
+let labelEl = null;
 
 export function initWavePreviewUI() {
   panelEl = document.getElementById("wavePreviewPanel");
   listEl = document.getElementById("wavePreviewList");
   rewardsEl = document.getElementById("waveRewards");
+  labelEl = document.getElementById("wavePreviewLabel");
 }
 
 function buildItem(group) {
@@ -38,9 +40,13 @@ function buildItem(group) {
   const key = group.key;
   const cfg = ENEMY_BASE[key];
   const traits = zombieTraits(cfg);
+  const labels = [cfg.type === "air" ? "อากาศ" : "พื้นดิน",
+    ({ melee: "ประชิด", ranged: "ยิงไกล", lightning: "สายฟ้า" })[cfg.attackMode]];
+  if (group.isBoss) labels.unshift("บอส");
+  if (group.armored) labels.push("เกราะ");
   canvas.setAttribute("aria-hidden", "true");
   item.setAttribute("role", "img");
-  item.setAttribute("aria-label", `${cfg.name} ${group.count} ตัว · ${traits.label}`);
+  item.setAttribute("aria-label", `${cfg.name} ${group.count} ตัว · ${labels.join(" · ")} · ${traits.label}`);
   item.title = item.getAttribute("aria-label");
   animateZombiePreview(canvas, playerData.zombieSkin.equipped[key], key);
   iconWrap.appendChild(canvas);
@@ -61,9 +67,20 @@ function buildItem(group) {
 
   item.appendChild(iconWrap);
 
+  const name = document.createElement("span");
+  name.className = "wave-preview-name";
+  name.textContent = cfg.name;
+  item.appendChild(name);
+
   const meta = document.createElement("div");
   meta.className = "wave-preview-meta";
   meta.innerHTML = (group.isBoss ? icon("boss") : "") + traits.html;
+  const tags = document.createElement("span");
+  tags.className = "wave-preview-tags";
+  // Boss names and the gold card already identify the boss; avoid repeating that
+  // word so its movement, attack and armor remain readable on narrow screens.
+  tags.textContent = labels.filter(label => label !== "บอส").join(" · ");
+  meta.appendChild(tags);
   item.appendChild(meta);
 
   return item;
@@ -114,6 +131,10 @@ export function showWaveDefeat(summary) {
 
 export function showWavePreview() {
   if (!panelEl) return;
+  const level = state.challengeSession ? "เลเวล" : "เวฟ";
+  if (labelEl) labelEl.textContent = state.lastWaveDefeat
+    ? `ลอง${level} ${state.wave} อีกครั้ง`
+    : `ศัตรู${level} ${state.wave} ถัดไป`;
   renderWavePreview(state.nextWavePreview);
   // ไม่มีอะไรให้โชว์ (เช่น preview ว่างเพราะ error) ก็ไม่ต้องเปิดแผงเปล่าๆ
   if (!state.nextWavePreview || state.nextWavePreview.length === 0) {
@@ -131,4 +152,6 @@ export function hideWavePreview(keepRewards = false) {
   if (rewardsEl && !keepRewards) rewardsEl.hidden = true;
   if (!panelEl) return;
   panelEl.style.display = "none";
+  panelEl.dataset.autoplay = "false";
+  panelEl.closest("#battleView")?.classList.remove("auto-preparing");
 }

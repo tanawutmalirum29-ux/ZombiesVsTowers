@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, test } from "node:test";
 import { api } from "../scr/systems/api.js";
-import { state, buildSlotLayout } from "../scr/core/state.js";
+import { state, buildSlotLayout, useChallengeField } from "../scr/core/state.js";
+import { devState } from "../scr/systems/devState.js";
+import { recordPlayTime } from "../scr/core/playTime.js";
 
 // Reuse the shared in-memory storage when the full Node suite runs without test
 // isolation. This file can also run independently.
@@ -15,10 +17,11 @@ if (!globalThis.localStorage) {
 }
 const { applyFullGameData } = await import("../scr/systems/saveSystem.js");
 const { advanceCombatStep } = await import("../scr/systems/combatStep.js");
-const { spawnWave, resetWave, completeWaveOnServer, failWave, retryWaveResult } =
+const { spawnWave, resetWave, completeWaveOnServer, failWave, retryWaveResult,
+  startAutoPlay, cancelAutoPlay, advanceAutoPlay, initWaveController } =
   await import("../scr/systems/waveController.js");
 
-describe("terminal settlement retries", () => {
+describe("wave settlement and continuous play", () => {
 beforeEach(async t => {
   // No browser is needed for the toast emitted by a failed persistence attempt.
   const toast = {
@@ -37,6 +40,7 @@ beforeEach(async t => {
     buildSlots: buildSlotLayout(), selectedTower: null, unrecordedPlayTime: 0,
     inBattle: true, modalOpen: false,
   });
+  Object.assign(devState, { DEV_PAUSE: false, GAME_SPEED: 1 });
   applyFullGameData(await api.getState({ restartWave: true }));
   resetWave();
   for (const slot of [0, 1]) applyFullGameData((await api.placeTower("normal", slot)).state);
@@ -193,4 +197,260 @@ for (const [kind, outcome, method] of [
     assert.deepEqual(mirror.towerInventory, inventory);
   });
 }
+
+async function tickAuto(seconds) {
+  // Frame-sized input exercises the same unscaled countdown as the live loop.
+  for (let i = 0; i < Math.round(seconds * 100); i++) await advanceAutoPlay(.01);
+}
+
+test("continuous waves show their actual roster for three unscaled seconds and keep advancing", async t => {
+  const originalStart = api.startWave;
+  let starts = 0;
+  t.mock.method(api, "startWave", async (...args) => {
+    starts++;
+    return originalStart(...args);
+  });
+  await startAutoPlay();
+  assert.equal(state.autoPlay, true);
+  assert.equal(starts, 0, "enabling during combat does not restart the current wave");
+
+  for (const speed of [1, 10]) {
+    devState.GAME_SPEED = speed;
+    const completed = state.wave;
+    await completeWaveOnServer();
+    const expectedEnemies = structuredClone(state.nextWavePreview);
+    assert.equal(state.wave, completed + 1);
+    assert.equal(state.autoPlayRemaining, 3);
+    assert.equal(state.wavePrepping, true);
+    assert.ok(expectedEnemies.length);
+    const before = starts;
+    await tickAuto(2.99);
+    assert.equal(starts, before, "no wave may begin before the full briefing");
+    assert.equal(savedRow().active_wave, null);
+    await tickAuto(.01);
+    assert.equal(starts, before + 1);
+    assert.equal(state.waveOutcome, "active");
+    assert.equal(state.wavePrepping, false);
+    assert.deepEqual(savedRow().active_wave.enemies.map(e => ({
+      key: e.key, count: e.count, isBoss: !!e.isBoss, armored: e.armor > 0,
+    })), expectedEnemies.map(e => ({
+      key: e.key, count: e.count, isBoss: !!e.isBoss, armored: !!e.armored,
+    })), "the next battle must match the displayed briefing");
+  }
+});
+
+test("cancel at the deadline and during combat leaves no queued automatic start", async () => {
+  await startAutoPlay();
+  await completeWaveOnServer();
+  await tickAuto(2.99);
+  cancelAutoPlay();
+  await tickAuto(10);
+  assert.equal(state.autoPlay, false);
+  assert.equal(state.wavePrepping, false);
+  assert.equal(state.planning, true);
+  assert.equal(savedRow().active_wave, null);
+
+  await startAutoPlay();
+  assert.equal(state.waveOutcome, "active");
+  cancelAutoPlay();
+  assert.equal(state.waveOutcome, "active", "cancelling automatic play does not withdraw the army");
+  await completeWaveOnServer();
+  await tickAuto(10);
+  assert.equal(state.planning, true);
+  assert.equal(state.wavePrepping, false);
+  assert.equal(savedRow().active_wave, null);
+});
+
+test("menus, the base, hidden tabs and developer pause preserve the briefing time", async () => {
+  await startAutoPlay();
+  await completeWaveOnServer();
+  await tickAuto(1);
+  const remaining = state.autoPlayRemaining;
+  for (const [object, property, paused, resumed] of [
+    [state, "modalOpen", true, false],
+    [state, "inBattle", false, true],
+    [document, "hidden", true, false],
+    [devState, "DEV_PAUSE", true, false],
+  ]) {
+    object[property] = paused;
+    await tickAuto(5);
+    assert.equal(state.autoPlayRemaining, remaining, `${property} must pause the countdown`);
+    assert.equal(savedRow().active_wave, null);
+    object[property] = resumed;
+  }
+  await tickAuto(2);
+  assert.equal(state.waveOutcome, "active");
+});
+
+test("a delayed wave start is issued once and cancellation survives its response", async t => {
+  await startAutoPlay();
+  await completeWaveOnServer();
+  const originalStart = api.startWave;
+  let starts = 0;
+  let release;
+  t.mock.method(api, "startWave", async (...args) => {
+    starts++;
+    const result = await originalStart(...args);
+    await new Promise(resolve => { release = resolve; });
+    return result;
+  });
+  // Do not await the final frame: the start deliberately remains in flight.
+  await tickAuto(2.99);
+  advanceAutoPlay(.01);
+  await Promise.resolve();
+  assert.equal(starts, 1);
+  assert.equal(state.waveStarting, true);
+  await tickAuto(5);
+  assert.equal(starts, 1);
+  cancelAutoPlay();
+  release();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(state.waveOutcome, "active");
+  assert.equal(state.autoPlay, false);
+  await completeWaveOnServer();
+  await tickAuto(5);
+  assert.equal(starts, 1, "late responses cannot re-enable cancelled play");
+});
+
+test("defeat retries the same roster and retreat stops the automatic session", async () => {
+  const initialWave = state.wave;
+  const initialEnemies = savedRow().active_wave.enemies.map(e => [e.key, e.count]);
+  await startAutoPlay();
+  await failWave();
+  assert.equal(state.wave, initialWave);
+  assert.equal(state.wavePrepping, true);
+  assert.deepEqual(state.nextWavePreview.map(e => [e.key, e.count]), initialEnemies);
+  await tickAuto(3);
+  assert.equal(state.waveOutcome, "active");
+  assert.equal(savedRow().active_wave.wave, initialWave);
+  await failWave(undefined, { reason: "retreated" });
+  await tickAuto(5);
+  assert.equal(state.autoPlay, false);
+  assert.equal(state.wavePrepping, false);
+  assert.equal(savedRow().active_wave, null);
+});
+
+for (const [kind, method] of [["clear", "completeWave"], ["fail", "failWave"]]) {
+  test(`${kind}: automatic progression waits for a successful save retry`, async t => {
+    await startAutoPlay();
+    const original = api[method];
+    let settlements = 0;
+    t.mock.method(api, method, async (...args) => {
+      settlements++;
+      return original(...args);
+    });
+    const write = localStorage.setItem.bind(localStorage);
+    let failed = false;
+    t.mock.method(localStorage, "setItem", (key, value) => {
+      if (key === "tvz_fullsave" && !failed) {
+        failed = true;
+        throw new Error("Mirror temporarily unavailable");
+      }
+      return write(key, value);
+    });
+    if (kind === "clear") await completeWaveOnServer();
+    else await failWave();
+    assert.ok(state.settlementError);
+    assert.equal(state.wavePrepping, false);
+    await tickAuto(5);
+    assert.equal(savedRow().active_wave, null);
+    await retryWaveResult();
+    assert.equal(settlements, 1, "retry uses the already committed settlement");
+    assert.equal(state.wavePrepping, true);
+    assert.equal(state.autoPlayRemaining, 3);
+    await tickAuto(3);
+    assert.equal(state.waveOutcome, "active");
+    assert.equal(savedRow().active_wave.wave, kind === "clear" ? 2 : 1);
+  });
+}
+
+test("practice remains a single explicit run and reset discards automatic progression", async () => {
+  await failWave();
+  const row = savedRow();
+  row.wave = row.best_wave = 12;
+  localStorage.setItem("tvz_local_player", JSON.stringify(row));
+  applyFullGameData(await api.getState());
+  state.autoPlay = true;
+  await spawnWave({ practice: true });
+  assert.equal(state.autoPlay, false);
+  assert.equal(savedRow().active_wave.practice, true);
+  await startAutoPlay();
+  assert.equal(state.autoPlay, false, "a practice run cannot arm campaign continuation");
+  await failWave();
+  await tickAuto(5);
+  assert.equal(state.wave, 12);
+  assert.equal(state.wavePrepping, false);
+  assert.equal(savedRow().active_wave, null);
+  await spawnWave({ practice: true });
+  await completeWaveOnServer();
+  await tickAuto(5);
+  assert.equal(state.wave, 12);
+  assert.equal(state.planning, true);
+  assert.equal(savedRow().active_wave, null);
+
+  await startAutoPlay();
+  await completeWaveOnServer();
+  assert.equal(state.wavePrepping, true);
+  resetWave();
+  await tickAuto(5);
+  assert.equal(state.autoPlay, false);
+  assert.equal(state.wavePrepping, false);
+  assert.equal(savedRow().active_wave, null);
+});
+
+test("a Speedrun briefing preserves its full deadline and a terminal challenge cannot resume", async t => {
+  await failWave(undefined, { reason: "retreated" });
+  const campaign = state;
+  const campaignWave = campaign.wave;
+  const started = await api.startChallenge("speedrun");
+  useChallengeField(true);
+  applyFullGameData(started.state);
+  resetWave();
+  state.inBattle = true;
+  const challenge = state;
+  const ended = [];
+  initWaveController(async summary => {
+    ended.push(summary);
+    const result = await api.exitChallenge();
+    useChallengeField(false);
+    applyFullGameData(result.state);
+    resetWave();
+  });
+  t.after(async () => {
+    await api.exitChallenge();
+    useChallengeField(false);
+    resetWave();
+    initWaveController(undefined);
+  });
+  applyFullGameData((await api.placeTower("normal", 0)).state);
+  await startAutoPlay();
+  recordPlayTime(5);
+  await completeWaveOnServer();
+  assert.equal(state.wave, 2);
+  assert.equal(state.challengeSession.wavesCompleted, 1);
+  assert.equal(state.wavePrepping, true);
+  assert.equal(state.challengeSession.waveDeadline, null);
+  const played = state.totalPlayTime;
+  await tickAuto(2.99);
+  assert.equal(state.totalPlayTime, played, "reading the briefing does not spend challenge time");
+  assert.equal(state.challengeSession.waveDeadline, null);
+  await tickAuto(.01);
+  assert.equal(state.waveOutcome, "active");
+  assert.equal(state.totalPlayTime, played);
+  assert.equal(state.challengeSession.waveDeadline - state.totalPlayTime,
+    state.challengeSession.timeLimitSeconds, "the automatic start grants the complete next-wave deadline");
+
+  await failWave();
+  assert.equal(ended.length, 1);
+  assert.equal(ended[0].success, false);
+  assert.equal(challenge.autoPlay, false);
+  assert.equal(challenge.wavePrepping, false);
+  assert.equal(state, campaign);
+  assert.equal(state.wave, campaignWave);
+  await tickAuto(5);
+  assert.equal(state.planning, true);
+  assert.equal(state.autoPlay, false);
+  assert.equal(savedRow().active_wave, null);
+});
 });

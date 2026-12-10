@@ -99,6 +99,10 @@ function closeMechanicTip() {
 // เรียกทุกเฟรมจาก scr/core/gameLoop.js (แพทเทิร์นเดียวกับ refreshOnboarding() ในหัวข้อเดียวกัน เฟซ 1) —
 // เงื่อนไขเช็คเบามาก (เทียบเลข 2 ค่ากับ localStorage) ไม่กระทบ performance แม้เรียกทุกเฟรม
 export function refreshMechanicTips() {
+  // The automatic briefing already shows enemy traits and the field's advice.
+  // Defer first-time modal lessons until manual play so an unattended run keeps
+  // progressing. Do not mark an unseen lesson as acknowledged.
+  if (state.autoPlay) return;
   for (const tip of TIPS) {
     if (state.wave >= tip.unlockWave && !hasSeenTip(tip.flagKey) && !queue.includes(tip)) {
       queue.push(tip);

@@ -44,6 +44,11 @@ function createField() {
     waveStarting: false,
     waveCompleting: false,
     wavePrepping: false,
+    // Session-only controls: reloading a save never starts a battle by itself.
+    autoPlay: false,
+    autoPlayRemaining: 0,
+    currentWavePreview: [],
+    wavePractice: false,
     spawnTimer: null,
     spawnQueue: [],
     spawnElapsed: 0,
