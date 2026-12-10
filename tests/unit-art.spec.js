@@ -202,7 +202,14 @@ test("kill rewards use the coin wallet art, and target choices have distinct sym
   await expect(page.locator('[data-priority="ground"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator('[data-mode="maxHpHigh"]')).toHaveAttribute("aria-pressed", "true");
   await page.locator("#popupCloseBtn").click();
+  // Freeze only the automatic simulation, before starting the real wave.
+  // A click starts an async API request; do not manually tick before it commits.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
   await page.locator("#startWaveBtn").click();
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return !state.waveStarting && state.waveOutcome === "active" && state.spawnQueue.length > 0;
+  }), { message: "The server has accepted the wave and supplied its spawn schedule" }).toBe(true);
   // Read the credited kill and its pickup before a second kill changes the wallet.
   const drop = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");

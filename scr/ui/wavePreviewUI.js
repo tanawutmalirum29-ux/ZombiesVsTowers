@@ -61,18 +61,21 @@ function openWaveEnemyDetails(group, wave, challenge) {
   const range = [0,1].map(ticket => coinReward(group, wave, multiplier, ticket, Boolean(challenge)));
   const drops = challenge ? [] : blueprintDrops(group.key, wave);
   dialog.body.innerHTML = `
-    <div class="wave-enemy-identity">
-      <canvas width="112" height="112" aria-hidden="true"></canvas>
-      <div><strong class="wave-enemy-level">${challenge ? "เลเวล" : "ด่าน"} ${statNumber(wave)}</strong>
-        <span>${movement} · ${mode}${group.isBoss ? " · บอส" : ""}</span>
-        ${group.armored ? `<span class="wave-enemy-armor">${icon("armor")} มีเกราะ</span>` : ""}
+    <section class="wave-enemy-overview" aria-label="ข้อมูลซอมบี้">
+      <div class="wave-enemy-identity">
+        <canvas width="112" height="112" aria-hidden="true"></canvas>
+        <div><strong class="wave-enemy-level">${challenge ? "เลเวล" : "ด่าน"} ${statNumber(wave)}</strong>
+          <span>${movement} · ${mode}${group.isBoss ? " · บอส" : ""}${group.armored ? ` · <span class="wave-enemy-armor">${icon("armor")} มีเกราะ</span>` : ""}</span>
+        </div>
       </div>
-    </div>
-    <dl class="wave-enemy-stats">${stats.map(([key, label, value, unit]) => `
-      <div><dt>${label}</dt><dd data-enemy-stat="${key}">${statNumber(value)}${Number.isFinite(value) ? unit : ""}</dd></div>`).join("")}</dl>
-    <small class="wave-enemy-note">ค่าต่อศัตรู 1 ตัวในด่านนี้ ก่อนคริติคอลและผลของป้อม · คูลดาวน์เป็นค่าที่ตั้งไว้ ระยะเวลาท่าโจมตีอาจนานกว่า</small>
-    <h3>รางวัลต่อตัว</h3><span>${icon("coin")} ${range.join("–")} ${challenge ? "เหรียญท้าทาย" : "เหรียญ"}</span>
-    ${drops.length ? `<ul class="print-sources">${drops.map(d=>`<li><span><img src="${blueprintArt(d.type)}" alt="" width="26" height="26">${towerName(d.type)}</span><b>${d.percent}%</b></li>`).join("")}</ul><small>ดรอปได้สูงสุด 1 แผ่นต่อตัว</small>` : ""}`;
+      <dl class="wave-enemy-stats">${stats.map(([key, label, value, unit]) => `
+        <div><dt>${label}</dt><dd data-enemy-stat="${key}">${statNumber(value)}${Number.isFinite(value) ? unit : ""}</dd></div>`).join("")}</dl>
+    </section>
+    <section class="wave-enemy-rewards" aria-label="รางวัลต่อตัว">
+      <div class="wave-enemy-reward-head"><h3>รางวัลต่อตัว</h3><span class="wave-enemy-coins">${icon("coin")} ${range.join("–")} ${challenge ? "เหรียญท้าทาย" : "เหรียญ"}</span></div>
+      ${drops.length ? `<ul class="print-sources wave-enemy-drops" aria-label="พิมพ์เขียวและโอกาสดรอป">${drops.map(d=>`<li data-blueprint-drop="${d.type}"><span><img src="${blueprintArt(d.type)}" alt="" width="26" height="26"><span>${towerName(d.type)}</span></span><b>${d.percent}%</b></li>`).join("")}</ul><small class="wave-enemy-drop-note">ดรอปสูงสุด 1 แผ่นต่อตัว</small>` : ""}
+    </section>
+    <small class="wave-enemy-note">ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์</small>`;
   animateZombiePreview(dialog.body.querySelector("canvas"), playerData.zombieSkin.equipped[group.key], group.key);
 }
 

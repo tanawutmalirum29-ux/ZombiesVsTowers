@@ -303,13 +303,31 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
   await expect(page.locator(".forge-wallet .currency-value")).toHaveText("0");
   await page.locator("#closeWorkshop").click();
   await page.locator("#deployBtn").click();
-  for (const [slot, name] of [[0, "Pulse Relay"], [1, "Barrier Relay"]]) {
+  const relays = [[0, "Pulse Relay", "pulse_relay"], [1, "Barrier Relay", "barrier_relay"]];
+  const savedPlacement = (slot, type) => page.evaluate(({ slot, type }) => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return row.placed_towers.some(t => t.slotIndex === slot && t.type === type && t.level === 1);
+  }, { slot, type });
+  for (const [slot, name, type] of relays) {
     await selectSlot(page, slot);
+    await expect(page.locator("#towerPopup")).toBeVisible();
     await page.locator("#towerList button").filter({ hasText: name }).click();
+    // The click only starts the queued save. Wait for the actual committed
+    // placement and reconciled UI before selecting another cell or reloading.
+    await expect.poll(() => savedPlacement(slot, type)).toBe(true);
+    await expect(page.locator("#towerPopup")).toBeHidden();
+    await expect(page.locator("#fieldSlotKeys button").nth(slot)).toHaveAccessibleName(new RegExp(name));
   }
   await page.reload();
   await page.locator("#deployBtn").click();
+  await expect(page.locator("#game")).toBeVisible();
+  for (const [slot, name, type] of relays) {
+    await expect.poll(() => savedPlacement(slot, type)).toBe(true);
+    await expect(page.locator("#fieldSlotKeys button").nth(slot)).toHaveAccessibleName(new RegExp(name));
+  }
   await selectSlot(page, 0);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
+  await expect(page.locator("#inspectTitle")).toContainText("Pulse Relay");
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1");
   await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 30%");
   // Deterministically reproduce a save that is still pending when the player
@@ -332,6 +350,7 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
   await page.locator("#popupCloseBtn").click();
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await selectSlot(page, 1);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
   await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await page.evaluate(() => window.relayUpgradeGate.release());
   // Wait for the actual committed upgrade to be reconciled into the game,
@@ -340,6 +359,7 @@ test("diamond relays can be crafted, deployed and inspected after reload", async
     const { state } = await import("/scr/core/state.js");
     return state.towers.find(t => t.slot.index === 0)?.level;
   })).toBe(2);
+  await expect(page.locator("#towerInspectPopup")).toBeVisible();
   await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await expect(page.locator("#inspectStats")).toContainText("สูงสุด 40 ต่อป้อม");
   await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
@@ -366,7 +386,17 @@ test("two tabs compete for one recipe and a live encounter keeps its own kill le
     const {api}=await import("/scr/systems/api.js");
     try {await api.craftTower("normal");return true;} catch {return false;}
   });
+  // Capture a real pre-spend snapshot to simulate a tab whose localStorage
+  // view has not received the first tab's commit yet (notably on WebKit).
+  const beforeCraft = await page.evaluate(() => localStorage.getItem("tvz_local_player"));
   expect((await Promise.all([craft(page),craft(other)])).filter(Boolean)).toHaveLength(1);
+  await other.evaluate(raw => localStorage.setItem("tvz_local_player", raw), beforeCraft);
+  expect(await craft(other)).toBe(false);
+  const committedWallet = await other.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return [row.diamonds, row.blueprints.normal, row.tower_inventory.normal];
+  });
+  expect(committedWallet).toEqual([0, 0, 4]);
   const id = await page.evaluate(async()=>{
     const {api}=await import("/scr/systems/api.js");
     await api.placeTower("normal",0);
@@ -739,14 +769,19 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
   });
   await page.reload();
   await page.locator("#deployBtn").click();
+  // Freeze only the automatic simulation, before starting the real wave.
+  // A click starts an async API request; do not manually tick before it commits.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
   await page.locator("#startWaveBtn").click();
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return !state.waveStarting && state.waveOutcome === "active" && state.spawnQueue.length > 0;
+  }), { message: "The server has accepted the wave and supplied its spawn schedule" }).toBe(true);
   const pulse = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
     const { countOperationalTowers } = await import("/scr/systems/survival.js");
     const { updateUI } = await import("/scr/ui/hud.js");
-    // Suspend live RAF updates only in this test; manual ticks remain deterministic.
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     state.zombies.forEach(z => { z.update = () => {}; });
     const [fallen, injured, healer] = state.towers;
     Object.assign(fallen, { hp: fallen.maxHp * .4, dead: true, destroying: false, waitingRespawn: false, respawnProgress: .4, rebuildAssistUsed: 0 });
