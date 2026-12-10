@@ -2,6 +2,7 @@
 // CHROMIUM_PATH may point to a system Chromium. This runs only when the art changes.
 import { readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
+import { drawSpriteMesh } from "./sprite-mesh.mjs";
 import { ZOMBIE_ART, POSES, POSE_TILE, POSE_COLUMNS, SOURCE_TILE } from "../scr/render/zombieMotion.js";
 
 const artFolder = new URL("../assets/art/", import.meta.url);
@@ -108,52 +109,6 @@ function bakeSkin({ source, festival, types, frames, tile, columns, sourceTile }
     ];
   }
 
-  // Rasterize a small deforming mesh once offline. Every battlefield draw then
-  // reads one finished cel, regardless of how many enemies share this animation.
-  function drawMesh(ctx, texture, move) {
-    const step = 4;
-    const verts = [];
-    const pixels = ctx.createImageData(tile, tile);
-    const src = texture.data, dst = pixels.data;
-    for (let y = 0; y <= sourceTile; y += step) {
-      const line = [];
-      for (let x = 0; x <= sourceTile; x += step) {
-        const [vx, vy] = move(x, y);
-        line.push({ x: vx + pad, y: vy + pad, u: x, v: y });
-      }
-      verts.push(line);
-    }
-    function triangle(a, b, c) {
-      const ax = b.x - a.x, ay = b.y - a.y, bx = c.x - a.x, by = c.y - a.y;
-      const det = ax * by - ay * bx;
-      if (Math.abs(det) < .001) return;
-      const x0 = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x)));
-      const x1 = Math.min(tile - 1, Math.ceil(Math.max(a.x, b.x, c.x)));
-      const y0 = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y)));
-      const y1 = Math.min(tile - 1, Math.ceil(Math.max(a.y, b.y, c.y)));
-      for (let y = y0; y <= y1; y++) {
-        for (let x = x0; x <= x1; x++) {
-          const px = x + .5 - a.x, py = y + .5 - a.y;
-          const s = (px * by - py * bx) / det, t = (ax * py - ay * px) / det;
-          if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
-          const u = Math.floor(3 * (a.u + s * (b.u - a.u) + t * (c.u - a.u)));
-          const v = Math.floor(3 * (a.v + s * (b.v - a.v) + t * (c.v - a.v)));
-          const from = (v * texture.width + u) * 4;
-          if (!src[from + 3]) continue;
-          dst.set(src.subarray(from, from + 4), (y * tile + x) * 4);
-        }
-      }
-    }
-    for (let j = 1; j < verts.length; j++) {
-      for (let i = 1; i < verts[j].length; i++) {
-        const a = verts[j-1][i-1], b = verts[j-1][i], c = verts[j][i], d = verts[j][i-1];
-        triangle(a, b, c);
-        triangle(a, c, d);
-      }
-    }
-    ctx.putImageData(pixels, 0, 0);
-  }
-
   // The runner's back leg is hidden completely in the source illustration.
   // Articulate two copies of the painted leg underneath the overlapping jacket.
   function runnerLayers(body) {
@@ -249,10 +204,10 @@ function bakeSkin({ source, festival, types, frames, tile, columns, sourceTile }
         const phase = tau * i / frames;
         if (walkers[type]) {
           const pins = walkPins(walkers[type], phase);
-          drawMesh(frame, texture, (x, y) => moveWalker(x, y, pins));
+          window.drawSpriteMesh(frame, texture, (x, y) => moveWalker(x, y, pins), sourceTile, tile);
           if (runner) runningLegs(frame, runner.leg, phase, pins[0]);
         } else if (wings[type]) {
-          drawMesh(frame, texture, (x, y) => moveWing(x, y, wings[type], phase));
+          window.drawSpriteMesh(frame, texture, (x, y) => moveWing(x, y, wings[type], phase), sourceTile, tile);
         } else {
           rotorcraft(frame, body.canvas, type, phase);
         }
@@ -267,6 +222,7 @@ function bakeSkin({ source, festival, types, frames, tile, columns, sourceTile }
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   const page = await browser.newPage();
+  await page.addScriptTag({ content: "window.drawSpriteMesh = " + drawSpriteMesh.toString() });
   for (const prefix of ["outpost", "songkran"]) {
     const input = await readFile(new URL(prefix + "-zombies.webp", artFolder));
     const data = await page.evaluate(bakeSkin, {

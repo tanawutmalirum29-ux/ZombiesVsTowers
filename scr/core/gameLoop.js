@@ -5,6 +5,7 @@ import { devState } from "../systems/devState.js";
 import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
 export { updateProjectiles };
 import { drawZombiesLayer } from "../systems/zombieRuntime.js";
+import { advanceZombieDeaths, drawZombieDeaths } from "../render/zombieDeaths.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
@@ -154,6 +155,11 @@ function frame(time) {
   advanceAutoPlay(elapsed);
   const { canvas, ctx } = canvasRef;
   const dt = advanceBattleSimulation(elapsed);
+  // The final kill settles the wave immediately. Its visual tail can finish
+  // on the field during the reward/briefing without ticking combat again.
+  if (!dt && (state.planning || state.waveOutcome === "clear")) {
+    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * devState.GAME_SPEED);
+  }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   const shake = getScreenShake();
@@ -173,6 +179,9 @@ function frame(time) {
       for (const projectile of group) projectile.draw(ctx);
     }
     drawVFX(ctx);
+  } else {
+    drawZombieDeaths(ctx, state.effects.zombieDeaths, false);
+    drawZombieDeaths(ctx, state.effects.zombieDeaths, true);
   }
   ctx.restore();
   if (time >= nextHudUpdate) {

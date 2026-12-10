@@ -129,7 +129,7 @@ export function cancelWaveSpawns() {
   state.wavePrepping = false;
 }
 
-export function resetWave({ keepAutoPlay = false } = {}) {
+export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {}) {
   state.autoPlay = keepAutoPlay && state.autoPlay;
   hideWavePreview();
   cancelWaveSpawns();
@@ -171,6 +171,7 @@ export function resetWave({ keepAutoPlay = false } = {}) {
   state.settlementError = null;
   state.pendingSettlement = null;
   for (const key of ["particles", "rings", "blood", "stains", "damage"]) state.effects[key].length = 0;
+  if (!keepZombieDeaths) state.effects.zombieDeaths.length = 0;
   state.effects.shake = 0;
   state.isGameOver = false;
   state.planning = true;
@@ -180,6 +181,7 @@ export function resetWave({ keepAutoPlay = false } = {}) {
 
 export async function spawnWave({ practice = false } = {}) {
   if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
+  state.effects.zombieDeaths.length = 0;
   if (practice) cancelAutoPlay();
   cancelWaveSpawns();
   state.waveBoss = null;
@@ -275,7 +277,7 @@ export async function completeWaveOnServer(onDone) {
     // Retrying a failed mirror write must never award or settle this wave again.
     saveGame();
     // Repair and settle completely before a new three-second briefing begins.
-    resetWave({ keepAutoPlay: !result.practice });
+    resetWave({ keepAutoPlay: !result.practice, keepZombieDeaths: true });
     state.nextWavePreview = result.nextWavePreview || [];
     prepareAutoPlay();
     showWaveRewards({
