@@ -111,7 +111,8 @@ export function updateUI() {
     ? (playerData.airSupplySwap ? "เลือกช่องว่างเพื่อวางป้อมยิงเร็ว หรือแตะป้อมเดิมเพื่อสลับเสบียง" : "เวฟนี้มีศัตรูบิน วางป้อมที่ยิงอากาศได้ก่อนเริ่ม")
     : starter ? "วางป้อมเริ่มต้นให้ครบ 3 · ถ้าแตกหมดพร้อมกันจะแพ้ทันที" : "";
   if (!state.planning && state.waveOutcome === "active") {
-    if (!attackers.length) advice = "ทีมนี้ไม่มีป้อมโจมตี · ถอนกำลังเพื่อเพิ่มป้อมยิงได้";
+    if (!state.zombiesPendingSpawn && !state.zombies.length && state.towers.some(t => t.poison)) advice = "กำจัดศัตรูหมดแล้ว · ป้อมยังติดพิษ";
+    else if (!attackers.length) advice = "ทีมนี้ไม่มีป้อมโจมตี · ถอนกำลังเพื่อเพิ่มป้อมยิงได้";
     else if (state.zombies.some(z => z.moveType === "air" && z.hp > 0) && !attackers.some(t => canAttackAir(t.type))) advice = "ไม่มีป้อมยิงอากาศ · ถอนกำลังจัดทีมใหม่ได้";
     else if (state.battleStalled) advice = "แนวรบยังไม่คืบหน้า · ลองโฟกัสเป้าหมาย หรือถอนกำลังจัดทีมใหม่";
   }

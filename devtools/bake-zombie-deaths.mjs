@@ -15,7 +15,6 @@ const rigs = {
   ground_melee:     ground([-13, 33, 79], 16,  7, .80, "dust"),
   swarm_fast:       ground([ 14, 58, 94], 10, 25, .58, "skid"),
   armored_ground:   ground([  9,-34,-81], 17,-10, 1.12,"metal"),
-  brute_ground:     ground([-10, 23, 72], 24,  5, 1.42,"dust"),
   ground_ranged:    ground([ 12,-48,-84], 12,-11, .76, "metal"),
   siege_ground:     ground([-18, 39, 80], 19, 10, 1.20,"metal"),
   ground_lightning: ground([ 15,-31,-78], 16, -5, .84, "arc"),
@@ -254,7 +253,8 @@ try {
       window.deathSources=await Promise.all(sources.map(async link=>{const img=new Image();img.src=link;await img.decode();return img;}));
     },sources);
     const dest=new URL("zombie-deaths-48f/"+skin+"/",artDir);await mkdir(dest,{recursive:true});
-    for(const [type, model] of Object.entries(ZOMBIE_ART)){
+    for(const type of Object.keys(DEATH_CLIPS)){
+      const model = ZOMBIE_ART[type];
       const data=await page.evaluate(bake,{ type, art:model, rig:rigs[type], contact:DEATH_CLIPS[type].contact, wet:skin==="Songkran",
         native:SOURCE_TILE,tile:DEATH_TILE,count:DEATH_FRAMES,columns:DEATH_COLUMNS,motionTile:POSE_TILE,motionColumns:POSE_COLUMNS,stride:POSES });
       await writeFile(new URL(type+".webp",dest),Buffer.from(data,"base64"));
@@ -262,5 +262,5 @@ try {
     console.log("Baked",skin);
   }
   await writeFile(new URL("../scr/render/zombieDeathAssets.js", import.meta.url),
-    "// Generated only after all 28 extended atlases have baked successfully.\nexport const HAS_DEATH_48 = true;\n");
+    "// Generated only after all falling-death atlases have baked successfully.\nexport const HAS_DEATH_48 = true;\n");
 } finally { await browser.close(); }

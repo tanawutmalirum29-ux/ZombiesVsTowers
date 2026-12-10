@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 
-test("every zombie and equipped skin draws the complete death clip, mirrored and on the correct layer", async ({ page }) => {
+test("every falling zombie and equipped skin draws the complete death clip, mirrored and on the correct layer", async ({ page }) => {
   test.slow();
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
@@ -23,6 +23,10 @@ test("every zombie and equipped skin draws the complete death clip, mirrored and
     };
     for (const [type, enemy] of Object.entries(ENEMY_BASE)) for (const skin of ["default", "Songkran"]) {
       const sheet = zombieDeathSheet(type, skin);
+      if (type === "brute_ground") {
+        if (sheet.clip || sheet.image) problems.push("The exploding brute still has a falling pose");
+        continue;
+      }
       await sheet.ready;
       const clip = sheet.clip;
       if (!clip || clip.frames !== 48 || clip.contact !== 30 ||
@@ -131,9 +135,67 @@ test("missing extended sheet falls back to the legacy atlas without switching a 
     advanceZombieDeaths(list, 3);
     const timing = Object.keys((await import("/scr/render/zombieMotion.js")).ZOMBIE_ART).every(type => {
       const clip = zombieDeathClip(type, true);
+      if (type === "brute_ground") return !clip;
       return clip.contact === 30 && clip.frames / clip.fps + .22 < 3;
     });
     return { frames, loaded, locked, cleared: !list.length, timing };
   });
   expect(result).toEqual({ frames: 20, loaded: true, locked: true, cleared: true, timing: true });
+});
+
+test("both brute skins erupt into a pool and mark each poisoned tower on the field", async ({ page }) => {
+  const oldAtlases = [];
+  page.on("request", request => {
+    if (/zombie-deaths[^/]*\/[^/]+\/brute_ground\.webp/.test(request.url())) oldAtlases.push(request.url());
+  });
+  await page.goto("/");
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#battleView")).toBeVisible();
+  const frames = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { drawInitialBattlefield } = await import("/scr/core/gameLoop.js");
+    const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
+    const { Zombie } = await import("/scr/entities/Zombie.js");
+    const { Tower } = await import("/scr/entities/Tower.js");
+    const { playerData } = await import("/scr/systems/playerData.js");
+    const { loadTowerSprites } = await import("/scr/render/outpostSprites.js");
+    await loadTowerSprites("default");
+    const ctx = document.getElementById("game").getContext("2d");
+    const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
+    const capture = [];
+    for (const skin of ["default", "Songkran"]) {
+      playerData.zombieSkin.equipped.brute_ground = skin;
+      const brute = new Zombie("ground", 100, 40, 20, 0, false, "melee", 0, null, .02, "brute_ground");
+      Object.assign(brute, { x: 180, y: 500 });
+      const towers = [new Tower(146, 535, "normal"), new Tower(214, 535, "healer"), new Tower(305, 535, "rapid")];
+      Object.assign(state, { towers, zombies: [brute], bullets: [], zombieProjectiles: [],
+        poisonPools: [], waveOutcome: "active", planning: false, zombiesPendingSpawn: 1 });
+      drawInitialBattlefield();
+      brute.hp = 0;
+      advanceCombatStep(1 / 60);
+      drawInitialBattlefield();
+      const core = pixel(180, 499);
+      advanceCombatStep(.7);
+      drawInitialBattlefield();
+      const ground = pixel(180, 499);
+      const marked = towers.map(t => pixel(t.x + 15, t.y - 13));
+      const falling = state.effects.zombieDeaths.length;
+      advanceCombatStep(6);
+      drawInitialBattlefield();
+      capture.push({ core, ground, cleared: pixel(180, 499), marked, falling,
+        after: towers.map(t => pixel(t.x + 15, t.y - 13)) });
+    }
+    return capture;
+  });
+  for (const { core, ground, cleared, marked, falling, after } of frames) {
+    expect(core).toEqual([255, 249, 220]);
+    expect(ground).not.toEqual(core);
+    expect(ground).not.toEqual(cleared);
+    expect(marked.slice(0, 2)).toEqual([[196, 239, 111], [196, 239, 111]]);
+    expect(after[0]).not.toEqual(marked[0]);
+    expect(after[1]).not.toEqual(marked[1]);
+    expect(after[2]).toEqual(marked[2]);
+    expect(falling).toBe(0);
+  }
+  expect(oldAtlases).toEqual([]);
 });

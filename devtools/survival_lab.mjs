@@ -66,6 +66,7 @@ export async function createProductionLab() {
     state.waveOutcome = "active";
     state.planning = false; state.waveStarting = false; state.wavePrepping = false; state.waveCompleting = false; state.isGameOver = false;
     state.totalZombiesKilled = 0;
+    state.poisonPools.length = 0;
     n.survival.clearHealerPulses();
     for (let i = 0; i < team.length; i++) {
       let spec = team[i]; if (!spec) continue;

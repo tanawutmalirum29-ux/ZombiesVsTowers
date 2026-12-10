@@ -79,6 +79,6 @@ export function equippedZombieSkin(type) {
 export function renderZombie(ctx, z) {
   const type = zombieTypeOf(z);
   const skin = equippedZombieSkin(type);
-  zombieDeathSheet(type, skin);
+  if (type !== "brute_ground") zombieDeathSheet(type, skin);
   getZombieSkinDrawFn(skin, type)?.(ctx, z);
 }

@@ -2,6 +2,7 @@
 import { state } from "../core/state.js";
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "../data/towerTypes.js";
 import { drawTowerUnit, equippedTowerSkin, towerPort } from "../render/towerSkins/index.js";
+import { drawPoisonedTower } from "../render/brutePoison.js";
 import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
@@ -98,6 +99,7 @@ export class Tower {
     this.maxHp = cfg.hp;
     this.hp = cfg.hp;
     this.barrier = null;
+    this.poison = null;
     this.shieldCap = cfg.shield?.cap ?? 0;
     this.pulseSlow = cfg.pulse?.slow ?? 0;
 
@@ -238,6 +240,7 @@ export class Tower {
     ctx.save();
     ctx.translate(this.x, this.y);
     drawTowerUnit(ctx, this, this.angle, equippedTowerSkin(this.type), state.waveElapsed);
+    if (this.poison) drawPoisonedTower(ctx, this, state.waveElapsed);
     ctx.restore();
 
     // Keep the slot number, level and health on one fixed plate, clear of the rotating head.
@@ -291,8 +294,8 @@ export class Tower {
 }
 
 // Melee, ranged impact and every lightning hop share the same shield pool.
-export function hitTower(tower, damage, isCrit) {
-  playSFX("towerHit");
+export function hitTower(tower, damage, isCrit, source = isCrit ? "zombieCrit" : "tower") {
+  if (source !== "poison") playSFX("towerHit");
   let hpDamage = damage;
   if (tower.barrier?.remaining > 0) {
     const absorbed = Math.min(damage, tower.barrier.remaining);
@@ -301,13 +304,14 @@ export function hitTower(tower, damage, isCrit) {
     spawnDamage(tower.x, tower.y - 12, `โล่ −${Math.ceil(absorbed)}`, "shield");
   }
   tower.hp -= hpDamage;
-  if (hpDamage > 0) spawnDamage(tower.x, tower.y, Math.floor(hpDamage), isCrit ? "zombieCrit" : "tower");
+  if (hpDamage > 0) spawnDamage(tower.x, tower.y, Math.floor(hpDamage), source);
 }
 
 export function destroyTower(tower) {
   if (tower.destroying || tower.dead) return;
   tower.hp = 0;
   tower.barrier = null;
+  tower.poison = null;
   resetRebuildAssist(tower);
   tower.currentTarget = null;
   tower.fireAnim = 0;

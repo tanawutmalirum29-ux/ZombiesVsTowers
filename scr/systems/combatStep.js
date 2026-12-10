@@ -2,6 +2,7 @@ import { state } from "../core/state.js";
 import { destroyTower, resolveHealerPulses } from "../entities/Tower.js";
 import { allTowersDown, clearHealerPulses, normalizeLethalTowers } from "./survival.js";
 import { resolveZombieDeaths } from "./zombieRuntime.js";
+import { advanceBrutePoison } from "./brutePoison.js";
 import { advanceBarriers } from "./relays.js";
 import { advanceZombieDeaths } from "../render/zombieDeaths.js";
 
@@ -64,6 +65,8 @@ export function advanceCombatStep(dt) {
   clearHealerPulses();
   if (stopIfAllDown()) return { status: "all_down" };
   advanceBarriers(state.towers, dt);
+  advanceBrutePoison(dt);
+  if (stopIfAllDown()) return { status: "all_down" };
   for (const tower of state.towers) tower.update(dt);
   if (stopIfAllDown()) return { status: "all_down" };
   resolveHealerPulses();
@@ -73,7 +76,9 @@ export function advanceCombatStep(dt) {
   // A last enemy and last tower dying together is a defeat. Only surviving
   // frames resolve kills or request the wave-complete reward.
   resolveZombieDeaths();
-  if (state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0) {
+  if (stopIfAllDown()) return { status: "all_down" };
+  if (state.zombiesTotalThisWave > 0 && state.zombiesPendingSpawn === 0 && state.zombies.length === 0 &&
+      !state.towers.some(tower => tower.poison)) {
     state.waveOutcome = "clear";
     clearHealerPulses();
     return { status: "clear" };

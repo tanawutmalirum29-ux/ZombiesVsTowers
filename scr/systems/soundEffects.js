@@ -16,6 +16,7 @@ export const EFFECTS = {
   towerHit: [120, [voice("triangle", 498, 221, .11, .36), grit(2500, 780, .09, .40)]],
   heal: [450, [bell(554, .24), bell(830, .27, .085)]],
   death: [160, [voice("sawtooth", 192, 55, .22, .20), grit(1080, 370, .22, .42)]],
+  poisonBurst: [100, [voice("triangle", 178, 53, .22, .58), grit(1950, 360, .36, .68), voice("sine", 560, 166, .18, .31, .045)]],
   towerDestroy: [280, [voice("triangle", 145, 41, .38, .60), grit(2300, 280, .39, .73)]],
   waveStart: [450, [bell(294, .40), bell(440, .38, .16), bell(587, .40, .32)]],
   success: [320, [bell(523, .40), bell(659, .36, .11), bell(784, .37, .22), bell(1047, .29, .35)]],

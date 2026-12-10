@@ -153,6 +153,7 @@ export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {
   for (const tower of state.towers) {
     resetRebuildAssist(tower);
     tower.barrier = null;
+    tower.poison = null;
     tower.dead = false;
     tower.destroying = false;
     tower.destroyAnim = 0;
@@ -176,7 +177,10 @@ export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {
   state.settlementError = null;
   state.pendingSettlement = null;
   for (const key of ["particles", "rings", "blood", "stains", "damage"]) state.effects[key].length = 0;
-  if (!keepZombieDeaths) state.effects.zombieDeaths.length = 0;
+  if (!keepZombieDeaths) {
+    state.effects.zombieDeaths.length = 0;
+    state.poisonPools.length = 0;
+  }
   state.effects.shake = 0;
   state.isGameOver = false;
   state.planning = true;
@@ -187,6 +191,7 @@ export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {
 export async function spawnWave({ practice = false, practiceStage } = {}) {
   if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
   state.effects.zombieDeaths.length = 0;
+  state.poisonPools.length = 0;
   if (practice) cancelAutoPlay();
   cancelWaveSpawns();
   state.waveBoss = null;

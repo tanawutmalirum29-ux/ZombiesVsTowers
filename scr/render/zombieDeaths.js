@@ -10,7 +10,7 @@ const fadeSeconds = .22;
 // The contact frame also moves a falling flyer behind the living ground units.
 export const DEATH_CLIPS = Object.fromEntries([
   ["ground_melee", 24, 11], ["swarm_fast", 30, 8], ["armored_ground", 23, 12],
-  ["brute_ground", 21, 13], ["ground_ranged", 25, 10], ["siege_ground", 22, 12],
+  ["ground_ranged", 25, 10], ["siege_ground", 22, 12],
   ["ground_lightning", 24, 11], ["boss_ground", 20, 13], ["air_melee", 25, 12],
   ["air_swarm", 30, 9], ["air_ranged", 24, 11], ["air_gunship", 22, 12],
   ["air_lightning", 24, 11], ["boss_air", 20, 13],
@@ -23,7 +23,7 @@ export const DEATH_FRAMES_48 = 48;
 export const DEATH_COLUMNS_48 = 8;
 export const DEATH_CLIPS_48 = Object.fromEntries([
   ["ground_melee", 36], ["swarm_fast", 48], ["armored_ground", 32],
-  ["brute_ground", 30], ["ground_ranged", 40], ["siege_ground", 32],
+  ["ground_ranged", 40], ["siege_ground", 32],
   ["ground_lightning", 36], ["boss_ground", 28], ["air_melee", 40],
   ["air_swarm", 48], ["air_ranged", 36], ["air_gunship", 30],
   ["air_lightning", 36], ["boss_air", 28],

@@ -18,7 +18,7 @@ import { ENEMY_BASE } from "../data/waveConfig.js";
 import { drawZombiePortrait } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { openMenuDialog } from "./dialogs.js";
-import { BOSS_ROAR, zombieAttackProfile } from "../data/zombieCombat.js";
+import { BOSS_ROAR, BRUTE_POISON, zombieAttackProfile } from "../data/zombieCombat.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -77,7 +77,9 @@ function openWaveEnemyDetails(group, wave, challenge) {
     </section>
     <small class="wave-enemy-note">${group.isBoss
       ? `<b>คำราม</b> · หลังสูดลม บอสโจมตีป้อมในรัศมี ${BOSS_ROAR.radius} หน่วย ${BOSS_ROAR.pulses} ครั้ง ห่างกัน ${BOSS_ROAR.interval} วิ`
-      : "ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์"}</small>`;
+      : group.key === "brute_ground"
+        ? `<b>ระเบิดพิษ</b> · เมื่อตายจะระเบิดในรัศมี ${BRUTE_POISON.radius} หน่วย ทิ้งบ่อพิษ ${BRUTE_POISON.poolSeconds} วิ ป้อมในบ่อเสีย HP ทุกวินาที`
+        : "ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์"}</small>`;
   drawZombiePortrait(dialog.body.querySelector("canvas"), group.key, playerData.zombieSkin.equipped[group.key]);
 }
 

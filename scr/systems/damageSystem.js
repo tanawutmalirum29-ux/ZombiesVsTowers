@@ -51,6 +51,7 @@ const DAMAGE_COLORS = {
   crit: "#ff00ff",
   heal: "#00ff88",
   shield: "#85abff",
+  poison: "#c1f95c",
   exp: "#00ccff",
 };
 

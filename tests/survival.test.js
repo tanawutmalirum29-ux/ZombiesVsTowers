@@ -9,6 +9,8 @@ import { ZombieBullet, ZombieLightning } from "../scr/entities/ZombieProjectiles
 import { Bullet } from "../scr/entities/Bullet.js";
 import { setTowerStats } from "../scr/data/towerUpgrades.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
+import { BRUTE_POISON } from "../scr/data/zombieCombat.js";
+import { resetWave } from "../scr/systems/waveController.js";
 import { generateWave } from "../scr/systems/waveGenerator.js";
 import { advanceCombatStep } from "../scr/systems/combatStep.js";
 import { advanceBattleSimulation } from "../scr/core/gameLoop.js";
@@ -45,7 +47,8 @@ function resetField() {
     waveElapsed: 0, simulationAccumulator: 0, spawnQueue: [], spawnElapsed: 0,
     zombiesTotalThisWave: 1, zombiesPendingSpawn: 1, totalZombiesKilled: 0, waveTowerDeaths: 0, totalPlayTime: 0, unrecordedPlayTime: 0,
   });
-  for (const key of ["damage", "particles", "rings", "blood", "stains"]) state.effects[key] = [];
+  state.poisonPools.length = 0;
+  for (const key of ["damage", "particles", "rings", "blood", "stains", "zombieDeaths"]) state.effects[key] = [];
   clearHealerPulses();
   playerData.zombieSkin.equipped = {};
 }
@@ -98,6 +101,79 @@ describe("S2 survival combat", () => {
     assert.equal(state.waveOutcome, "all_down");
     for (let tick = 0; tick < 120; tick++) advanceCombatStep(1 / 60);
     assert.ok(towers.every(t => t.respawnProgress === .999 && t.dead));
+  });
+
+  function killBruteAt(x, damage = 20) {
+    const brute = spawnAt(x);
+    Object.assign(brute, { subtype: "brute_ground", attackDamage: damage, hp: 0 });
+    return brute;
+  }
+
+  test("a brute bursts once and poisons every live tower in its circle using the shared shield", () => {
+    const center = place("normal", 120), boundary = place("rapid", 120 + BRUTE_POISON.radius);
+    const outside = place("normal", 120 - BRUTE_POISON.radius - .1);
+    const fallenTower = fallen(place("normal", 121));
+    const before = [center, boundary, outside].map(tower => tower.hp);
+    center.barrier = { capacity: 5, remaining: 5, timeLeft: 5 };
+    killBruteAt(120);
+    advanceCombatStep(1 / 60);
+    const blast = 20 * BRUTE_POISON.blastFactor;
+    close(center.hp, before[0] - blast + 5, "barrier absorbs the first five");
+    close(boundary.hp, before[1] - blast, "edge included");
+    close(outside.hp, before[2], "outside blast");
+    assert.deepEqual([center, boundary, outside, fallenTower].map(t => !!t.poison), [true, true, false, false]);
+    assert.equal(state.effects.zombieDeaths.length, 0, "no falling body");
+    assert.equal(state.poisonPools.length, 1);
+    const tick = 20 * BRUTE_POISON.tickFactor;
+    for (let i = 0; i < 59; i++) advanceCombatStep(1 / 60);
+    close(boundary.hp, before[1] - blast, "no early tick");
+    advanceCombatStep(1 / 60);
+    close(boundary.hp, before[1] - blast - tick, "first tick");
+    outside.x = 120;
+    advanceCombatStep(1);
+    close(outside.hp, before[2] - tick, "late entrant takes poison without a second blast");
+    assert.equal(state.poisonPools.length, 1);
+  });
+
+  test("overlapping pools share one tick, linger after contact and are cleared on retreat", () => {
+    const tower = place("normal", 150);
+    const hp = tower.hp;
+    killBruteAt(130); killBruteAt(170);
+    advanceCombatStep(1 / 60);
+    const afterBlast = hp - 2 * 20 * BRUTE_POISON.blastFactor;
+    close(tower.hp, afterBlast, "two independent blasts");
+    advanceCombatStep(BRUTE_POISON.poolSeconds);
+    assert.equal(state.poisonPools.length, 0);
+    close(tower.hp, afterBlast - 4 * 20 * BRUTE_POISON.tickFactor, "one shared tick per second");
+    advanceCombatStep(BRUTE_POISON.lingerSeconds);
+    assert.equal(tower.poison, null);
+    close(tower.hp, afterBlast - 6 * 20 * BRUTE_POISON.tickFactor, "two final ticks");
+    killBruteAt(150);
+    advanceCombatStep(1 / 60);
+    assert.ok(tower.poison);
+    resetWave();
+    assert.equal(state.poisonPools.length, 0);
+    assert.equal(tower.poison, null);
+    assert.equal(tower.hp, tower.maxHp);
+  });
+
+  test("the last brute can defeat the last tower on detonation or a poison tick before a clear", () => {
+    for (const [hp, outcome] of [[1, "blast"], [14, "poison"], [100, "survive"]]) {
+      resetField();
+      const tower = place("normal", 100);
+      tower.hp = hp;
+      state.zombiesPendingSpawn = 0;
+      killBruteAt(100);
+      const first = advanceCombatStep(1 / 60).status;
+      if (outcome === "blast") {
+        assert.equal(first, "all_down");
+      } else {
+        assert.equal(first, "ongoing");
+        assert.equal(advanceCombatStep(1).status, outcome === "poison" ? "all_down" : "ongoing");
+        if (outcome === "survive") assert.equal(advanceCombatStep(5).status, "clear");
+      }
+      assert.equal(state.waveTowerDeaths, outcome === "survive" ? 0 : 1);
+    }
   });
 
   test("one Pulse hits only the three nearest living enemies within range, then waits", () => {
