@@ -228,8 +228,7 @@ test("continuous waves show their actual roster for three unscaled seconds and k
     else localStorage.setItem("tvz_player", previousSave);
   });
   for (const speed of [1, 2, 10]) {
-    // Exercise the actual earned toggle as well as the old debug override.
-    playerData.prestigeLevel = 1;
+    // Exercise the earned toggle; legacy debug speed must have no effect.
     assert.equal(setBattleSpeed(speed === 2 ? 2 : 1), true);
     devState.GAME_SPEED = speed === 10 ? 10 : 1;
     const completed = state.wave;

@@ -87,6 +87,8 @@ function loadCampaignRow() {
   }
   const { saved, raw } = existing;
   const row = { ...createDefaultRow(), ...saved };
+  const prestige = Number(row.prestige_level);
+  row.prestige_level = Number.isSafeInteger(prestige) && prestige >= 0 ? prestige : 0;
   row.tower_inventory ??= {};
   row.placed_towers ??= [];
   row.claimed_first_clears ??= {};

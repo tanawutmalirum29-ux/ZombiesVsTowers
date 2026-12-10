@@ -16,7 +16,8 @@ import { isOperational, allTowersDown, clearHealerPulses, queueHealerPulse, rebu
 import { loadZombieAttackManifest } from "../scr/render/zombieAttacks.js";
 import { setVFXEnabled } from "../scr/systems/vfxSystem.js";
 import { devState } from "../scr/systems/devState.js";
-import { playerData, setBattleSpeed, getBattleSpeed } from "../scr/systems/playerData.js";
+import { playerData, setPlayerData, setBattleSpeed, getBattleSpeed } from "../scr/systems/playerData.js";
+import { createFrameClock } from "../scr/core/frameClock.js";
 
 const fixture = JSON.parse(await readFile(new URL("./fixtures/s2-approved-balance.json", import.meta.url)));
 const close = (actual, expected, message) => assert.ok(Math.abs(actual - expected) <= 1e-8 * Math.max(1, Math.abs(expected)), `${message}: ${actual} != ${expected}`);
@@ -330,20 +331,21 @@ describe("S2 survival combat", () => {
   });
 
   test("earned 2x speeds only combat ticks in campaign and timed challenges", t => {
-    const previousLevel = playerData.prestigeLevel;
+    const previousData = { ...playerData };
     const previousSpeed = playerData.settings.gameSpeed;
     const previousSave = localStorage.getItem("tvz_player");
     t.after(() => {
-      playerData.prestigeLevel = previousLevel;
+      setPlayerData(previousData);
       playerData.settings.gameSpeed = previousSpeed;
       if (previousSave == null) localStorage.removeItem("tvz_player");
       else localStorage.setItem("tvz_player", previousSave);
     });
-    playerData.prestigeLevel = 0;
+    setPlayerData({ ...playerData, prestigeLevel: 0 });
+    playerData.prestigeLevel = 1;
     playerData.settings.gameSpeed = 2;
     assert.equal(getBattleSpeed(), 1);
     assert.equal(setBattleSpeed(2), false);
-    playerData.prestigeLevel = 1;
+    setPlayerData({ ...playerData, prestigeLevel: 1 });
     for (const challenge of [false, true]) {
       function run(speed, frames) {
         resetField(); setVFXEnabled(false);
@@ -371,9 +373,20 @@ describe("S2 survival combat", () => {
     }
   });
 
-  test("1x and 2x real game-loop accumulators execute identical fixed combat ticks", () => {
+  test("legacy debug multipliers cannot exceed the earned field speed or inject extra ticks", t => {
+    const previous = { ...playerData }, previousSpeed = playerData.settings.gameSpeed;
+    const previousSave = localStorage.getItem("tvz_player");
+    t.after(() => {
+      setPlayerData(previous);
+      playerData.settings.gameSpeed = previousSpeed;
+      if (previousSave == null) localStorage.removeItem("tvz_player");
+      else localStorage.setItem("tvz_player", previousSave);
+    });
+    setPlayerData({ ...playerData, prestigeLevel: 1 });
     function run(speed, frames) {
-      resetField(); setVFXEnabled(false); devState.GAME_SPEED = speed;
+      resetField(); setVFXEnabled(false);
+      devState.GAME_SPEED = 1000;
+      assert.equal(setBattleSpeed(speed), true);
       const gun = place(), healer = place("healer", 140);
       const zombie = new Zombie("ground", 1e9, 0, 1, 0, false, "melee", 0, 0, 0, "ground_melee");
       zombie.x = gun.x; zombie.y = gun.y - 30; state.zombies = [zombie];
@@ -382,5 +395,40 @@ describe("S2 survival combat", () => {
         enemyHp: zombie.hp, attackTimer: zombie.attackTimer, bullets: state.bullets.length };
     }
     assert.deepEqual(run(1, 120), run(2, 60));
+    // Invalid time and accumulated backlog must not create combat steps.
+    resetField(); place("healer"); state.zombiesPendingSpawn = 1;
+    setPlayerData({ ...playerData, prestigeLevel: 0 });
+    devState.GAME_SPEED = Infinity;
+    state.simulationAccumulator = 1000000;
+    assert.equal(advanceBattleSimulation(NaN), 0);
+    close(advanceBattleSimulation(.1), .1, "locked 1x ignores debug and injected backlog");
+    close(state.waveElapsed, .1, "bounded ticks");
+    close(state.totalPlayTime, .1, "unscaled real time");
+  });
+
+  test("the live frame clock limits independent clock acceleration, pauses and jitter without altering saves", () => {
+    function replay(monoScale, wallScale, quantize = false) {
+      const clock = createFrameClock();
+      assert.equal(clock.sample(0, 0), 0);
+      let total = 0;
+      for (let frame = 1; frame <= 120; frame++) {
+        const ms = frame * 1000 / 60;
+        total += clock.sample(ms * monoScale, quantize ? Math.floor(ms * wallScale / 2) * 2 : ms * wallScale);
+      }
+      return total;
+    }
+    close(replay(1, 1), 2, "normal 60Hz");
+    assert.ok(replay(10, 1) <= 2.00001, "accelerated monotonic clock");
+    assert.ok(replay(1, 10) <= 2.00001, "accelerated wall clock");
+    assert.ok(replay(1, 1, true) >= 1.98, "rounded wall clock");
+    const clock = createFrameClock();
+    clock.sample(0, 0);
+    assert.equal(clock.sample(10000, 10000), 0, "no catch-up after suspension");
+    close(clock.sample(10016, 10016), .016, "resumes on next frame");
+    assert.equal(clock.sample(9990, 10030), 0, "clock reversal reanchors");
+    assert.equal(clock.sample(NaN, 10040), 0, "non-finite readings reanchor");
+    assert.equal(clock.sample(20000, 20000), 0, "rebaseline after invalid clock");
+    clock.reset();
+    assert.equal(clock.sample(30000, 30000), 0, "pause consumes no time");
   });
 });

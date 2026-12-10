@@ -8,5 +8,6 @@ export const devState = {
   DEV_MODE: false,
   DEV_PAUSE: false,
   DEV_TOWER_IMMORTAL: false,
+  // Legacy diagnostic field; never read by the battle simulation.
   GAME_SPEED: 1,
 };

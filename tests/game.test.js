@@ -574,12 +574,15 @@ test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with l
     t.after(() => { delete globalThis.document; });
   }
   t.mock.method(globalThis, "setTimeout", callback => { callback(); return 0; });
-  const { playerData, maxBattleSpeed, getBattleSpeed, setBattleSpeed, loadPlayerData } =
-    await import("../scr/systems/playerData.js");
+  const profile = await import("../scr/systems/playerData.js");
+  const { maxBattleSpeed, getBattleSpeed, setBattleSpeed, loadPlayerData } = profile;
   seedRow({ wave: 99, run_best_wave: 99, best_wave: 99 });
   applyFullGameData(await api.getState());
-  playerData.settings.gameSpeed = 1;
+  profile.playerData.settings.gameSpeed = 2;
+  profile.playerData.prestigeLevel = 99;
   assert.equal(maxBattleSpeed(), 1);
+  assert.equal(getBattleSpeed(), 1);
+  profile.playerData.settings.gameSpeed = 1;
   assert.equal(setBattleSpeed(2), false);
   assert.equal((await api.getPrestige()).canPrestige, false);
   await assert.rejects(api.prestige());
@@ -601,6 +604,12 @@ test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with l
   assert.equal(setBattleSpeed(2), true);
   assert.equal(setBattleSpeed(3), false);
   assert.equal(getBattleSpeed(), 2);
+  for (const invalid of [0, -1, 1.5, 3, Infinity, NaN, "2"]) {
+    assert.equal(setBattleSpeed(invalid), false);
+    profile.playerData.settings.gameSpeed = invalid;
+    assert.equal(getBattleSpeed(), 1);
+  }
+  assert.equal(setBattleSpeed(2), true);
   applyFullGameData(await api.getState());
   assert.equal(getBattleSpeed(), 2);
   loadPlayerData();
@@ -627,7 +636,12 @@ test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with l
   seedRow({ wave: 1, best_wave: 120, prestige_level: 0, run_best_wave: 1 });
   applyFullGameData(await api.getState());
   assert.equal(getBattleSpeed(), 1, "restoring an unprestiged save cannot keep 2x");
-  assert.equal(playerData.settings.gameSpeed, 1);
+  assert.equal(profile.playerData.settings.gameSpeed, 1);
+  for (const malformed of [-1, 1.5, "Infinity"]) {
+    seedRow({ wave: 1, prestige_level: malformed });
+    applyFullGameData(await api.getState());
+    assert.equal(maxBattleSpeed(), 1);
+  }
 });
 
 // Encode total EXP in the same level + remainder format used by released saves.

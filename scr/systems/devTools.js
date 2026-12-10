@@ -43,13 +43,6 @@ function createDevUI() {
     <button id="dev-toggle">${icon("gear")} DEV</button>
     <div id="dev-ui" style="max-height:0;overflow:hidden;margin-top:6px;background:#181818;border:1px solid #444;transition:max-height 0.35s cubic-bezier(.4,0,.2,1);">
       <div id="dev-scroll" style="max-height:40vh;overflow-y:auto;padding:6px;">
-        <select id="dev-speed-select">
-          <option value="0.5">0.5x</option>
-          <option value="1" selected>1x</option>
-          <option value="2">2x</option>
-          <option value="3">3x</option>
-          <option value="5">5x</option>
-        </select>
         <button id="dev-clear">${icon("bolt")} ชนะเวฟทันที</button>
         <button id="dev-pause">${icon("pause")} หยุดเกม</button>
         <button id="dev-immortal">${icon("shield")} ป้อมอมตะ</button>
@@ -88,7 +81,6 @@ function createDevUI() {
   document.getElementById("dev-clear").onclick = clearWaveInstantFull;
   document.getElementById("dev-pause").onclick = toggleDevPause;
   document.getElementById("dev-immortal").onclick = toggleDevImmortal;
-  document.getElementById("dev-speed-select").onchange = setGameSpeed;
   document.getElementById("dev-add-money").onclick = () => devAddResource("money");
   document.getElementById("dev-add-diamond").onclick = () => devAddResource("diamond");
   document.getElementById("dev-summon-tower").onclick = devSummonTower;
@@ -252,8 +244,3 @@ function devAddResource(type) {
   updateUI();
 }
 
-function setGameSpeed() {
-  if (!devState.DEV_MODE) return;
-  const val = parseFloat(document.getElementById("dev-speed-select").value);
-  devState.GAME_SPEED = val || 1;
-}
