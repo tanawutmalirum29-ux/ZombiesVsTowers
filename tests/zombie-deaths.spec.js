@@ -162,6 +162,17 @@ test("both brute skins erupt into a pool and mark each poisoned tower on the fie
     await loadTowerSprites("default");
     const ctx = document.getElementById("game").getContext("2d");
     const pixel = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data).slice(0, 3);
+    // The top half of the spill is clear of tower art. Count both water and petals.
+    function spillColors() {
+      const pixels = ctx.getImageData(125, 446, 110, 49).data;
+      let water = 0, petals = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const [r, g, b] = pixels.subarray(i, i + 3);
+        if (g > 120 && b > r + 48 && g > r + 40) water++;
+        if (r > 180 && r > g + 45 && b > g + 12) petals++;
+      }
+      return { water, petals };
+    }
     const capture = [];
     for (const skin of ["default", "Songkran"]) {
       playerData.zombieSkin.equipped.brute_ground = skin;
@@ -175,20 +186,27 @@ test("both brute skins erupt into a pool and mark each poisoned tower on the fie
       advanceCombatStep(1 / 60);
       drawInitialBattlefield();
       const core = pixel(180, 499);
-      advanceCombatStep(.7);
+      playerData.zombieSkin.equipped.brute_ground = skin === "default" ? "Songkran" : "default";
+      advanceCombatStep(.19);
+      drawInitialBattlefield();
+      const burst = spillColors();
+      advanceCombatStep(.51);
       drawInitialBattlefield();
       const ground = pixel(180, 499);
+      const pool = spillColors();
+      const sources = towers.map(t => t.poison?.skin ?? null);
       const marked = towers.map(t => pixel(t.x + 15, t.y - 13));
       const falling = state.effects.zombieDeaths.length;
       advanceCombatStep(6);
       drawInitialBattlefield();
-      capture.push({ core, ground, cleared: pixel(180, 499), marked, falling,
+      capture.push({ skin, core, ground, cleared: pixel(180, 499), marked, falling, burst, pool, sources,
         after: towers.map(t => pixel(t.x + 15, t.y - 13)) });
     }
     return capture;
   });
-  for (const { core, ground, cleared, marked, falling, after } of frames) {
-    expect(core).toEqual([255, 249, 220]);
+  for (const { skin, core, ground, cleared, marked, falling, after, sources } of frames) {
+    expect(core).toEqual(skin === "Songkran" ? [239, 255, 255] : [255, 249, 220]);
+    expect(sources).toEqual([skin, skin, null]);
     expect(ground).not.toEqual(core);
     expect(ground).not.toEqual(cleared);
     expect(marked.slice(0, 2)).toEqual([[196, 239, 111], [196, 239, 111]]);
@@ -196,6 +214,10 @@ test("both brute skins erupt into a pool and mark each poisoned tower on the fie
     expect(after[1]).not.toEqual(marked[1]);
     expect(after[2]).toEqual(marked[2]);
     expect(falling).toBe(0);
+  }
+  for (const stage of ["burst", "pool"]) {
+    expect(frames[1][stage].water).toBeGreaterThan(frames[0][stage].water + 100);
+    expect(frames[1][stage].petals).toBeGreaterThan(frames[0][stage].petals + 8);
   }
   expect(oldAtlases).toEqual([]);
 });

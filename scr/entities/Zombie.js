@@ -307,7 +307,8 @@ export class Zombie {
     this.aimAngle = Math.atan2(dy, dx);
 
     if (this.isBoss && this.roarCooldown <= 1e-9 && dist <= BOSS_ROAR.engageRange) {
-      this.roar = { elapsed: 0, pulses: 0, damage: this.attackDamage * BOSS_ROAR.damageFactor };
+      const skin = equippedZombieSkin(zombieTypeOf(this));
+      this.roar = { elapsed: 0, pulses: 0, damage: this.attackDamage * BOSS_ROAR.damageFactor, skin };
       this.vx = this.vy = 0;
       playSFX("inhale");
       return;
@@ -343,7 +344,7 @@ export class Zombie {
     while (roar.pulses < BOSS_ROAR.pulses &&
            roar.elapsed + 1e-9 >= BOSS_ROAR.windup + roar.pulses * BOSS_ROAR.interval) {
       roar.pulses++;
-      playSFX("roar");
+      playSFX(roar.skin === "Songkran" ? "songkranRoar" : "roar");
       addScreenShake(.65);
       for (const tower of state.towers) {
         if (!isOperational(tower) || Math.hypot(tower.x - this.x, tower.y - this.y) > BOSS_ROAR.radius) continue;

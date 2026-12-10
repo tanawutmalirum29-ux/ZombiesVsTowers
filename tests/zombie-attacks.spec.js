@@ -351,23 +351,48 @@ test("each boss skin draws a distinct windup, open jaw and recovery inside its w
         z.roarCooldown = 0;
         state.towers = [{ x: 185, y: 160, hp: 100, respawnProgress: 1 }];
         z.update(1 / 60);
+        // Cosmetics selected after the inhale apply to the next cast.
+        playerData.zombieSkin.equipped[type] = skin === "default" ? "Songkran" : "default";
         const sequence = [], silhouettes = new Set();
-        for (const at of [.51, BOSS_ROAR.windup + .02, ROAR_END - .17]) {
+        const beats = [], water = [];
+        function paint(at) {
           z.update(at - z.roar.elapsed);
           frame = null;
           ctx.clearRect(0, 0, 320, 320);
           z.draw(ctx);
+        }
+        function capturePose(at) {
+          paint(at);
           sequence.push(frame);
           // Crop to the head and shoulders. The warning ring alone cannot satisfy this check.
           silhouettes.add(ctx.getImageData(143, 125, 34, 42).data.toString());
         }
-        rows.push({ sequence, distinct: silhouettes.size });
+        capturePose(.51);
+        capturePose(BOSS_ROAR.windup + .02);
+        for (let i = 0; i < BOSS_ROAR.pulses; i++) {
+          paint(BOSS_ROAR.windup + (i + .45) * BOSS_ROAR.interval);
+          beats.push(state.towers[0].hp);
+          // The wave crosses this band on every hit, away from the sprite and the perimeter.
+          const pixels = ctx.getImageData(40, 140, 65, 40).data;
+          let foam = 0;
+          for (let p = 0; p < pixels.length; p += 4) {
+            if (pixels[p + 3] > 100 && pixels[p + 1] > pixels[p] + 40 && pixels[p + 2] > pixels[p] + 50) foam++;
+          }
+          water.push(foam);
+        }
+        capturePose(ROAR_END - .17);
+        rows.push({ sequence, distinct: silhouettes.size, beats, water });
       }
     }
     return rows;
   });
-  poses.forEach(({ sequence, distinct }, row) => {
+  poses.forEach(({ sequence, distinct, beats, water }, row) => {
     expect(sequence).toEqual([[4, row], [6, row], [17, row]]);
     expect(distinct).toBe(3);
+    expect(beats).toEqual([94.5, 89, 83.5, 78]);
+    for (const pixels of water) {
+      if (row % 2) expect(pixels).toBeGreaterThan(75);
+      else expect(pixels).toBe(0);
+    }
   });
 });

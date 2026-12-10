@@ -1,4 +1,5 @@
 import { BRUTE_POISON } from "../data/zombieCombat.js";
+import { drawSplashWave, drawWaterFlower } from "./songkranWater.js";
 
 const tau = 2 * Math.PI;
 const burstSeconds = .52;
@@ -28,11 +29,28 @@ function puddleOutline(ctx) {
   ctx.closePath();
 }
 
+function drawScentedWater(ctx, age, seed) {
+  // Ripples spread from each floating blossom and fade back into the slick.
+  for (let i = 0; i < 3; i++) {
+    const angle = seed + i * tau / 3 + .09 * Math.sin(age + i);
+    const x = Math.cos(angle) * (.50 + i * .045);
+    const y = Math.sin(angle) * (.50 + i * .045);
+    const t = (age * .78 + i / 3) % 1;
+    ctx.save();
+    ctx.globalAlpha *= 1 - t;
+    ctx.strokeStyle = "#c3ffff"; ctx.lineWidth = .017;
+    ctx.beginPath(); ctx.ellipse(x, y, .10 + .17 * t, .07 + .12 * t, .12, .18, 5.75); ctx.stroke();
+    ctx.restore();
+    drawWaterFlower(ctx, x, y, i === 1 ? .069 : .084, angle + age * .35, i !== 1);
+  }
+}
+
 export function drawPoisonPools(ctx, pools, lead = 0) {
   for (const pool of pools) {
     const age = pool.age + lead;
     if (age >= BRUTE_POISON.poolSeconds) continue;
     const seed = pool.x * .13 + pool.y * .07;
+    const festival = pool.skin === "Songkran";
     const bloom = Math.min(1, .51 + age * 2.8);
     const r = BRUTE_POISON.radius * bloom;
     ctx.save();
@@ -42,22 +60,22 @@ export function drawPoisonPools(ctx, pools, lead = 0) {
     ctx.globalAlpha *= Math.min(1, (BRUTE_POISON.poolSeconds - age) / .40);
     puddleOutline(ctx);
     const acid = ctx.createRadialGradient(-.13, -.16, .06, 0, 0, 1);
-    acid.addColorStop(0, "#759435ac");
-    acid.addColorStop(.68, "#4d802dbd");
-    acid.addColorStop(.91, "#9bbd46d8");
-    acid.addColorStop(1, "#2f4727ca");
+    acid.addColorStop(0, festival ? "#91b641c9" : "#759435ac");
+    acid.addColorStop(.68, festival ? "#158d80d6" : "#4d802dbd");
+    acid.addColorStop(.91, festival ? "#49d8dbdc" : "#9bbd46d8");
+    acid.addColorStop(1, festival ? "#10698fdc" : "#2f4727ca");
     ctx.fillStyle = acid;
     ctx.fill();
-    ctx.strokeStyle = "#263d20";
+    ctx.strokeStyle = festival ? "#14566b" : "#263d20";
     ctx.lineWidth = .034;
     ctx.stroke();
-    ctx.strokeStyle = "#c3d965b9";
+    ctx.strokeStyle = festival ? "#c7fcffdc" : "#c3d965b9";
     ctx.lineWidth = .013;
     ctx.stroke();
 
     // Thin films gather along the outer lobes, with dark vents in the middle.
     ctx.lineCap = "round";
-    ctx.strokeStyle = "#d0e88b99"; ctx.lineWidth = .019;
+    ctx.strokeStyle = festival ? "#d8ffff" : "#d0e88b99"; ctx.lineWidth = .019;
     ctx.beginPath(); ctx.moveTo(-.85, -.17); ctx.bezierCurveTo(-.90, -.34, -.66, -.34, -.58, -.56);
     ctx.moveTo(.12, .79); ctx.quadraticCurveTo(.28, .65, .43, .71); ctx.stroke();
     ctx.strokeStyle = "#385927a0"; ctx.lineWidth = .033;
@@ -65,8 +83,8 @@ export function drawPoisonPools(ctx, pools, lead = 0) {
     for (let i = 0; i < 5; i++) {
       const angle = i * 2.41;
       const x = Math.cos(angle) * .92, y = Math.sin(angle) * .92;
-      blob(ctx, x, y, .044, .033, "#405b2a");
-      blob(ctx, x, y - .006, .035, .024, "#a1c255");
+      blob(ctx, x, y, .044, .033, festival ? "#176885" : "#405b2a");
+      blob(ctx, x, y - .006, .035, .024, festival ? "#89eeed" : "#a1c255");
     }
 
     for (let i = 0; i < 9; i++) {
@@ -84,6 +102,7 @@ export function drawPoisonPools(ctx, pools, lead = 0) {
         ctx.beginPath(); ctx.ellipse(x, y, size * 1.8, size * .84, 0, 0, tau); ctx.stroke();
       }
     }
+    if (festival) drawScentedWater(ctx, age, seed);
     ctx.restore();
   }
 }
@@ -98,6 +117,21 @@ export function drawPoisonBursts(ctx, pools, lead = 0) {
     ctx.translate(pool.x, pool.y);
     ctx.globalAlpha *= 1 - t * t;
     const front = 10 + (BRUTE_POISON.radius - 10) * travel;
+    if (pool.skin === "Songkran") {
+      // A crown of scented water breaks outward and leaves the floating flowers below.
+      drawSplashWave(ctx, front, 4.5 + 5 * Math.sin(Math.PI * t), phase + .22 * t);
+      for (let i = 0; i < 6; i++) {
+        const a = phase + i * tau / 6;
+        const reach = front * (.57 + .09 * (i % 3));
+        const lift = 16 * Math.sin(Math.PI * t);
+        drawWaterFlower(ctx, Math.cos(a) * reach, Math.sin(a) * reach - lift,
+          (3 + i % 2) * (1 - .55 * t), a + 2.8 * t, i % 2 === 0);
+      }
+      const flash = 8 * Math.max(0, 1 - t / .42);
+      if (flash > 0) blob(ctx, 0, -1, flash, flash * .85, "#efffff");
+      ctx.restore();
+      continue;
+    }
     ctx.strokeStyle = "#dbff94";
     ctx.lineWidth = 3.2 * (1 - t) + .6;
     ctx.beginPath(); ctx.arc(0, 0, front, 0, tau); ctx.stroke();
@@ -121,7 +155,7 @@ export function drawPoisonBursts(ctx, pools, lead = 0) {
       const y = Math.sin(angle) * distance - 18 * Math.sin(Math.PI * t);
       const size = (4 + i % 4) * (1 - .67 * t);
       blob(ctx, x, y, size, size * .82, "#2f4528");
-      blob(ctx, x, y - 1, size * .78, size * .66, pool.skin === "Songkran" && i % 3 === 0 ? "#72d7a6" : "#bed85d");
+      blob(ctx, x, y - 1, size * .78, size * .66, "#bed85d");
       blob(ctx, x - size * .18, y - size * .35, size * .24, size * .16, "#effab2");
     }
     if (t < .63) {
@@ -145,11 +179,17 @@ export function drawPoisonBursts(ctx, pools, lead = 0) {
 // as the barrel rotates. The HP plate is drawn in front of this layer.
 export function drawPoisonedTower(ctx, tower, time) {
   ctx.save();
+  const festival = tower.poison?.skin === "Songkran";
   ctx.lineCap = "round";
   ctx.strokeStyle = "#25452d"; ctx.lineWidth = 4.5;
   ctx.beginPath(); ctx.moveTo(-14, 8); ctx.quadraticCurveTo(-6, 15, 10, 9); ctx.stroke();
   ctx.strokeStyle = "#b2e158"; ctx.lineWidth = 2.3;
   ctx.stroke();
+  if (festival) {
+    ctx.strokeStyle = "#70e4ef"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-13, 7); ctx.quadraticCurveTo(-7, 11, -2, 10); ctx.stroke();
+    drawWaterFlower(ctx, -12, 8, 4.3, -.4, true);
+  }
   for (let i = 0; i < 3; i++) {
     const t = (time * .85 + i / 3 + Math.abs(tower.x) * .015) % 1;
     const x = -15 + i * 11 + 1.6 * Math.sin(t * tau);
