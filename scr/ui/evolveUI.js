@@ -139,7 +139,9 @@ export function openEvolvePage() {
       const result = await evolveTower(type, selectedSource() === "inventory" ? null : Number(selectedSource()));
       if (result.ok) {
         showToast(`อีโวเป็น${towerName(result.next)}สำเร็จ`, afterTier.color, null, "rank");
-        openEvolvePage();
+        // The save can finish after the user dismisses the dialog.
+        // Refresh an open dialog, but do not reopen a dismissed one.
+        if (page.style.display !== "none") openEvolvePage();
       } else {
         showToast(result.message, "#ff3b45");
         btn.disabled = false;
