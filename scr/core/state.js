@@ -87,7 +87,7 @@ function createField() {
 
     buildSlots: buildSlotLayout(),
     get towerLimit() { return getTowerLimit(this.challengeSession, this.buildSlots.length); },
-    effects: { particles: [], rings: [], shake: 0, blood: [], stains: [], damage: [] },
+    effects: { particles: [], rings: [], shake: 0, blood: [], stains: [], damage: [], zombieDeaths: [] },
   };
 }
 

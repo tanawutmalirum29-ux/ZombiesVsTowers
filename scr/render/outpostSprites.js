@@ -126,6 +126,21 @@ export function drawEmplacement(ctx, tower, skin) {
   }
 }
 
+// Native portrait coordinates centred at (0, 0), without a health bar or shadow.
+export function drawZombieRestPose(ctx, type, skin) {
+  const art = ZOMBIE_ART[type], sheet = spriteSheet(zombieSheets, skin);
+  if (sheet.image) {
+    drawTile(ctx, sheet.image, art.row * POSES, POSE_COLUMNS, POSE_TILE,
+      -POSE_TILE / 2, -POSE_TILE / 2, POSE_TILE, POSE_TILE);
+  } else if (sheet.portraits) {
+    drawTile(ctx, sheet.portraits, art.row, 4, SOURCE_TILE, -SOURCE_TILE / 2, -SOURCE_TILE / 2, SOURCE_TILE, SOURCE_TILE);
+  } else {
+    ctx.fillStyle = skin === "Songkran" ? "#499995" : "#67704e";
+    ctx.beginPath(); ctx.ellipse(0, 7, 15, 23, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#96945e"; ctx.beginPath(); ctx.arc(0, -15, 10, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
 export function drawOutpostZombie(ctx, z, family, skin) {
   const art = ZOMBIE_ART[z.subtype] ?? ZOMBIE_ART[family];
   const sheet = spriteSheet(zombieSheets, skin);

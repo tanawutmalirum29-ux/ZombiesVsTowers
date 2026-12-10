@@ -9,6 +9,8 @@ import { showFieldLoot } from "../ui/fieldLoot.js";
 import { api } from "./api.js";
 import { playSFX } from "./soundSystem.js";
 import { spawnDeathBurst } from "./vfxSystem.js";
+import { addZombieDeath, drawZombieDeaths } from "../render/zombieDeaths.js";
+import { equippedZombieSkin, zombieTypeOf } from "../render/zombieSkins/index.js";
 
 // ซอมบี้ที่มาจากเวฟจริงมี groupIndex ผูกกับ active_wave ฝั่ง server — ยิง /wave/kill ไปขอเครดิต
 // เงิน/เพชร/exp จริงทันที (server เป็นคนสุ่ม/คำนวณให้ ไม่ใช่ client เดาเอง) แล้วค่อยโชว์ popup
@@ -58,13 +60,10 @@ function creditDevOnlyKill(z) {
 
 export function drawZombiesLayer() {
   const { ctx } = canvasRef;
-  const sorted = [...state.zombies].sort((a, b) => {
-    if (a.moveType !== b.moveType) return a.moveType === "ground" ? -1 : 1;
-    return a.y - b.y;
-  });
-  for (const z of sorted) {
-    if (z.dead || z.hp <= 0) continue;
-    z.draw(ctx);
+  const living = state.zombies.filter(z => !z.dead && z.hp > 0).sort((a, b) => a.y - b.y);
+  for (const layer of ["ground", "air"]) {
+    drawZombieDeaths(ctx, state.effects.zombieDeaths, layer === "air");
+    for (const z of living) if (z.moveType === layer) z.draw(ctx);
   }
 }
 
@@ -77,6 +76,8 @@ export function resolveZombieDeaths() {
     changed = true;
     if (z.dead) continue;
     z.dead = true;
+    const type = zombieTypeOf(z);
+    addZombieDeath(state.effects.zombieDeaths, z, type, equippedZombieSkin(type));
     playSFX(z.isBoss ? "boss" : "death");
     spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
     state.totalZombiesKilled++;

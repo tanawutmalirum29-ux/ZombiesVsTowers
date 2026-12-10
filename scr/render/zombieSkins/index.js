@@ -2,6 +2,7 @@
 import { ENEMY_BASE } from "../../data/waveConfig.js";
 import { playerData } from "../../systems/playerData.js";
 import { drawOutpostZombie } from "../outpostSprites.js";
+import { zombieDeathSheet } from "../zombieDeaths.js";
 import * as base from "./base.js";
 import * as songkran from "./songkran.js";
 
@@ -77,5 +78,7 @@ export function equippedZombieSkin(type) {
 
 export function renderZombie(ctx, z) {
   const type = zombieTypeOf(z);
-  getZombieSkinDrawFn(equippedZombieSkin(type), type)?.(ctx, z);
+  const skin = equippedZombieSkin(type);
+  zombieDeathSheet(type, skin);
+  getZombieSkinDrawFn(skin, type)?.(ctx, z);
 }

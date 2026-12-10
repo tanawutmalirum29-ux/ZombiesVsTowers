@@ -3,6 +3,7 @@ import { destroyTower, resolveHealerPulses } from "../entities/Tower.js";
 import { allTowersDown, clearHealerPulses, normalizeLethalTowers } from "./survival.js";
 import { resolveZombieDeaths } from "./zombieRuntime.js";
 import { advanceBarriers } from "./relays.js";
+import { advanceZombieDeaths } from "../render/zombieDeaths.js";
 
 function stopIfAllDown() {
   normalizeLethalTowers(state.towers, destroyTower);
@@ -59,6 +60,7 @@ export function advanceCombatStep(dt) {
   if (state.waveOutcome !== "active") return { status: state.waveOutcome || "ongoing" };
   if (!(dt > 0) || !Number.isFinite(dt)) return { status: "ongoing" };
 
+  advanceZombieDeaths(state.effects.zombieDeaths, dt);
   clearHealerPulses();
   if (stopIfAllDown()) return { status: "all_down" };
   advanceBarriers(state.towers, dt);
