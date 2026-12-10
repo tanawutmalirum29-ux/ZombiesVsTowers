@@ -27,7 +27,9 @@ jobs:
 
   browser:
     name: Playwright (${{ matrix.project }} ${{ matrix.shard }}/2)
-    runs-on: ubuntu-latest
+    # Keep browser dependency installation on a stable, supported Ubuntu release.
+    # ubuntu-latest can roll to a new image with unavailable apt font packages.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       # Keep every result and failure trace, rather than cancelling other shards.
