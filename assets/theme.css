@@ -102,14 +102,14 @@
 
 html, body {
   margin: 0;
-  /* Keep iOS rotation/text autosizing from inflating controls. Browser zoom stays available. */
+  /* Keep iOS rotation/text autosizing from inflating controls. Game scale is fixed; native one-finger scrolling remains available. */
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   height: 100%;
   height: 100dvh;
   overflow: hidden;
   overscroll-behavior: none;
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: pan-x pan-y;
   font-family: var(--font-game);
   background: var(--void);
   color: var(--ink-0);
@@ -135,13 +135,18 @@ body {
     var(--void);
 }
 
-/* ยกเว้นให้พิมพ์/เลือกข้อความในช่อง input ได้ตามปกติ (เช่น ตั้งชื่อผู้เล่น) */
+/* Apply to dynamic dialogs and editable controls too. Typing and keyboard focus
+   remain native, but browser text/image selection and touch callouts do not. */
+:root, :root * {
+  -webkit-user-select: none !important;
+  user-select: none !important;
+  -webkit-touch-callout: none !important;
+}
+img, a { -webkit-user-drag: none; }
 input, textarea {
-  -webkit-user-select: text;
-  user-select: text;
-  -webkit-touch-callout: default;
   font-family: var(--font-game);
 }
+input[type="text"], textarea { font-size: max(16px, 1em); }
 
 canvas { user-select: none; }
 #game { touch-action: none; }
@@ -149,7 +154,7 @@ canvas { user-select: none; }
 button {
   font-family: inherit;
   -webkit-tap-highlight-color: transparent;
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: pan-x pan-y;
 }
 
 button:focus-visible,
@@ -161,7 +166,7 @@ select:focus-visible {
 }
 
 a, input, select, .tower-card, .zombie-row, .map-theme-btn {
-  touch-action: pan-x pan-y pinch-zoom;
+  touch-action: pan-x pan-y;
 }
 
 @media (prefers-reduced-motion: reduce) {

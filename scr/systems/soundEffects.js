@@ -97,8 +97,3 @@ export function playVoice(ctx, bus, { type, from, to, duration, level, delay }, 
   source.stop(start + duration);
 }
 
-export function playTestChime(ctx, bus) {
-  const now = ctx.currentTime;
-  playVoice(ctx, bus, bell(660, .52), now);
-  playVoice(ctx, bus, bell(880, .48, .14), now);
-}
