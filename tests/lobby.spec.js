@@ -436,7 +436,13 @@ test("Prestige unlocks the compact 1x/2x field control in campaign and challenge
     await expect(speed).toBeInViewport({ ratio: .99 });
     await expect(page.locator("#game")).toBeInViewport({ ratio: .99 });
     const board = await page.locator("#game").boundingBox();
-    expect(board.width / board.height).toBeCloseTo(400 / 775, 3);
+    expect(board.width / board.height, `canvas aspect at ${width}×${height}`).toBeCloseTo(400 / 775, 3);
+    const loot = await page.locator("#fieldLoot").boundingBox();
+    expect(loot.width).toBeCloseTo(board.width, 2);
+    expect(loot.height).toBeCloseTo(board.height, 2);
+    expect(loot.x).toBeCloseTo(board.x, 0);
+    expect(loot.y).toBeCloseTo(board.y, 0);
+    expect(await page.locator("#game").evaluate(el => [el.width, el.height])).toEqual([400, 775]);
     expect(await page.evaluate(() => {
       const root = document.scrollingElement;
       return [root.scrollWidth, root.scrollHeight, scrollX, scrollY];

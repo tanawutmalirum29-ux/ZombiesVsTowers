@@ -203,9 +203,25 @@ body[data-view="battle"] .topbar { display: none; }
   grid-area: stage; align-self: stretch; margin: 0; padding: 0; width: 100%; max-width: none;
   min-width: 0; min-height: 0; container-type: size;
 }
-#gameStage::before, #game, #fieldLoot { width: min(100cqw, calc(100cqh * 400 / 775)); aspect-ratio: 400/775; }
+/* Derive both dimensions from the same available stage size. A canvas's
+   intrinsic auto height can be snapped independently in WebKit/Chromium.
+   Use the reduced ratio 16:31 (=400:775); integer multiples keep the
+   canvas, aim frame and pickup layer aligned even on very short screens. */
+#gameStage::before, #game, #fieldLoot {
+  width: min(100cqw, calc(100cqh * 16 / 31));
+  height: min(100cqh, calc(100cqw * 31 / 16));
+  aspect-ratio: 400/775;
+  flex: none;
+}
+@supports (width: round(down, 17px, 16px)) {
+  #gameStage::before, #game, #fieldLoot {
+    --board-unit: round(down, min(calc(100cqw / 16), calc(100cqh / 31)), 1px);
+    width: calc(var(--board-unit) * 16);
+    height: calc(var(--board-unit) * 31);
+  }
+}
 #gameStage::before { inset: auto; opacity: .7; z-index: 1; --cf-c: var(--phosphor); }
-#game { height: auto; max-width: 100%; max-height: none; border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 30px #0005; }
+#game { max-width: 100%; max-height: none; border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 30px #0005; }
 #fieldLoot {
   position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
   pointer-events: none; overflow: hidden; border-radius: 3px;
