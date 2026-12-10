@@ -759,14 +759,19 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
   });
   await page.reload();
   await page.locator("#deployBtn").click();
+  // Freeze only the automatic simulation, before starting the real wave.
+  // A click starts an async API request; do not manually tick before it commits.
+  await page.evaluate(() => Object.defineProperty(document, "hidden", { configurable: true, get: () => true }));
   await page.locator("#startWaveBtn").click();
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return !state.waveStarting && state.waveOutcome === "active" && state.spawnQueue.length > 0;
+  }), { message: "The server has accepted the wave and supplied its spawn schedule" }).toBe(true);
   const pulse = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
     const { countOperationalTowers } = await import("/scr/systems/survival.js");
     const { updateUI } = await import("/scr/ui/hud.js");
-    // Suspend live RAF updates only in this test; manual ticks remain deterministic.
-    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
     state.zombies.forEach(z => { z.update = () => {}; });
     const [fallen, injured, healer] = state.towers;
     Object.assign(fallen, { hp: fallen.maxHp * .4, dead: true, destroying: false, waitingRespawn: false, respawnProgress: .4, rebuildAssistUsed: 0 });
