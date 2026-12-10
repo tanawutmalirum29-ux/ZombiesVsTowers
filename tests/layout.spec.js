@@ -38,6 +38,9 @@ async function expectBoardFits(page) {
 }
 
 test("a full wave-95 board stays bounded when buttons, balances and orientation change", async ({ page }) => {
+  // This journey includes setup, five viewport rotations, canvas hit testing and a dialog.
+  // Preserve the normal assertion timeouts; give the complete WebKit journey time to finish.
+  test.slow();
   // 1180×682 is the supplied iPad screenshot's CSS viewport below browser chrome.
   await page.setViewportSize({ width: 1180, height: 682 });
   await page.locator("#deployBtn").click();
