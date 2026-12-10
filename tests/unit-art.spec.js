@@ -363,3 +363,90 @@ test("shots use the active painted barrel at any heading and keep the equipped c
   });
   expect(result).toEqual([]);
 });
+
+test("tower damage, collapse, wreck and repair follow the actual field state and equipped head", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const problems = await page.evaluate(async () => {
+    const { Tower, destroyTower } = await import("/scr/entities/Tower.js");
+    const { state } = await import("/scr/core/state.js");
+    const { playerData } = await import("/scr/systems/playerData.js");
+    const { loadTowerSprites } = await import("/scr/render/outpostSprites.js");
+    const { CONDITION_TILE, CONDITION_COLUMNS, towerConditionFrame, towerConditionSheet } = await import("/scr/render/towerCondition.js");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 104;
+    const ctx = canvas.getContext("2d");
+    const draw = ctx.drawImage.bind(ctx);
+    const problems = [];
+    for (const [type, skin] of [["pulse_relay","default"], ["barrier_relay","Songkran"],
+      ["sharpshooter2_evo1","Songkran"], ["normal","obsidian"]]) {
+      playerData.skins.equipped[type] = skin;
+      const sheet = towerConditionSheet(type, skin);
+      await Promise.all([loadTowerSprites(skin), sheet.ready]);
+      if (!sheet.image) { problems.push(type + "/missing"); continue; }
+      const tower = new Tower(52, 48, type);
+      tower.angle = .83;
+      let cell = -1, previous, seen = new Set();
+      ctx.drawImage = (image, ...args) => {
+        if (image === sheet.image) cell = args[1] / CONDITION_TILE * CONDITION_COLUMNS + args[0] / CONDITION_TILE;
+        draw(image, ...args);
+      };
+      function check() {
+        const frame = towerConditionFrame(tower, state.waveElapsed);
+        if (frame === previous) return;
+        previous = frame;
+        ctx.clearRect(0, 0, 104, 104); cell = -1;
+        tower.draw(ctx);
+        if (cell !== frame) problems.push([type,skin,frame,cell]);
+        if (cell >= 0) seen.add(cell);
+      }
+      check();
+      tower.hp = tower.maxHp * .3;
+      for (let i = 0; i < 60; i++) { state.waveElapsed = i / 60; check(); }
+      destroyTower(tower);
+      for (let i = 0; i < 680; i++) {
+        check(); tower.update(1 / 60); state.waveElapsed += 1 / 60;
+      }
+      check();
+      if (seen.size !== 40 || tower.dead || tower.hp !== tower.maxHp || cell !== -1) {
+        problems.push([type,skin,seen.size,tower.hp]);
+      }
+    }
+    return problems;
+  });
+  expect(problems).toEqual([]);
+});
+
+test("the last tower visibly collapses while the defeated wave stays frozen", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await page.locator("#deployBtn").click();
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    const { applyFullGameData } = await import("/scr/systems/saveSystem.js");
+    const { state } = await import("/scr/core/state.js");
+    const { spawnWave } = await import("/scr/systems/waveController.js");
+    const { towerConditionSheet, CONDITION_TILE, CONDITION_COLUMNS } = await import("/scr/render/towerCondition.js");
+    const { loadTowerSprites } = await import("/scr/render/outpostSprites.js");
+    applyFullGameData((await api.placeTower("normal", 0)).state);
+    const sheet = towerConditionSheet("normal", "default");
+    await Promise.all([sheet.ready, loadTowerSprites("default")]);
+    await spawnWave();
+    const tower = state.towers[0], ctx = document.querySelector("#game").getContext("2d");
+    const draw = ctx.drawImage.bind(ctx);
+    const report = window.finalTowerArt = { frames: [], ages: [], hits: [] };
+    ctx.drawImage = (image, ...args) => {
+      if (image === sheet.image && state.isGameOver) {
+        report.frames.push(args[1] / CONDITION_TILE * CONDITION_COLUMNS + args[0] / CONDITION_TILE);
+        report.ages.push(state.waveElapsed); report.hits.push(tower.hp);
+      }
+      draw(image, ...args);
+    };
+    tower.hp = 0;
+  });
+  await expect.poll(() => page.evaluate(async () => (await import("/scr/core/state.js")).state.lastWaveDefeat?.reason)).toBe("all_down");
+  const report = await page.evaluate(() => window.finalTowerArt);
+  expect(report.frames.some(frame => frame >= 9 && frame <= 15)).toBe(true);
+  expect(new Set(report.ages).size).toBe(1);
+  expect(report.hits.every(hp => hp === 0)).toBe(true);
+});

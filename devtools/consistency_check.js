@@ -1,9 +1,10 @@
 // devtools/consistency_check.js — เช็คว่าทุกป้อม/ซอมบี้ใหม่ต่อสายครบทุกจุดจริง (รันครั้งเดียวตอนจบงาน)
+import { existsSync } from "node:fs";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
 import { TOWER_HEADS } from "../scr/data/towerWeapons.js";
 import { GACHA_POOLS } from "../scr/data/gachaPools.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
-import { TOWER_DRAW_REGISTRY } from "../scr/render/towerSkins/index.js";
+import { SKIN_DATABASE, TOWER_DRAW_REGISTRY } from "../scr/render/towerSkins/index.js";
 
 let problems = 0;
 function check(cond, msg) { if (!cond) { console.log("  ✗ " + msg); problems++; } }
@@ -13,9 +14,13 @@ for (const [poolKey, pool] of Object.entries(GACHA_POOLS)) {
   for (const t of pool.towers) check(!!TOWER_TYPES[t], `${poolKey} อ้างถึง "${t}" ที่ไม่มีใน TOWER_TYPES`);
 }
 
-console.log("2) ทุกป้อมใน TOWER_TYPES ต้องมี draw function ใน TOWER_DRAW_REGISTRY");
+console.log("2) ทุกป้อมต้องวาดได้และมีภาพตอนเสียหายครบทุกสกิน");
 for (const type of Object.keys(TOWER_TYPES)) {
   check(typeof TOWER_DRAW_REGISTRY[type] === "function", `"${type}" ไม่มี draw function ใน TOWER_DRAW_REGISTRY`);
+  for (const { id } of SKIN_DATABASE[type] ?? []) {
+    const sheet = new URL(`../assets/art/tower-condition/${id}/${type}.webp`, import.meta.url);
+    check(existsSync(sheet), `ไม่มีภาพตอนเสียหายของ ${type}/${id}`);
+  }
 }
 
 console.log("3) ป้อมทุกรุ่นต้องมีจุดปล่อยเอฟเฟกต์ตรงกับภาพของแต่ละสกิน");

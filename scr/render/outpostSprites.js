@@ -10,7 +10,7 @@ const zombieSheets = {
   Songkran: { file: "songkran-zombie-motion.webp", still: "songkran-zombies.webp" },
 };
 
-async function loadAtlas(filename) {
+export async function loadAtlas(filename) {
   const image = new Image();
   image.src = new URL(`../../assets/art/${filename}`, import.meta.url).href;
   try {
@@ -49,9 +49,9 @@ export function towerAtlasReady(type, skin) {
     Boolean((skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image);
 }
 
-// The relay dishes are drawn at their final size in field units (no atlas tile).
-function drawRelayHead(ctx, type, skin) {
-  const pulse = type === "pulse_relay";
+// Compact fallback while the painted head sheet is unavailable.
+export function drawRelayHead(ctx, tower, skin) {
+  const pulse = tower.type === "pulse_relay";
   const festival = skin === "Songkran";
   ctx.fillStyle = festival ? "#20525e" : "#253742";
   ctx.strokeStyle = festival ? "#f3c872" : "#899a9d";
@@ -86,12 +86,6 @@ function drawRelayHead(ctx, type, skin) {
 }
 
 export function drawOutpostTower(ctx, tower, skin) {
-  if (tower.type === "pulse_relay" || tower.type === "barrier_relay") {
-    ctx.save();
-    drawRelayHead(ctx, tower.type, skin);
-    ctx.restore();
-    return true;
-  }
   const frame = towerFrames.get(tower.type);
   if (!towerAtlasReady(tower.type, skin)) {
     if (skin !== "obsidian") loadTowerSprites(skin);

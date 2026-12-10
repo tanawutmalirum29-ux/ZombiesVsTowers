@@ -23,6 +23,8 @@ const ice = finish("shard", "#7ce8f9", "#edffff", "#74e8ff", "#e2fffa");
 const quake = finish("slug", "#ffae49", "#fff1ac", "#4acdb7", "#ffd579");
 const prism = finish("shard", "#e287ff", "#fff0ff", "#ad95ff", "#ffcedf");
 const ruby = finish("arc", "#ff627c", "#ffe2c6", "#f58ca8", "#bafff4");
+const transducer = finish("pulse", "#43cddc", "#ceffff", "#36d5bf", "#ffe3a7");
+const shield = finish("pulse", "#689fff", "#def3ff", "#50dfd4", "#ffdb92");
 const obsidian = { shape: "shard", color: "#5acaff", core: "#e3f4ff" };
 
 function head(finish, radius, base, festival, fallback, festivalFallback = fallback) {
@@ -61,9 +63,9 @@ export const TOWER_HEADS = {
   sharpshooter2_evo1:  head(ember,   2.2, ports(124,65),         ports(118,64),          ports(48,0)),
   lightning_evo1:      head(volt,    2.8, ports(118,46,60,75),   ports(116,49,62,74),    ports(0,0)),
   diamond_cannon_evo1: head(diamond, 3.5, ports(118,64),         ports(117,64),          ports(26,0)),
-  // The procedural relay heads emit from their centre in both skins.
-  pulse_relay:         head(ice,     2.5, ports(64,64),          ports(64,64),           ports(0,0)),
-  barrier_relay:       head(volt,    2.5, ports(64,64),          ports(64,64),           ports(0,0)),
+  // Relay dishes emit from their centre in both skins.
+  pulse_relay:         head(transducer, 2.5, ports(64,64),       ports(64,64),           ports(0,0)),
+  barrier_relay:       head(shield,     2.5, ports(64,64),       ports(64,64),           ports(0,0)),
 };
 
 export const FIRE_DURATION = .08;

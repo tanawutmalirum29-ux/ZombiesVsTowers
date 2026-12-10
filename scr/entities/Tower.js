@@ -118,7 +118,6 @@ export class Tower {
     this.fireAnim = 0;
     this.shotIndex = -1;
     this.destroyAnim = 0;
-    this.shake = 0;
 
     this.spawnTime = Date.now();
     this.dead = false;
@@ -147,7 +146,6 @@ export class Tower {
     if (this.hp <= 0 && !this.destroying && !this.dead) destroyTower(this);
     if (this.destroying) {
       this.destroyAnim -= dt;
-      this.shake = Math.max(0, this.destroyAnim) * 6;
 
       if (this.destroyAnim <= 0) {
         this.destroying = false;
@@ -192,8 +190,8 @@ export class Tower {
     const cfg = TOWER_TYPES[this.type];
     if (this.isHealer || cfg.pulse || cfg.shield) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
-      if (cfg.pulse) emitSlowPulse(this, cfg.pulse);
-      else if (cfg.shield) emitBarrier(this, cfg.shield);
+      if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor());
+      else if (cfg.shield) emitBarrier(this, cfg.shield, this.getBulletColor());
       else queueHealerPulse(this);
       // Each support pulse spends its cooldown even if no target is in range.
       this.cooldown = this.cooldownMax;
@@ -238,19 +236,8 @@ export class Tower {
 
   draw(ctx) {
     ctx.save();
-    let dx = 0, dy = 0, scale = 1;
-
-    if (this.destroying) {
-      dx = (Math.random() - 0.5) * this.shake * 6;
-      dy = (Math.random() - 0.5) * this.shake * 6;
-      scale = 0.7 + this.destroyAnim;
-    }
-
-    ctx.translate(this.x + dx, this.y + dy);
-    ctx.scale(scale, scale);
-
-    const angle = this.spawnAngle * (1 - this.spawnAnim) + this.angle * this.spawnAnim;
-    drawTowerUnit(ctx, this, angle);
+    ctx.translate(this.x, this.y);
+    drawTowerUnit(ctx, this, this.angle, equippedTowerSkin(this.type), state.waveElapsed);
     ctx.restore();
 
     // Keep the slot number, level and health on one fixed plate, clear of the rotating head.
@@ -329,11 +316,11 @@ export function destroyTower(tower) {
   tower.healFxTargets = [];
   tower.destroying = true;
   state.waveTowerDeaths++;
-  tower.destroyAnim = 0.6;
-  tower.shake = 1;
+  tower.destroyAnim = SURVIVAL_RULES.destructionSeconds;
   playSFX("towerDestroy");
-  spawnImpact(tower.x, tower.y, { color: tower.color, count: 14, speed: 55, gravity: 32 });
-  spawnRing(tower.x, tower.y, 24, 0.35, tower.color);
+  const color = tower.getBulletColor?.() ?? tower.color;
+  spawnImpact(tower.x, tower.y, { color, count: 14, speed: 55, gravity: 32 });
+  spawnRing(tower.x, tower.y, 24, 0.35, color);
   addScreenShake(1.2);
 }
 
