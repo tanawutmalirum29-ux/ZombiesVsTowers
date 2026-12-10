@@ -314,8 +314,11 @@ test("deploy waits for the decoded battlefield and reveals a painted first frame
     await expect(deploy).toContainText("กำลังโหลดสนามรบ");
     await expect(page.locator("#baseView")).toBeVisible();
     await expect(page.locator("#battleView")).toBeHidden();
+    const preview = page.locator("#wavePreviewList canvas").first();
+    await expect(preview).toBeHidden();
     releaseArtwork();
     await expect(page.locator("#battleView")).toBeVisible();
+    await expect(preview).toBeVisible();
     const matches = await page.evaluate(async () => {
       const image = new Image();
       image.src = new URL("assets/art/battlefield.webp", document.baseURI).href;

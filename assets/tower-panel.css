@@ -240,10 +240,75 @@ body[data-mode="challenge"] .tower-inspect-footer { grid-template-columns: repea
 .tower-modules summary, .formation-controls summary, .reward-choice { color: var(--phosphor); cursor: pointer; }
 .reward-choice { background: transparent; border: 1px solid currentColor; border-radius: 4px; font: inherit; }
 .tower-modules label, .formation-controls label { display: grid; gap: 3px; margin-block: 8px; }
-.module-workshop { display: flex; flex-direction: column; max-width: min(32rem, 94vw); max-height: 85dvh; }
-.module-stock { overflow: auto; padding: 0 12px 12px; }
-.module-stock p { margin: 4px 0 8px; }
-.module-offer { padding: 10px; border: 1px solid var(--line-strong); }
-.module-offer button { width: 100%; margin-top: 5px; }
-.module-row { border-top: 1px solid var(--line); padding-block: 10px; }
 .tower-recovery-note { margin: 6px 0 0; color: var(--ink-1); font-size: 12px; line-height: 1.45; }
+
+#moduleWorkshop { grid-template-columns: minmax(0, 1fr); }
+.overlay > .module-workshop {
+  --menu-width: 56rem;
+  display: flex; flex-direction: column;
+  min-width: 0; min-height: 0; padding: 0; overflow: clip;
+}
+.module-workshop .menu-header { position: static; flex: none; margin: 0; }
+.module-workshop .menu-close { flex-basis: 44px; width: 44px; height: 44px; }
+.module-stock {
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start;
+  gap: 18px; min-height: 0; padding: 16px var(--menu-pad) var(--menu-pad);
+  overflow: auto; overscroll-behavior: contain; scroll-padding-block: 12px;
+  overflow-wrap: anywhere; text-align: start;
+}
+.module-summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px;
+  padding: 12px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: linear-gradient(105deg, var(--steel-2), var(--steel-0));
+}
+.module-art { display: block; width: 100%; height: auto; border-radius: var(--r-sm); }
+.module-balance { display: flex; align-items: center; gap: 12px; }
+.module-balance .module-art { width: clamp(52px, 7vw, 76px); }
+.module-balance span, .module-summary p { color: var(--ink-1); font-size: 13px; }
+.module-balance strong {
+  display: block; color: var(--phosphor); font: 500 clamp(23px, 3vw, 32px)/1.2 var(--font-mono);
+}
+.module-summary p { flex: 1 1 17rem; }
+.module-summary p strong { color: var(--ink-0); font-size: 14px; }
+.module-stock h3 {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin: 0 0 8px; font-size: 17px; line-height: 1.4;
+}
+.module-group h3::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.module-group h3 .ico { color: var(--phosphor); }
+.module-grid, .module-choices {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 10px;
+}
+.module-card {
+  display: grid; grid-template-columns: clamp(64px, 6.4vw, 88px) minmax(0, 1fr);
+  grid-template-rows: 1fr auto; align-items: center; gap: 10px 12px; min-width: 0;
+  padding: 10px; border: 1px solid var(--line-strong); border-radius: var(--r-md);
+  background: var(--steel-1);
+}
+.module-info h4, .module-choice strong { margin: 0; color: var(--ink-0); font-size: 16px; }
+.module-info p, .module-choice small { display: block; color: var(--ink-1); font-size: 13px; }
+.module-info > span { display: block; margin-top: 4px; color: var(--ink-1); font-size: 12px; }
+.module-info b { color: var(--ink-0); font-family: var(--font-mono); }
+.module-actions {
+  grid-column: 1 / -1; display: grid; gap: 5px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr));
+}
+.module-actions button, .module-choices button {
+  min-height: 44px; margin: 0; border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+  background: var(--steel-0); color: var(--ink-0);
+}
+.module-actions button { min-width: 0; padding: 6px 8px; font-size: 13px; font-weight: 600; }
+.module-actions [data-craft]:enabled { color: var(--phosphor); }
+.module-actions button:disabled { color: var(--ink-2); border-color: var(--line); cursor: not-allowed; }
+.module-actions button:enabled:hover, .module-choices button:hover { border-color: var(--phosphor); }
+.module-offer {
+  padding: 12px; border: 1px solid var(--hazard); border-radius: var(--r-md); background: var(--steel-1);
+}
+.module-offer h3 { color: var(--hazard); }
+.module-offer h3 small, .module-offer p { color: var(--ink-1); font-size: 13px; font-weight: 400; }
+.module-offer p { margin-top: 8px; }
+.module-choices button {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 10px;
+  padding: 7px; text-align: start;
+}
+.module-choice small { font-weight: 400; }
