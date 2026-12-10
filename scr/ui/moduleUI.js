@@ -1,3 +1,4 @@
+import { playSFX } from "../systems/soundSystem.js";
 import { MODULES, MODULE_COST, hasSpareModule, moduleFits } from "../data/modules.js";
 import { state } from "../core/state.js";
 import { api } from "../systems/api.js";
@@ -105,6 +106,7 @@ export function openBossRewards(onClaim) {
       const result = await api.claimBossModule(offer.wave, selected);
       applyFullGameData(result.state);
       saveGame();
+      playSFX("loot");
       showToast(`รับ${MODULES[selected].name}เข้าคลังแล้ว`);
     } catch (error) {
       confirm.disabled = false;

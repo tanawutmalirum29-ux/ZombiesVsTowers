@@ -72,7 +72,7 @@ export class Bullet {
       finalDamage = this.afterArmor(finalDamage);
 
       this.target.hp -= finalDamage;
-      playSFX(this.target.hp <= 0 ? "death" : "hit");
+      if (this.target.hp > 0) playSFX("hit");
       spawnImpact(this.target.x, this.target.y, { color: isCrit ? this.paint.core : this.color, count: isCrit ? 10 : 5, speed: isCrit ? 58 : 38 });
       if (isCrit) addScreenShake(0.35);
       if (this.target.hp <= 0) this.target.defeatColor ??= this.color;

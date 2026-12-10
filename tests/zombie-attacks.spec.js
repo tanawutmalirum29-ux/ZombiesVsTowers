@@ -320,3 +320,54 @@ test("failed attack art retains locomotion and still honors the release event", 
   expect(result.before).toEqual([100, 0]);
   expect(result.after).toEqual([100, 1]);
 });
+
+test("each boss skin draws a distinct windup, open jaw and recovery inside its warning circle", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const poses = await page.evaluate(async () => {
+    const { Zombie } = await import("/scr/entities/Zombie.js");
+    const { state } = await import("/scr/core/state.js");
+    const { playerData } = await import("/scr/systems/playerData.js");
+    const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
+    const { BOSS_ROAR, ROAR_END } = await import("/scr/data/zombieCombat.js");
+    const { ROAR_TILE } = await import("/scr/render/bossRoar.js");
+    await Promise.all(["default", "Songkran"].map(loadZombieSprites));
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 320;
+    const ctx = canvas.getContext("2d");
+    const rows = [];
+    const draw = ctx.drawImage.bind(ctx);
+    let frame;
+    ctx.drawImage = (image, ...args) => {
+      if (image.src.endsWith("/boss-roar.webp")) frame = [args[0] / ROAR_TILE, args[1] / ROAR_TILE];
+      draw(image, ...args);
+    };
+    for (const movement of ["ground", "air"]) {
+      for (const skin of ["default", "Songkran"]) {
+        const type = "boss_" + movement;
+        playerData.zombieSkin.equipped[type] = skin;
+        const z = new Zombie(movement, 200, 60, 10, 0, true);
+        z.x = z.y = 160;
+        z.roarCooldown = 0;
+        state.towers = [{ x: 185, y: 160, hp: 100, respawnProgress: 1 }];
+        z.update(1 / 60);
+        const sequence = [], silhouettes = new Set();
+        for (const at of [.51, BOSS_ROAR.windup + .02, ROAR_END - .17]) {
+          z.update(at - z.roar.elapsed);
+          frame = null;
+          ctx.clearRect(0, 0, 320, 320);
+          z.draw(ctx);
+          sequence.push(frame);
+          // Crop to the head and shoulders. The warning ring alone cannot satisfy this check.
+          silhouettes.add(ctx.getImageData(143, 125, 34, 42).data.toString());
+        }
+        rows.push({ sequence, distinct: silhouettes.size });
+      }
+    }
+    return rows;
+  });
+  poses.forEach(({ sequence, distinct }, row) => {
+    expect(sequence).toEqual([[4, row], [6, row], [17, row]]);
+    expect(distinct).toBe(3);
+  });
+});

@@ -1,3 +1,4 @@
+import { playSFX } from "../systems/soundSystem.js";
 import { icon, rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyRewardUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 2 — Frontend: popup รางวัลรายวัน
@@ -134,6 +135,7 @@ async function claimDailyLogin() {
     applyFullGameData(result.state); // อัปเดต playerData.loginStreak/lastLoginDate ให้ตรงกับ server จริง
     saveGame();
 
+    playSFX("loot");
     showToast(`รับเสบียงล็อกอินวันที่ ${result.loginStreak}`, "#3ddc84", { money: result.rewardMoney, diamonds: result.rewardDiamonds });
 
     renderDailyRewardPanel();

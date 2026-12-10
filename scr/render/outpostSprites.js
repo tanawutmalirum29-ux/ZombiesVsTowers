@@ -1,3 +1,4 @@
+import { drawRoarPose } from "./bossRoar.js";
 import { TOWER_HEADS, TOWER_TILE, TOWER_HEAD_SIZE, headRecoil } from "../data/towerWeapons.js";
 import { ZOMBIE_ART, POSES, POSE_TILE, POSE_COLUMNS, SOURCE_TILE, poseFrame } from "./zombieMotion.js";
 import { drawZombieAttackFrame, zombieAttackReady } from "./zombieAttacks.js";
@@ -35,8 +36,10 @@ export function loadTowerSprites(skin) {
   return spriteSheet(towerSheets, skin).ready;
 }
 
+let roarSheet, roarReady;
 export function loadZombieSprites(skin) {
-  return spriteSheet(zombieSheets, skin).ready;
+  roarReady ??= loadAtlas("boss-roar.webp").then(image => { roarSheet = image; });
+  return Promise.all([spriteSheet(zombieSheets, skin).ready, roarReady]);
 }
 
 function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
@@ -146,7 +149,8 @@ export function drawOutpostZombie(ctx, z, family, skin) {
   const sheet = spriteSheet(zombieSheets, skin);
   const preview = z.preview === true;
   const attacking = !preview && zombieAttackReady(z.attackAnimation?.clip);
-  if ((!sheet.image && !sheet.portraits && !attacking) || !art) return false;
+  const roaring = !preview && z.roar && roarSheet;
+  if ((!sheet.image && !sheet.portraits && !attacking && !roaring) || !art) return false;
 
   const air = z.moveType === "air";
   const size = preview ? Math.min(ctx.canvas.width, ctx.canvas.height) * SOURCE_TILE / POSE_TILE : art.size;
@@ -166,7 +170,9 @@ export function drawOutpostZombie(ctx, z, family, skin) {
     ctx.ellipse(0, halfHeight + (air ? 3 : -1), size * (air ? .18 : .27), air ? 2 : 3, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  if (attacking) {
+  if (roaring) {
+    drawRoarPose(ctx, roarSheet, z, skin, size);
+  } else if (attacking) {
     drawZombieAttackFrame(ctx, z);
   } else {
     ctx.save();

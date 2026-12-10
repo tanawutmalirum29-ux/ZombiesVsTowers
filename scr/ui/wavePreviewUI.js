@@ -18,7 +18,7 @@ import { ENEMY_BASE } from "../data/waveConfig.js";
 import { drawZombiePortrait } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { openMenuDialog } from "./dialogs.js";
-import { zombieAttackProfile } from "../data/zombieCombat.js";
+import { BOSS_ROAR, zombieAttackProfile } from "../data/zombieCombat.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -75,7 +75,9 @@ function openWaveEnemyDetails(group, wave, challenge) {
       <div class="wave-enemy-reward-head"><h3>รางวัลต่อตัว</h3><span class="wave-enemy-coins">${icon("coin")} ${range.join("–")} ${challenge ? "เหรียญท้าทาย" : "เหรียญ"}</span></div>
       ${drops.length ? `<ul class="print-sources wave-enemy-drops" aria-label="พิมพ์เขียวและโอกาสดรอป">${drops.map(d=>`<li data-blueprint-drop="${d.type}"><span><img src="${blueprintArt(d.type)}" alt="" width="26" height="26"><span>${towerName(d.type)}</span></span><b>${d.percent}%</b></li>`).join("")}</ul><small class="wave-enemy-drop-note">ดรอปสูงสุด 1 แผ่นต่อตัว</small>` : ""}
     </section>
-    <small class="wave-enemy-note">ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์</small>`;
+    <small class="wave-enemy-note">${group.isBoss
+      ? `<b>คำราม</b> · หลังสูดลม บอสโจมตีป้อมในรัศมี ${BOSS_ROAR.radius} หน่วย ${BOSS_ROAR.pulses} ครั้ง ห่างกัน ${BOSS_ROAR.interval} วิ`
+      : "ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์"}</small>`;
   drawZombiePortrait(dialog.body.querySelector("canvas"), group.key, playerData.zombieSkin.equipped[group.key]);
 }
 

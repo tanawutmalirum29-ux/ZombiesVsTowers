@@ -1,3 +1,4 @@
+import { playSFX } from "../systems/soundSystem.js";
 import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
 // scr/ui/dailyQuestUI.js
 // ROADMAP.md หัวข้อ 5 เฟซ 4 — Frontend: หน้าเควสประจำวัน
@@ -128,6 +129,7 @@ async function claimDailyQuest(id) {
     applyFullGameData(result.state);
     saveGame();
 
+    playSFX("loot");
     const def = cachedList.find((q) => q.id === id);
     showToast(`รับรางวัลเควส "${def?.name || id}"`, "#3ddc84", { money: result.rewardMoney, diamonds: result.rewardDiamonds });
 

@@ -11,7 +11,7 @@ import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
 import { initWavePreviewUI, openPracticePicker, hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "./ui/wavePreviewUI.js";
 import { ensurePlayerDataShape, loadPlayerData, playerData, getBattleSpeed, setBattleSpeed } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
-import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
+import { initSoundSystem, syncVolumes, playSFX } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
 import { api } from "./systems/api.js";
 import { openBossRewards, openModuleWorkshop } from "./ui/moduleUI.js";
@@ -122,7 +122,7 @@ async function switchView(battle, mission = null) {
       await Promise.all([
         loadBattlefield(map),
         // Re-read the loadout here: skins may have changed while the lobby was open.
-        ...[...equippedZombieSkins()].map(skin => loadZombieAttackSprites(skin)),
+        ...[...equippedZombieSkins()].flatMap(skin => [loadZombieSprites(skin), loadZombieAttackSprites(skin)]),
       ]);
       if (mission) {
         flushPlayTime();
@@ -287,6 +287,7 @@ function initControls() {
     if (!state.planning || state.challengeSession || state.wave !== 1) return;
     event.currentTarget.disabled = true;
     try {
+      const towerCount = state.towers.length;
       // Keep any chosen placement; fill the front line from the starting inventory.
       for (const index of [1, 2, 3, 0, 4]) {
         if (!state.planning || state.towers.length >= 3 || !state.towerInventory.normal) break;
@@ -295,6 +296,7 @@ function initControls() {
         applyFullGameData(result.state);
       }
       saveGame();
+      if (state.towers.length > towerCount) playSFX("place");
     } catch (error) {
       showToast(error.message);
     } finally {
