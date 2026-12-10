@@ -2,7 +2,7 @@ import { state } from "../core/state.js";
 import { flushPlayTime } from "../core/playTime.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
-import { buildSpawnSchedule, LAST_SPAWN_TIME } from "./waveGenerator.js";
+import { buildSpawnSchedule, LAST_SPAWN_TIME, waveRoster, previewRoster } from "./waveGenerator.js";
 import { calcRewardByWave } from "./waveScaling.js";
 import { Zombie } from "../entities/Zombie.js";
 import { updateUI } from "../ui/hud.js";
@@ -105,12 +105,9 @@ export async function failWave(onDone, { reason = "all_down", finalCollapse } = 
     if (settled && state === field && currentRun === runId) {
       resetWave({ keepAutoPlay: true });
       if (!field.challengeSession) showWaveDefeat(pending.summary);
-      if (state.autoPlay) {
-        state.nextWavePreview = pending.preview || [];
-        prepareAutoPlay();
-        showWavePreview();
-        updateUI();
-      }
+      if (state.autoPlay) prepareAutoPlay();
+      showWavePreview();
+      updateUI();
       onDone?.();
     }
   }
@@ -130,11 +127,17 @@ export function cancelWaveSpawns() {
   state.wavePrepping = false;
 }
 
+export function refreshPlanningPreview() {
+  if (!state.planning || state.waveStarting || state.waveCompleting || state.settlementError) return;
+  state.nextWavePreview = previewRoster(waveRoster(state.wave, state.challengeSession));
+  if (state.inBattle) showWavePreview();
+}
+
 export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {}) {
   state.autoPlay = keepAutoPlay && state.autoPlay;
   hideWavePreview();
   cancelWaveSpawns();
-  state.nextWavePreview = [];
+  state.nextWavePreview = previewRoster(waveRoster(state.wave, state.challengeSession));
   state.currentWavePreview = [];
   state.wavePractice = false;
   state.wavePrepping = false;
@@ -209,10 +212,7 @@ export async function spawnWave({ practice = false } = {}) {
     const data = await api.startWave({ practice });
     if (field !== state || currentRun !== runId) return;
     state.wave = data.wave;
-    state.currentWavePreview = data.enemies.map(enemy => ({
-      key: enemy.key, type: enemy.type, attackMode: enemy.attackMode,
-      count: enemy.count, isBoss: enemy.isBoss, armored: enemy.armor > 0,
-    }));
+    state.currentWavePreview = previewRoster(data.enemies);
     state.challengeSession = data.challengeSession || null;
     const deadline = state.challengeSession?.timeLimitSeconds;
     const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
@@ -229,6 +229,7 @@ export async function spawnWave({ practice = false } = {}) {
   } catch (error) {
     if (field !== state || currentRun !== runId) return;
     resetWave();
+    showWavePreview();
     showToast(error.message);
   }
 }

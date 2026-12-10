@@ -203,9 +203,25 @@ body[data-view="battle"] .topbar { display: none; }
   grid-area: stage; align-self: stretch; margin: 0; padding: 0; width: 100%; max-width: none;
   min-width: 0; min-height: 0; container-type: size;
 }
-#gameStage::before, #game, #fieldLoot { width: min(100cqw, calc(100cqh * 400 / 775)); aspect-ratio: 400/775; }
+/* Derive both dimensions from the same available stage size. A canvas's
+   intrinsic auto height can be snapped independently in WebKit/Chromium.
+   Use the reduced ratio 16:31 (=400:775); integer multiples keep the
+   canvas, aim frame and pickup layer aligned even on very short screens. */
+#gameStage::before, #game, #fieldLoot {
+  width: min(100cqw, calc(100cqh * 16 / 31));
+  height: min(100cqh, calc(100cqw * 31 / 16));
+  aspect-ratio: 400/775;
+  flex: none;
+}
+@supports (width: round(down, 17px, 16px)) {
+  #gameStage::before, #game, #fieldLoot {
+    --board-unit: round(down, min(calc(100cqw / 16), calc(100cqh / 31)), 1px);
+    width: calc(var(--board-unit) * 16);
+    height: calc(var(--board-unit) * 31);
+  }
+}
 #gameStage::before { inset: auto; opacity: .7; z-index: 1; --cf-c: var(--phosphor); }
-#game { height: auto; max-width: 100%; max-height: none; border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 30px #0005; }
+#game { max-width: 100%; max-height: none; border-radius: 3px; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 30px #0005; }
 #fieldLoot {
   position: absolute; z-index: 2; left: 50%; top: 50%; transform: translate(-50%, -50%);
   pointer-events: none; overflow: hidden; border-radius: 3px;
@@ -419,6 +435,13 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   .field-top:has(.field-speed:not([hidden])) .field-tools { gap: 2px; }
   .field-actions button > .ico { display: none; }
 }
+@media (max-width: 479px) and (max-height: 480px) {
+  /* The briefing and board share a row so a long roster cannot use up the board's height. */
+  .field-layout {
+    grid-template: "intel stage" minmax(0, 1fr)
+                   "controls controls" fit-content(40%) / minmax(0, 2fr) minmax(0, 1fr);
+  }
+}
 @media (min-width: 480px) and (orientation: landscape) and (max-height: 600px) {
   .field-content { width: 100%; padding: 3px 7px 5px; gap: 4px; }
   .field-layout { grid-template-columns: minmax(0,1fr) minmax(0,calc((100dvh - 50px) * 400 / 775)) minmax(0,1.12fr); gap: 6px; }
@@ -567,3 +590,24 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .tower-skin-name { flex: 1; }
 
 .depot-rolls .primary-action .currency-amount { background: #182318; border-radius: 3px; padding: 2px 5px; }
+
+/* Planning intel is visible on first entry as well as after a result. Keep the
+   existing narrow-screen horizontal roster; on wide screens use the spare rail. */
+@media (min-width: 1040px) and (min-height: 601px) {
+  .field-intel .wave-preview-panel[data-autoplay="false"] .wave-preview-list {
+    display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 5px;
+    width: 100%; overflow: visible; padding: 0;
+  }
+  [data-autoplay="false"] .wave-preview-item {
+    display: grid; grid-template-columns: 29px minmax(0,1fr); gap: 2px 5px;
+    min-width: 0; align-items: center; justify-items: start;
+    padding: 4px; border: 1px solid var(--line); border-radius: 4px;
+  }
+  [data-autoplay="false"] .wave-preview-icon { width: 29px; height: 29px; }
+  [data-autoplay="false"] .wave-preview-name { display: block; font-size: 11px; line-height: 1.2; overflow-wrap: anywhere; }
+  [data-autoplay="false"] .wave-preview-meta { grid-column: 2; min-width: 0; }
+}
+.field-exit-panel { max-width: min(420px, calc(100vw - 24px)); padding: 18px; text-align: left; }
+.field-exit-panel p { margin-block: 12px 16px; line-height: 1.55; }
+.field-exit-panel .button-group { display: flex; flex-wrap: wrap; gap: 8px; }
+.field-exit-panel .button-group button { flex: 1 1 120px; min-height: 42px; }

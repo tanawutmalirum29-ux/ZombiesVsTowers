@@ -2,6 +2,7 @@
 import { ENEMY_BASE, SCOUT_WAVES, TUTORIAL_BOSSES, CAMPAIGN_BOSS, SURVIVAL_WAVE_CURVE } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
 import { SIMULATION_STEP } from "../core/state.js";
+import { generateChallengeWave } from "../data/challenges.js";
 
 export function generateWave(wave) {
   const enemies = [];
@@ -73,6 +74,19 @@ export function generateWave(wave) {
       return baseDelay * (0.4 + Math.random() * 0.8);
     },
   };
+}
+
+// A single deterministic roster source for both preparation intel and actual
+// wave issuance. Random release slots are assigned only when combat starts.
+export function waveRoster(wave, session = null) {
+  return session ? generateChallengeWave(session, wave) : generateWave(wave).enemies;
+}
+
+export function previewRoster(enemies) {
+  return enemies.map(e => ({
+    key: e.key, type: e.type, attackMode: e.attackMode, count: e.count,
+    isBoss: Boolean(e.isBoss), armored: e.armor > 0,
+  }));
 }
 
 export function shuffleArray(arr) {

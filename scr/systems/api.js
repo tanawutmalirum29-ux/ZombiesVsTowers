@@ -9,14 +9,14 @@
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
 import { availablePool, poolDistribution, poolRollCost } from "../data/gachaPools.js";
-import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave, getTowerLimit } from "../data/challenges.js";
+import { CHALLENGES, challengeLevelFor, getChallengeDefinition, getTowerLimit } from "../data/challenges.js";
 import { ENEMY_BASE, REWARD_CONFIG, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
 import { MODULES, MODULE_COST, rollModuleOffer, hasSpareModule, moduleFits } from "../data/modules.js";
 import { EVOLVE_TREE } from "../data/evolveTree.js";
 import { ACHIEVEMENTS, evaluateAchievement } from "../data/achievements.js";
 import { DAILY_LOGIN_REWARDS, getDailyReward, getCycleDay } from "../data/dailyRewards.js";
 import { selectDailyQuests, evaluateDailyQuest, emptyQuestProgress } from "../data/dailyQuests.js";
-import { generateWave } from "./waveGenerator.js";
+import { waveRoster, previewRoster } from "./waveGenerator.js";
 import { calcRewardByWave, calcExpFromReward, expToNextLevel } from "./waveScaling.js";
 import { BALANCE_VERSION, ROW_KEY, BACKUP_KEY, SURVIVAL_BACKUP_KEY, readSavedRow, migrateBalance } from "./balanceSave.js";
 import { GACHA_RULES_VERSION, migrateIndependentGacha } from "./gachaSave.js";
@@ -282,7 +282,7 @@ function issueHealerSupply(row) {
 }
 
 function battleEnemies(row, wave) {
-  return row.challenge_session ? generateChallengeWave(row.challenge_session, wave) : generateWave(wave).enemies;
+  return waveRoster(wave, row.challenge_session);
 }
 
 function settleChallengeWave(row, failure = null) {
@@ -559,10 +559,7 @@ export const api = {
       row.modules.parts += moduleParts;
       if (firstClearDiamonds) row.modules.offers.push({ wave: activeWave.wave, choices: rollModuleOffer() });
     }
-    const nextEnemies = battleEnemies(row, newWave);
-    const nextWavePreview = nextEnemies.map((e) => ({
-      key: e.key, type: e.type, attackMode: e.attackMode, count: e.count, isBoss: e.isBoss, armored: e.armor > 0,
-    }));
+    const nextWavePreview = previewRoster(battleEnemies(row, newWave));
 
     row.money = Number(row.money) + leftoverMoney;
     row.diamonds = Number(row.diamonds) + leftoverDiamonds;
@@ -994,6 +991,7 @@ export const api = {
     if (!Object.hasOwn(CHALLENGES, id)) throw apiError("ไม่พบภารกิจนี้");
     if (challengeRun) throw apiError("กำลังอยู่ในสนามท้าทาย");
     const campaign = loadCampaignRow();
+    if (campaign.active_wave) throw apiError("ถอนกำลังหรือจบเวฟแคมเปญก่อนเข้าสนามท้าทาย");
     const level = challengeLevelFor(campaign.challenge_progress[id] || 0);
     const mission = getChallengeDefinition(id, level);
     const session = { id, level, timeLimitSeconds: mission.timeLimitSeconds, waveStartedAt: null,
@@ -1010,11 +1008,14 @@ export const api = {
   },
 
   exitChallenge: async () => {
+    // Read the campaign before discarding the arena so a read failure leaves
+    // the current attempt intact. Cleared checkpoints are already banked.
+    const campaign = toClientState(loadCampaignRow());
     const session = challengeRun?.challenge_session;
     const summary = session ? { id: session.id, level: session.level, wavesCompleted: session.wavesCompleted,
-      rewards: session.bankedRewards, reason: session.endReason } : null;
+      rewards: { ...session.bankedRewards }, reason: session.endReason || "จบการท้าทายด้วยตนเอง" } : null;
     challengeRun = null;
-    return { state: toClientState(loadCampaignRow()), summary };
+    return { state: campaign, summary };
   },
 
   getChallengeLeaderboard: async (id, limit = 50, level) => {

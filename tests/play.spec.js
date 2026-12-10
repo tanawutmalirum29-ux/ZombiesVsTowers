@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#deployBtn")).toBeEnabled();
 });
 
-test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }) => {
+test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({ page }) => {
   await page.locator("#deployBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
   await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
@@ -48,15 +48,23 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   expect(await snapshot()).toEqual(inProfile);
   await page.keyboard.press("Escape");
   await expect(fieldProfile).toBeFocused();
-  await page.locator(".field-top [data-action=base]").click();
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#fieldExitConfirm")).toBeVisible();
   const paused = await snapshot();
-  await page.locator("#helpBtn").click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(1100);
+  await page.waitForTimeout(250);
   expect(await snapshot()).toEqual(paused);
+  await page.locator("#cancelFieldExitBtn").click();
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await page.locator("#fieldReturn").click();
+  await page.locator("#confirmFieldExitBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).active_wave)).toBeNull();
   await page.locator("#deployBtn").click();
-  await expect.poll(async () => (await snapshot())[0]).toBeGreaterThan(paused[0]);
+  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(page.locator("#waveThreat")).toBeHidden();
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectFirstSlot(page);
@@ -389,6 +397,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   });
   await page.reload();
   await page.locator("#deployBtn").click();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  await expect(page.locator("#wavePreviewLabel")).toContainText("10");
 
   // Hold the second start open across several animation frames. The old queue has
   // drained, but these frames must neither finish the new wave nor grant its loot.
@@ -401,12 +411,18 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
       if (result.wave === 11) await new Promise(resolve => { window.resumeWaveStart = resolve; });
       return result;
     };
-    window.briefings = [];
-    window.previewDurations = [];
-    let openedAt;
     const panel = document.getElementById("wavePreviewPanel");
+    // The first preparation briefing is already visible at field entry.
+    // Observe visibility transitions, not unrelated/repeated style writes.
+    let visible = panel.style.display === "flex";
+    window.briefings = visible ? [[state.wave, state.waveTimeLeft]] : [];
+    window.previewDurations = [];
+    let openedAt = visible ? performance.now() : undefined;
     new MutationObserver(() => {
-      if (panel.style.display === "flex") {
+      const next = panel.style.display === "flex";
+      if (next === visible) return;
+      visible = next;
+      if (visible) {
         window.briefings.push([state.wave, state.waveTimeLeft]);
         openedAt = performance.now();
       } else if (openedAt !== undefined) {
@@ -446,7 +462,7 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(panel).toBeHidden();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await expect(page.locator("#wave")).toHaveText("11");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, null]]);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[10, null], [11, null]]);
   await page.evaluate(() => window.resumeWaveStart());
   await expect(page.locator("#zombieLeft")).toHaveText(String(expectedTotal));
   await eliminateWave(true);
@@ -455,7 +471,7 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await eliminateWave();
   await expect(page.locator("#wave")).toHaveText("12");
   await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
-  expect(await page.evaluate(() => window.briefings)).toEqual([[11, null], [12, null]]);
+  expect(await page.evaluate(() => window.briefings)).toEqual([[10, null], [11, null], [12, null]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
   await page.locator("#mechanicTipCloseBtn").click();
@@ -476,8 +492,18 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   });
   await expect(page.locator("#wave")).toHaveText("12");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
-  await expect(panel).toBeHidden();
+  await expect(panel).toBeVisible();
+  await expect(page.locator("#wavePreviewLabel")).toContainText("ลองเวฟ 12 อีกครั้ง");
+  const roster = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { waveRoster, previewRoster } = await import("/scr/systems/waveGenerator.js");
+    return previewRoster(waveRoster(state.wave, state.challengeSession)).map(e => [e.key, "×" + e.count]);
+  });
+  expect(await panel.locator(".wave-preview-item").evaluateAll(items =>
+    items.map(el => [el.dataset.enemy, el.querySelector(".wave-preview-count").textContent]))).toEqual(roster);
   await expect(recap).toContainText("ป้อมแตกครบ · แพ้เวฟ 12");
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).active_wave)).toBeNull();
+  expect(await page.evaluate(() => window.briefings)).toEqual([[10, null], [11, null], [12, null], [12, null]]);
 });
 
 test("a boss reward can be claimed, equipped, crafted and repurposed on a reloaded board", async ({ page }) => {
@@ -628,6 +654,7 @@ test("a support-only stalemate can retreat into repaired preparation without awa
   await expect(page.locator("#waveClock")).toBeHidden();
   await expect(page.locator("#operationalTowers")).toHaveText("1/1");
   await page.locator("#retreatWaveBtn").click();
+  await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));

@@ -95,7 +95,7 @@ test("Start continues through two real three-second briefings until Cancel", asy
   expect(await page.evaluate(() => window.autoTest.state.autoPlay)).toBe(false);
 });
 
-test("briefings pause for a dialog or the base and Cancel remains cancelled after reload", async ({ page }) => {
+test("briefings pause for a dialog and returning to base cancels automatic play", async ({ page }) => {
   await prepareWave(page);
   await page.locator("#startWaveBtn").click();
   await awaitBattle(page, 9);
@@ -110,14 +110,14 @@ test("briefings pause for a dialog or the base and Cancel remains cancelled afte
   await page.locator("#helpCloseBtn").click();
   await page.locator("#fieldReturn").click();
   await expect(page.locator("#baseView")).toBeVisible();
-  const inBase = await page.evaluate(() => window.autoTest.state.autoPlayRemaining);
+  expect(await page.evaluate(() => window.autoTest.state.autoPlayRemaining)).toBe(0);
   await page.waitForTimeout(250);
-  expect(await page.evaluate(() => window.autoTest.state.autoPlayRemaining)).toBe(inBase);
+  expect(await page.evaluate(() => window.autoTest.state.autoPlay)).toBe(false);
   expect(await page.evaluate(() => window.autoTest.starts.length)).toBe(1);
 
   await page.locator("#deployBtn").click();
   await expect(page.locator("#wavePreviewPanel")).toBeVisible();
-  await page.locator("#autoPlayBtn").click();
+  await expect(page.locator("#autoPlayBtn")).toBeHidden();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   expect(await page.evaluate(() => window.autoTest.state.autoPlay)).toBe(false);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).active_wave)).toBeNull();
@@ -149,6 +149,7 @@ test("a failed automatic battle previews and retries the same wave", async ({ pa
   await awaitBattle(page, 9);
   expect(await page.evaluate(() => window.autoTest.starts[1].enemies)).toEqual(roster);
   await page.locator("#retreatWaveBtn").click();
+  await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   await expect(page.locator("#autoPlayBtn")).toBeHidden();
   expect(await page.evaluate(() => window.autoTest.state.autoPlay)).toBe(false);
