@@ -9,6 +9,7 @@ import { SKIN_DATABASE, defaultTowerSkin } from "../render/towerSkins/index.js";
 import { applyTowerUpgrade, upgradePrice } from "../data/towerUpgrades.js";
 import { upgradeTower as doUpgradeTower, sellTower as doSellTower, moveTower, placeTower } from "../systems/towerSystem.js";
 import { towerModuleControls, bindTowerModules } from "./moduleUI.js";
+import { fieldSelect } from "./dialogs.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
 import { api } from "../systems/api.js";
@@ -212,8 +213,9 @@ export function openTowerInspect(tower) {
     <div class="tower-inspect-settings">
       ${targetSettings}
       ${state.planning || state.wavePrepping ? `<details class="formation-controls"><summary>ย้ายหรือสลับตำแหน่ง · ช่อง ${tower.slot.index + 1}</summary>
-        <label>ช่องปลายทาง<select data-move-to>${state.buildSlots.filter(slot => slot !== tower.slot).map(slot =>
-          `<option value="${slot.index}">${slot.index < 5 ? "แถวหน้า" : "แถวหลัง"} · ช่อง ${slot.index + 1} · ${slot.towerRef ? towerName(slot.towerRef.type) : "ว่าง"}</option>`).join("")}</select></label>
+        ${fieldSelect("ช่องปลายทาง", "move-tower-to", state.buildSlots.filter(slot => slot !== tower.slot).map(slot => ({
+          value: slot.index, text: `${slot.index < 5 ? "แถวหน้า" : "แถวหลัง"} · ช่อง ${slot.index + 1} · ${slot.towerRef ? towerName(slot.towerRef.type) : "ว่าง"}`,
+        })))}
         <button class="ghost-action" data-move-tower>ยืนยันย้ายป้อม</button></details>` : ""}
       ${state.challengeSession ? "" : towerModuleControls(tower)}
       ${!state.challengeSession && playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
@@ -229,7 +231,7 @@ export function openTowerInspect(tower) {
   if (move) move.onclick = async () => {
     move.disabled = true;
     try {
-      await moveTower(tower.slot.index, Number(stats.querySelector("[data-move-to]").value));
+      await moveTower(tower.slot.index, Number(stats.querySelector("#move-tower-to input:checked").value));
       refreshTowerInspectAll();
       showToast(`ย้ายป้อมไปช่อง ${tower.slot.index + 1} แล้ว`);
     } catch (error) {

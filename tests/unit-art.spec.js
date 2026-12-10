@@ -68,7 +68,7 @@ test("a new player can preview and equip skins from a placed starter tower", asy
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   await page.locator("#deployBtn").click();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await expect(page.locator("#towerList canvas").first()).toBeVisible();
   await page.locator("#towerList button").first().click();
   await selectFirstSlot(page);
@@ -103,7 +103,7 @@ test("the starter tower is still visible when the art download fails", async ({ 
   await page.route("**/outpost-towers.webp", route => route.abort());
   await page.goto("/");
   await page.locator("#deployBtn").click();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   const fallback = page.locator("#towerList canvas").first();
   await expect(fallback).toBeVisible();
   const ink = await fallback.evaluate(canvas => {
@@ -124,7 +124,7 @@ test("late art updates a reduced-motion card while the game remains playable", a
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.locator("#deployBtn").click();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   const card = page.locator("#towerList canvas").first();
   const image = () => card.evaluate(canvas => canvas.toDataURL());
   const beforeDownload = await image();

@@ -13,15 +13,52 @@ export function dialogHeader(title, closeId) {
   </header>`;
 }
 
-// Options come from the game's tower catalog and numbered slots.
-export function fieldSelect(label, name, options) {
-  const choices = options.map(({ value, text }, index) =>
-    `<label><input type="radio" name="${name}" value="${value}" ${index === 0 ? "checked" : ""}>${text}</label>`
+// A themed disclosure/radio group, not an operating-system select popup.
+// Radio semantics retain arrow-key, screen-reader and touch support.
+const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[c]));
+export function fieldSelect(label, name, options, { value, disabled = false } = {}) {
+  const selected = options.find(o => String(o.value) === String(value)) || options[0];
+  const heading = `<span>${escapeHtml(label)}</span><b>${escapeHtml(selected?.text || "ไม่มีตัวเลือก")}</b>`;
+  if (disabled || !selected) return `<div class="field-select field-select-disabled" id="${escapeHtml(name)}" aria-disabled="true"><div class="field-select-static">${heading}</div></div>`;
+  const choices = options.map(option =>
+    `<label><input type="radio" name="${escapeHtml(name)}" value="${escapeHtml(option.value)}" ${option === selected ? "checked" : ""}><span>${escapeHtml(option.text)}</span></label>`
   ).join("");
-  return `<details class="field-select" id="${name}">
-    <summary><span>${label}</span><b>${options[0].text}</b></summary>
-    <div class="field-options" role="radiogroup" aria-label="${label}">${choices}</div>
+  return `<details class="field-select" id="${escapeHtml(name)}">
+    <summary>${heading}</summary>
+    <div class="field-options" role="radiogroup" aria-label="${escapeHtml(label)}">${choices}</div>
   </details>`;
+}
+
+export function confirmGameAction({ title, description, confirmLabel = "ยืนยัน", cancelLabel = "ยกเลิก" }) {
+  if (document.getElementById("gameActionConfirm")) return Promise.resolve(false);
+  return new Promise(resolve => {
+    const overlay = document.createElement("div");
+    overlay.id = "gameActionConfirm";
+    overlay.className = "overlay";
+    overlay.style.display = "grid";
+    overlay.innerHTML = `<div class="panel field-exit-panel game-confirm-panel">
+      <h2 id="gameActionTitle"></h2><p id="gameActionDescription"></p>
+      <div class="button-group"><button type="button" class="btn-secondary" id="gameActionCancel" data-dismiss></button>
+      <button type="button" class="btn-primary" id="gameActionAccept"></button></div></div>`;
+    overlay.setAttribute("aria-labelledby", "gameActionTitle");
+    overlay.setAttribute("aria-describedby", "gameActionDescription");
+    overlay.querySelector("h2").textContent = title;
+    overlay.querySelector("p").textContent = description;
+    const cancel = overlay.querySelector("#gameActionCancel"), accept = overlay.querySelector("#gameActionAccept");
+    cancel.textContent = cancelLabel;
+    accept.textContent = confirmLabel;
+    function finish(accepted) {
+      if (!overlay.isConnected) return;
+      overlay.remove();
+      resolve(accepted);
+    }
+    cancel.onclick = () => finish(false);
+    accept.onclick = () => finish(true);
+    overlay.onclick = event => { if (event.target === overlay) finish(false); };
+    document.body.append(overlay);
+  });
 }
 
 export function initDialogs(onChange) {
@@ -88,8 +125,9 @@ export function initDialogs(onChange) {
   }).observe(document.body, { childList: true });
   document.addEventListener("change", event => {
     const picker = event.target.closest(".field-select");
-    if (!picker) return;
-    picker.querySelector("summary b").textContent = event.target.parentElement.textContent;
+    if (!picker || !event.target.matches("input[type=radio]")) return;
+    const label = picker.querySelector("summary b");
+    if (label) label.textContent = event.target.parentElement.textContent.trim();
   });
   document.addEventListener("click", event => {
     const picker = event.target.closest(".field-select");

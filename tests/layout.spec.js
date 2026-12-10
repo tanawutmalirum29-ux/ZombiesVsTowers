@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { selectSlot } from "./slotPicker.js";
 
 test.beforeEach(async ({ page }) => {
   page.on("pageerror", error => { throw error; });
@@ -57,7 +58,9 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeLessThanOrEqual(52);
   }
-  await page.locator("#slotPicker > summary").click();
+  await selectSlot(page, 9);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
+  await page.locator("#popupCloseBtn").click();
   expect((await expectBoardFits(page)).height).toBeCloseTo(initial.height, 1);
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
@@ -133,7 +136,7 @@ test("supply details scroll inside the dialog while the close button stays reach
 });
 
 
-test("phone board and loot layer never move when opening slots or cycling planning, combat and reward briefings", async ({ page }) => {
+test("phone board and loot layer never move when tapping map towers or cycling planning, combat and reward briefings", async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 390, height: 740 });
   await page.locator("#deployBtn").click();
@@ -144,7 +147,7 @@ test("phone board and loot layer never move when opening slots or cycling planni
   }));
   const snapshot = async () => {
     const result = {};
-    for (const id of ["#gameStage", "#game", "#fieldLoot"]) {
+    for (const id of ["#gameStage", "#game", "#fieldLoot", "#fieldSlotKeys"]) {
       result[id] = await page.locator(id).boundingBox();
       expect(result[id]).not.toBeNull();
     }
@@ -166,24 +169,26 @@ test("phone board and loot layer never move when opening slots or cycling planni
       await expectPageFits(page, { width, height });
     };
 
-    const summary = page.locator("#slotPicker > summary");
-    await summary.click();
-    await expect(page.locator("#slotPicker")).toHaveJSProperty("open", true);
-    for (const slot of await page.locator("#slotButtons button").all()) {
-      await slot.scrollIntoViewIfNeeded();
+    await expect(page.locator("#slotPicker, #slotButtons, #quickBuildBtn")).toHaveCount(0);
+    await expect(page.locator("#fieldSlotKeys button")).toHaveCount(10);
+    for (const slot of await page.locator("#fieldSlotKeys button").all()) {
       await expect(slot).toBeInViewport({ ratio: .99 });
     }
+    await selectSlot(page, 9);
+    await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
     await fixed();
-    await summary.click();
+    await page.locator("#popupCloseBtn").click();
     await fixed();
 
     await page.locator("#startWaveBtn").click();
     await expect(page.locator("#waveThreat")).toBeVisible();
     await expect(page.locator("#wavePreviewPanel")).toBeHidden();
     await fixed();
-    await summary.click();
+    await selectSlot(page, 9);
+    await expect(page.locator("#towerInspectPopup")).toBeVisible();
     await fixed();
-    await summary.click();
+    await page.locator("#popupCloseBtn").click();
+    await fixed();
 
     await page.evaluate(async () => {
       const { state } = await import("/scr/core/state.js");
@@ -193,7 +198,7 @@ test("phone board and loot layer never move when opening slots or cycling planni
       await completeWaveOnServer();
     });
     await expect(page.locator("#autoPlayCountdown")).toBeVisible();
-    await expect(page.locator("#waveRewards")).toBeVisible();
+    await expect(page.locator("#waveRewards")).toBeInViewport({ ratio: .99 });
     await expect(page.locator("#autoPlayBtn")).toBeInViewport({ ratio: .99 });
     await fixed();
     await page.locator("#autoPlayBtn").click();

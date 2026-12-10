@@ -20,15 +20,15 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
   outline: 2px solid var(--phosphor); outline-offset: 2px;
 }
 .field-select { min-width: 0; margin: 8px 0; color: var(--ink-0); }
-.field-select summary {
+.field-select summary, .field-select-static {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: .5em; padding: 8px 10px; min-width: 0; min-height: 44px;
   border: 1px solid var(--line-strong); border-radius: var(--r-sm);
   background: var(--steel-0); font-size: 13px; line-height: 1.35; cursor: pointer; list-style: none;
 }
 .field-select summary::-webkit-details-marker { display: none; }
-.field-select summary span:first-child { min-width: 0; color: var(--ink-1); }
-.field-select summary > b { min-width: 0; overflow-wrap: anywhere; }
+.field-select summary span:first-child, .field-select-static span:first-child { min-width: 0; color: var(--ink-1); }
+.field-select summary > b, .field-select-static > b { min-width: 0; overflow-wrap: anywhere; }
 .field-select summary::after {
   content: ""; width: .45em; height: .45em; margin: 0 .15em .2em auto; flex: none;
   border: solid var(--phosphor); border-width: 0 2px 2px 0; transform: rotate(45deg);
@@ -42,7 +42,7 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
 .field-options label:has(:checked) { color: var(--phosphor); background: #293320; }
 .field-options label:hover { background: var(--steel-2); }
 .field-options input {
-  appearance: none; display: grid; place-items: center; flex: none; width: 17px; height: 17px;
+  -webkit-appearance: none; appearance: none; display: grid; place-items: center; flex: none; width: 17px; height: 17px;
   margin: 0; padding: 0; background: var(--void); border: 1px solid #76816b; border-radius: 3px;
 }
 .field-options input:checked { border-color: var(--phosphor); }
@@ -51,17 +51,17 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
   transform: translateY(-1px) rotate(-45deg);
 }
 .settings-screen-v2 .setting-toggle input {
-  appearance: none; flex: none; width: 40px; height: 22px; padding: 3px; margin: 0;
+  -webkit-appearance: none; appearance: none; flex: none; width: 40px; height: 22px; padding: 3px; margin: 0;
   border: 1px solid var(--line-strong); border-radius: 3px; background: var(--void); cursor: pointer;
 }
 .setting-toggle input::before { content: ""; display: block; width: 13px; height: 14px; background: var(--ink-2); }
 .setting-toggle input:checked { border-color: #829d56; background: #2c3824; }
 .setting-toggle input:checked::before { margin-left: auto; background: var(--phosphor); }
-.setting-range input { appearance: none; height: 24px; background: transparent; cursor: pointer; }
+.setting-range input { -webkit-appearance: none; appearance: none; height: 24px; background: transparent; cursor: pointer; }
 .setting-range input::-webkit-slider-runnable-track { height: 5px; background: #46543e; border-radius: 2px; }
 .setting-range input::-moz-range-track { height: 5px; background: #46543e; border-radius: 2px; }
 .setting-range input::-webkit-slider-thumb {
-  appearance: none; width: 16px; height: 20px; margin-top: -7.5px; border-radius: 3px;
+  -webkit-appearance: none; appearance: none; width: 16px; height: 20px; margin-top: -7.5px; border-radius: 3px;
   border: 1px solid #9dc16a; background: linear-gradient(90deg, var(--phosphor) 42%, #7b9a4a 42% 55%, var(--phosphor) 55%);
 }
 .setting-range input::-moz-range-thumb { width: 16px; height: 20px; border-radius: 3px; border: 1px solid #9dc16a; background: var(--phosphor); }
@@ -173,4 +173,34 @@ button.tower-card:disabled { opacity: .55; cursor: default; }
 @media (forced-colors: active) {
   .field-options label:has(:checked) { outline: 2px solid Highlight; }
   .field-options input, .setting-toggle input { appearance: auto; }
+}
+
+/* The browser never opens a native selection sheet for game choices. */
+.field-select-static { grid-template-columns: auto minmax(0,1fr); cursor: default; }
+.field-select-disabled { opacity: .7; }
+.field-options label > span { min-width: 0; overflow-wrap: anywhere; }
+.field-options input:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+.tower-modules > summary, .formation-controls > summary, .trait-guide > summary {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+  min-height: 40px; padding: 7px 9px; list-style: none;
+  background: var(--steel-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm);
+}
+.tower-modules > summary::-webkit-details-marker,
+.formation-controls > summary::-webkit-details-marker,
+.trait-guide > summary::-webkit-details-marker { display: none; }
+:is(.tower-modules, .formation-controls, .trait-guide) > summary::after {
+  content: ""; flex: none; width: 7px; height: 7px;
+  border: solid var(--phosphor); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg); margin-right: 2px;
+}
+:is(.tower-modules, .formation-controls, .trait-guide)[open] > summary::after { transform: rotate(225deg); }
+.tower-modules .field-options label, .formation-controls .field-options label { display: flex; margin: 0; gap: 8px; }
+.game-confirm-panel { width: min(420px, calc(100vw - 24px)); }
+.edit-name-panel input[type="text"] {
+  -webkit-appearance: none; appearance: none; border-radius: var(--r-sm);
+  background: var(--steel-1); color: var(--ink-0); caret-color: var(--phosphor);
+}
+/* Preserve system high contrast for assistive display settings only. */
+@media (forced-colors: active) {
+  .field-options input, .setting-toggle input { -webkit-appearance: auto; appearance: auto; }
 }

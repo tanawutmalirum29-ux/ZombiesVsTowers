@@ -10,18 +10,24 @@ test.beforeEach(async ({ page }) => {
 test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({ page }) => {
   await page.locator("#deployBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
-  await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
+  await expect(page.locator("#slotPicker, #slotButtons, #quickBuildBtn")).toHaveCount(0);
   await expect(page.locator("#waveThreat")).toBeHidden();
   await expect(page.locator("#waveClock")).toBeHidden();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await page.locator("#towerPopupCloseBtn").click();
   await expect(page.locator("#towerPopup")).toBeHidden();
+  // A keyboard user can activate the corresponding map cell without a
+  // second panel or a hidden clickable region blocking pointer targeting.
+  await page.locator("#fieldSlotKeys button").first().focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#towerPopup")).toBeVisible();
+  await page.locator("#towerPopupCloseBtn").click();
   // Exercise the actual canvas hit test at each viewport's displayed scale.
   const board = page.locator("#game");
   const bounds = await board.boundingBox();
   await board.click({position: { x: bounds.width*60/400, y: bounds.height*640/775 }});
   await page.locator("#towerList button").first().click();
-  const firstSlot = page.locator("#slotButtons button").first();
+  const firstSlot = page.locator("#fieldSlotKeys button").first();
   await expect(firstSlot).toHaveAttribute("data-occupied", "");
   await selectFirstSlot(page);
   await page.locator("#popupUpgradeBtn").click();
@@ -30,7 +36,7 @@ test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#fieldStatus")).toHaveText("กำลังป้องกันฐาน");
-  await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
+  await expect(page.locator("#slotPicker, #slotButtons, #quickBuildBtn")).toHaveCount(0);
   await expect(page.locator("#waveThreat")).toBeVisible();
   await expect(page.locator("#startWaveBtn")).toBeHidden();
   await expect(page.locator("#waveClock")).toBeHidden();
@@ -250,7 +256,7 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await selectSlot(page, 4);
   await page.locator("#deployAirSupply").click();
   await expect(page.locator("#fieldMoney")).toHaveText("120");
-  await expect(page.locator("#slotButtons button").nth(4)).toHaveAccessibleName(/ป้อมยิงเร็ว/);
+  await expect(page.locator("#fieldSlotKeys button").nth(4)).toHaveAccessibleName(/ป้อมยิงเร็ว/);
   await expect(page.locator("#battleAdvisorText")).toBeHidden();
   await page.locator(".field-top [data-action=base]").click();
   await page.locator("#evolveBtn").click();
@@ -527,32 +533,36 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   await page.locator("#closeModuleWorkshop").click();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 0);
-  await page.locator(".tower-modules summary").click();
-  await page.locator('[data-module-slot="attack"]').selectOption("payload");
-  await expect(page.locator(".tower-modules summary")).toContainText("1/2");
+  await page.locator(".tower-modules > summary").click();
+  await expect(page.locator("select")).toHaveCount(0);
+  await page.locator("#module-slot-attack > summary").click();
+  await page.locator('#module-slot-attack input[value="payload"]').check();
+  await expect(page.locator(".tower-modules > summary")).toContainText("1/2");
   await page.locator('[data-mode="bossFirst"]').click();
-  await page.locator(".formation-controls summary").click();
-  await page.locator("[data-move-to]").selectOption("1");
+  await page.locator(".formation-controls > summary").click();
+  await page.locator("#move-tower-to > summary").click();
+  await page.locator('#move-tower-to input[value="1"]').check();
   await page.locator("[data-move-tower]").click();
-  await expect(page.locator(".formation-controls summary")).toContainText("ช่อง 2");
+  await expect(page.locator(".formation-controls > summary")).toContainText("ช่อง 2");
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 1);
   await expect(page.locator('[data-mode="bossFirst"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".tower-modules summary").click();
-  await expect(page.locator('[data-module-slot="attack"]')).toHaveValue("payload");
+  await page.locator(".tower-modules > summary").click();
+  await expect(page.locator('#module-slot-attack input[value="payload"]')).toBeChecked();
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
   await selectSlot(page, 1);
   await expect(page.locator("#popupSellBtn")).toBeDisabled();
-  await page.locator(".tower-modules summary").click();
-  await expect(page.locator('[data-module-slot="attack"]')).toBeDisabled();
+  await page.locator(".tower-modules > summary").click();
+  await expect(page.locator("#module-slot-attack")).toHaveAttribute("aria-disabled", "true");
+  await expect(page.locator("#module-slot-attack input")).toHaveCount(0);
 });
 
 test("campaign survival has no deadline and an all-down defeat retries the same wave", async ({ page }) => {
   await page.locator("#deployBtn").click();
   await page.locator("#starterSquadBtn").click();
-  await expect(page.locator("#slotCount")).toHaveText("3 / 10");
+  await expect(page.locator("#fieldSlotKeys")).toHaveAttribute("aria-label", "ช่องป้อมบนสนาม · 3 / 10");
   await page.locator("#startWaveBtn").click();
   // Keep this survival check on the manual preparation path after defeat.
   await page.locator("#autoPlayBtn").click();

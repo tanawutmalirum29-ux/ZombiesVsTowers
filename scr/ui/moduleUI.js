@@ -3,7 +3,7 @@ import { state } from "../core/state.js";
 import { api } from "../systems/api.js";
 import { playerData } from "../systems/playerData.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
-import { dialogHeader } from "./dialogs.js";
+import { dialogHeader, fieldSelect } from "./dialogs.js";
 import { icon } from "./gameIcons.js";
 import { showToast } from "./toast.js";
 
@@ -14,12 +14,11 @@ export function towerModuleControls(tower) {
   const ready = state.planning || state.wavePrepping;
   const count = Object.keys(tower.modules).length;
   return `<details class="tower-modules"><summary>โมดูลประจำป้อม · ${count}/2</summary>
-    ${Object.entries(slotNames).map(([slot, label]) => `<label>${label}
-      <select data-module-slot="${slot}" ${ready ? "" : "disabled"}>
-        <option value="">ช่องว่าง</option>
-        ${Object.entries(MODULES).filter(([id]) => moduleFits(tower.type, slot, id) && (stock[id] > 0 || tower.modules[slot] === id))
-          .map(([id, mod]) => `<option value="${id}" ${tower.modules[slot] === id ? "selected" : ""}>${mod.name} · ${mod.effect}</option>`).join("")}
-      </select></label>`).join("")}
+    ${Object.entries(slotNames).map(([slot, label]) => fieldSelect(label, "module-slot-" + slot, [
+      { value: "", text: "ช่องว่าง" },
+      ...Object.entries(MODULES).filter(([id]) => moduleFits(tower.type, slot, id) && (stock[id] > 0 || tower.modules[slot] === id))
+        .map(([id, mod]) => ({ value: id, text: mod.name + " · " + mod.effect })),
+    ], { value: tower.modules[slot] || "", disabled: !ready })).join("")}
     ${ready ? "" : "<small>เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ</small>"}
     <button type="button" class="ghost-action" data-module-workshop>เปิดคลังโมดูล</button></details>`;
 }
@@ -30,11 +29,14 @@ export function bindTowerModules(panel, tower, refresh) {
     const controls = panel.querySelector(".tower-modules");
     if (controls) controls.open = true;
   }
-  for (const select of panel.querySelectorAll("[data-module-slot]")) {
-    select.onchange = async () => {
-      select.disabled = true;
+  for (const slot of Object.keys(slotNames)) {
+    const picker = panel.querySelector("#module-slot-" + slot);
+    if (!picker || picker.hasAttribute("aria-disabled")) continue;
+    picker.onchange = async event => {
+      if (!event.target.matches("input[type=radio]") || picker.inert) return;
+      picker.inert = true;
       try {
-        const result = await api.equipModule(tower.slot.index, select.dataset.moduleSlot, select.value || null);
+        const result = await api.equipModule(tower.slot.index, slot, event.target.value || null);
         applyFullGameData(result.state);
         saveGame();
       } catch (error) {

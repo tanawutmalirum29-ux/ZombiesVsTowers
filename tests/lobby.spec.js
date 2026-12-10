@@ -141,9 +141,9 @@ test("a challenge borrows towers only after campaign retreat and confirms early 
   await expect(chooser).toBeHidden();
   await expect(page.locator("#mode")).toHaveText("#0");
   await expect(page.locator("#wave")).toHaveText("25");
-  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#fieldSlotKeys")).toHaveAttribute("aria-label", "ช่องป้อมบนสนาม · 0 / 10");
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await page.locator("#towerList button").first().click();
   await selectFirstSlot(page);
   await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
@@ -176,11 +176,13 @@ test("One Tower allows one owned tower, including a deployed Evo, and reload sta
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await page.locator("#towerList").getByRole("button", { name: /ปืนใหญ่เพชร Evo 1/ }).click();
-  await expect(page.locator("#slotCount")).toHaveText("1 / 1");
-  await expect(page.locator("#quickBuildBtn")).toBeHidden();
-  await expect(page.locator("#slotButtons button:disabled")).toHaveCount(9);
+  await expect(page.locator("#fieldSlotKeys")).toHaveAttribute("aria-label", "ช่องป้อมบนสนาม · 1 / 1");
+  await expect(page.locator("#quickBuildBtn, #slotPicker")).toHaveCount(0);
+  await page.locator("#game").click({ position: await page.locator("#game").evaluate(canvas => ({x: canvas.clientWidth * 130 / 400, y: canvas.clientHeight * 640 / 775})) });
+  await expect(page.locator("#towerPopup")).toBeHidden();
+  await expect(page.locator("#fieldSlotKeys button:disabled")).toHaveCount(9);
   await selectFirstSlot(page);
   await expect(page.locator("#inspectTitle")).toContainText("Evo 1");
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1 /");
@@ -191,7 +193,7 @@ test("One Tower allows one owned tower, including a deployed Evo, and reload sta
   await page.reload();
   await start.click();
   await chooser.getByRole("button", { name: /เล่น One Tower/ }).click();
-  await expect(page.locator("#slotCount")).toHaveText("0 / 1");
+  await expect(page.locator("#fieldSlotKeys")).toHaveAttribute("aria-label", "ช่องป้อมบนสนาม · 0 / 1");
   await expect(page.locator("#wave")).toHaveText("01");
 });
 
@@ -200,7 +202,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await page.locator("#openChallengeBtn").click();
   const chooser = page.getByRole("dialog", { name: "โหมดท้าทาย" });
   await chooser.getByRole("button", { name: /เล่น Speedrun/ }).click();
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await page.locator("#towerList button").first().click();
   await selectFirstSlot(page);
   await expect(page.locator(".upgrade-price .i-challenge-coin")).toBeVisible();
@@ -253,7 +255,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(chooser.getByRole("button", { name: "เล่น One Tower เลเวล 1" })).toBeVisible();
   await chooser.getByRole("button", { name: "เล่น Speedrun เลเวล 13" }).click();
   await expect(page.locator("#wave")).toHaveText("13");
-  await expect(page.locator("#slotCount")).toHaveText("0 / 10");
+  await expect(page.locator("#fieldSlotKeys")).toHaveAttribute("aria-label", "ช่องป้อมบนสนาม · 0 / 10");
 });
 
 test("the arena timer ends Speedrun mid-wave without retreating the campaign", async ({ page }) => {
@@ -267,7 +269,7 @@ test("the arena timer ends Speedrun mid-wave without retreating the campaign", a
   await chooser.getByRole("button", { name: "เล่น Speedrun เลเวล 25" }).click();
   await expect(page.locator("#waveClock")).toBeVisible();
   await expect(page.locator("#time")).toHaveText("45");
-  await page.locator("#quickBuildBtn").click();
+  await selectFirstSlot(page);
   await page.locator("#towerList button").first().click();
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
@@ -394,7 +396,7 @@ test("failed battlefield artwork still allows a playable fallback map", async ({
     return edge[3] === 255 && lane[3] === 255 && edge[0] !== lane[0];
   });
   expect(hasLane).toBe(true);
-  await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+  await expect(page.locator("#fieldSlotKeys button").first()).toBeEnabled();
 });
 
 test("Prestige unlocks the compact 1x/2x field control in campaign and challenges, persisted across reload", async ({ page }) => {
@@ -480,7 +482,7 @@ test("production has no developer controls or diagnostic console even on the old
   await page.locator("#deployBtn").click();
   await expect(page.locator("#battleView")).toBeVisible();
   await expect(page.locator("#battleSpeedBtn")).toBeHidden();
-  await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+  await expect(page.locator("#fieldSlotKeys button").first()).toBeEnabled();
 });
 
 
@@ -519,4 +521,40 @@ test("first entry and reload show the exact upcoming roster, including challenge
   await page.locator("#fieldReturn").click();
   await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#baseView")).toBeVisible();
+});
+
+
+test("restoring a backup uses an in-game confirmation, cancellation leaves the save intact", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    localStorage.setItem("tvz_before_econ_b", JSON.stringify({ ...row, money: 777 }));
+    localStorage.setItem("tvz_before_survival_s2", JSON.stringify({ ...row, money: 888 }));
+  });
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  let nativeDialogs = 0;
+  page.on("dialog", async dialog => { nativeDialogs++; await dialog.dismiss(); });
+  const money = () => page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).money);
+  const original = await money();
+  await page.locator("#deployBtn").click();
+  await page.locator('.field-tools [data-action="settings"]').click();
+  for (const id of ["#restoreBalanceBackup", "#restoreSurvivalBackup"]) {
+    await page.locator(id).click();
+    const dialog = page.getByRole("dialog", { name: "กู้คืนสำเนาเซฟ?" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    await expect(page.locator("#gameActionAccept")).toBeInViewport({ ratio: .99 });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    expect(await money()).toBe(original);
+  }
+  await page.locator("#restoreBalanceBackup").click();
+  await Promise.all([page.waitForEvent("load"), page.locator("#gameActionAccept").click()]);
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  expect(await money()).toBe(777);
+  expect(nativeDialogs).toBe(0);
+  await expect(page.locator("select")).toHaveCount(0);
 });

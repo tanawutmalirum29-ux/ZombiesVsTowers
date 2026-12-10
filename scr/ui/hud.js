@@ -16,9 +16,9 @@ let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
     "towerSurvival","operationalTowers","rebuildingTowers",
-    "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
+    "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
 }
@@ -107,9 +107,7 @@ export function updateUI() {
   }
   const full = state.towers.length >= state.towerLimit;
   const lockedType = session?.allowedTowerType;
-  ui.quickBuildBtn.hidden = !state.planning || full || Boolean(lockedType && !state.towerInventory[lockedType]);
-  write(ui.buildLabel, state.towers.length ? "วางป้อม" : "วางป้อมแรก");
-  write(ui.slotCount, state.towers.length + " / " + state.towerLimit);
+  ui.fieldSlotKeys.setAttribute("aria-label", "ช่องป้อมบนสนาม · " + state.towers.length + " / " + state.towerLimit);
   const prepareAir = !challenge && state.planning && state.wave >= ENEMY_BASE.air_melee.unlockWave && !state.towers.some(t => canAttackAir(t.type));
   const starter = !challenge && state.planning && state.wave === 1 && state.towers.length < 3 && state.towerInventory.normal > 0;
   const attackers = state.towers.filter(t => t.damage > 0 && !t.isHealer);
@@ -147,14 +145,13 @@ export function updateUI() {
   ui.autoPlayBtn.setAttribute("aria-pressed", String(Boolean(state.autoPlay)));
   ui.autoPlayBtn.title = state.autoPlay ? "หยุดเริ่มเวฟต่อไปอัตโนมัติ" : "เล่นเวฟต่อเนื่องโดยแสดงศัตรูก่อนเริ่ม 3 วินาที";
   for (const slot of state.buildSlots) {
-    const button = ui.slotButtons.children[slot.index];
+    const button = ui.fieldSlotKeys.children[slot.index];
     if (!button) continue;
     button.toggleAttribute("data-occupied", slot.occupied);
-    button.disabled = (full || !state.planning) && !slot.occupied;
+    button.disabled = !slot.occupied && (full || !state.planning || Boolean(lockedType && !state.towerInventory[lockedType]));
     const label = "ช่อง " + (slot.index + 1) + (slot.towerRef ? " " + towerName(slot.towerRef.type) : " วางป้อม");
     if (button.getAttribute("aria-label") !== label) {
       button.setAttribute("aria-label", label);
-      button.title = label;
     }
   }
   updateZombieUI();

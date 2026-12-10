@@ -1,58 +1,59 @@
-// scr/ui/inputHandler.js
 import { state } from "../core/state.js";
-import { openTowerInspect } from "./towerPopupUI.js";
-import { openTowerPopup } from "./towerPopupUI.js";
+import { openTowerInspect, openTowerPopup } from "./towerPopupUI.js";
 
 const CLICK_RADIUS = 28;
-const TOWER_HIT_RADIUS = 22;
+const TOWER_HIT_RADIUS = 24;
+
+function openSlot(slot) {
+  if (!slot || !state.inBattle || state.modalOpen) return;
+  state.focusedZombie = null;
+  if (slot.occupied && slot.towerRef) return openTowerInspect(slot.towerRef);
+  state.pendingSlot = slot;
+  openTowerPopup();
+}
 
 export function initInputHandler(canvas) {
+  // These transparent keyboard targets occupy the actual map cells, not a
+  // second toolbar. Pointer input goes directly to the canvas underneath.
+  // Their focus ring is visible only for keyboard navigation.
+  const keys = document.getElementById("fieldSlotKeys");
+  for (const slot of state.buildSlots) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "field-slot-key";
+    button.style.left = (100 * slot.x / canvas.width) + "%";
+    button.style.top = (100 * slot.y / canvas.height) + "%";
+    button.setAttribute("aria-label", "ช่อง " + (slot.index + 1));
+    button.onclick = () => openSlot(state.buildSlots[slot.index]);
+    keys.append(button);
+  }
+
   canvas.addEventListener("click", e => {
+    if (!state.inBattle || state.modalOpen) return;
     const rect = canvas.getBoundingClientRect();
-    // canvas อาจถูกย่อ/ขยายด้วย CSS ให้พอดีจอ (responsive) ทำให้ขนาดที่แสดงผล (rect)
-    // ไม่เท่ากับความละเอียดจริงของ canvas (canvas.width/height) จึงต้องแปลงสัดส่วนกลับ
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const mx = (e.clientX - rect.left) * scaleX;
-    const my = (e.clientY - rect.top) * scaleY;
-
-    const candidates = state.zombies.filter(z => {
-      if (z.hp <= 0 || z.dead) return false;
-      return Math.hypot(mx - z.x, my - z.y) <= CLICK_RADIUS;
-    });
-
-    if (candidates.length > 0) {
+    if (!rect.width || !rect.height) return;
+    const mx = (e.clientX - rect.left) * canvas.width / rect.width;
+    const my = (e.clientY - rect.top) * canvas.height / rect.height;
+    // An explicit tap on a tower's cell always opens that tower, even
+    // when an enemy overlaps the front row. Empty cells are actionable
+    // during preparation; other locations keep the existing zombie focus.
+    const slot = state.buildSlots.find(s => Math.hypot(mx - s.x, my - s.y) <= TOWER_HIT_RADIUS);
+    if (slot && (slot.occupied || state.planning)) {
+      openSlot(slot);
+      return;
+    }
+    const candidates = state.zombies.filter(z => z.hp > 0 && !z.dead &&
+      Math.hypot(mx - z.x, my - z.y) <= CLICK_RADIUS);
+    if (candidates.length) {
       candidates.sort((a, b) => b.y - a.y);
-      if (!state.focusedZombie || !candidates.includes(state.focusedZombie)) {
-        state.focusedZombie = candidates[0];
-      } else {
-        const idx = candidates.indexOf(state.focusedZombie);
-        state.focusedZombie = candidates[(idx + 1) % candidates.length];
-      }
+      const idx = candidates.indexOf(state.focusedZombie);
+      state.focusedZombie = candidates[(idx + 1) % candidates.length];
       return;
     }
-
-    for (const t of state.towers) {
-      if (Math.hypot(mx - t.x, my - t.y) <= TOWER_HIT_RADIUS) {
-        state.focusedZombie = null;
-        openTowerInspect(t);
-        return;
-      }
-    }
-
-    for (const slot of state.buildSlots) {
-      if (!slot.occupied && Math.hypot(mx - slot.x, my - slot.y) <= 24) {
-        state.pendingSlot = slot;
-        state.focusedZombie = null;
-        openTowerPopup();
-        return;
-      }
-    }
-
-    // แตะพื้นที่ว่างเพื่อยกเลิกการเลือกเป้าหมาย ทำให้ผู้เล่นไม่ต้องเปิดเมนูอื่นเพื่อ reset
-    if (state.focusedZombie) {
-      state.focusedZombie = null;
+    if (slot) {
+      openSlot(slot);
       return;
     }
+    state.focusedZombie = null;
   });
 }

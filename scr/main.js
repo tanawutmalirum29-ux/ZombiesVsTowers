@@ -21,7 +21,7 @@ import { openEvolvePage } from "./ui/evolveUI.js";
 import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
 import { openChallengePage } from "./ui/challengeUI.js";
-import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
+import { closeTowerPopup } from "./ui/towerPopupUI.js";
 import { initWaveController, spawnWave, startAutoPlay, cancelAutoPlay, cancelWaveSpawns, failWave, retryWaveResult, refreshPlanningPreview } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
@@ -167,7 +167,6 @@ async function switchView(battle, mission = null) {
   const fieldReturn = document.getElementById("fieldReturn");
   fieldReturn.title = state.challengeSession ? "ออกจากชาเลนจ์" : "กลับฐาน";
   fieldReturn.setAttribute("aria-label", fieldReturn.title);
-  document.getElementById("slotPicker").open = false;
   document.getElementById("appShell").dataset.navigated = "";
   document.body.dataset.view = battle ? "battle" : "base";
   document.getElementById("baseView").hidden = battle;
@@ -178,7 +177,7 @@ async function switchView(battle, mission = null) {
   window.scrollTo(0, 0);
   updateUI();
   const focusTarget = battle
-    ? document.querySelector("#quickBuildBtn:not([hidden])") || document.querySelector("#slotPicker summary")
+    ? document.querySelector("#fieldSlotKeys button:not(:disabled)") || fieldReturn
     : document.getElementById(wasChallenge ? "openChallengeBtn" : "deployBtn");
   focusTarget.focus({ preventScroll: true });
   if (summary) await openChallengePage(enterChallenge, summary);
@@ -241,13 +240,6 @@ function requestFieldExit({ stay = false } = {}) {
   };
 }
 
-function openSlot(slot) {
-  if (slot.occupied && slot.towerRef) return openTowerInspect(slot.towerRef);
-  state.pendingSlot = slot;
-  state.focusedZombie = null;
-  openTowerPopup();
-}
-
 function initControls() {
   const actions = {
     base: () => requestFieldExit(),
@@ -270,19 +262,6 @@ function initControls() {
   help.onclick = e => { if (e.target === help) help.style.display = "none"; };
   document.getElementById("towerPopupCloseBtn").onclick = closeTowerPopup;
   document.getElementById("targetQuickClear").onclick = () => { state.focusedZombie = null; updateUI(); };
-  const slots = document.getElementById("slotButtons");
-  for (const slot of state.buildSlots) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = String(slot.index + 1).padStart(2, "0");
-    button.onclick = () => openSlot(state.buildSlots[slot.index]);
-    slots.append(button);
-  }
-  document.getElementById("quickBuildBtn").onclick = () => {
-    const free = state.buildSlots.find(slot => !slot.occupied);
-    if (free) openSlot(free);
-    else showToast("สนามเต็มแล้ว เลือกป้อมที่ต้องการอัปเกรด");
-  };
   document.getElementById("practiceWaveBtn").onclick = () => {
     if (state.planning && state.towers.length) spawnWave({ practice: true });
   };
@@ -319,7 +298,6 @@ function initControls() {
   };
   document.getElementById("startWaveBtn").onclick = () => {
     if (!state.planning || !state.towers.length) return;
-    document.getElementById("slotPicker").open = false;
     state.lastTime = performance.now();
     startAutoPlay();
     updateUI();

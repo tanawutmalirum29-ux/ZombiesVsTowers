@@ -1,6 +1,7 @@
 // scr/ui/settingsUI.js
 import { api } from "../systems/api.js";
-import { dialogHeader } from "./dialogs.js";
+import { dialogHeader, confirmGameAction } from "./dialogs.js";
+import { showToast } from "./toast.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { resetMechanicTipFlags } from "./mechanicTipUI.js";
 import { syncVolumes, startMusic, stopMusic, playSFX } from "../systems/soundSystem.js";
@@ -51,10 +52,15 @@ export function createSettingsPage() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  document.getElementById("restoreBalanceBackup")?.addEventListener("click", () => {
-    if (!window.confirm("แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อนปรับบาลานซ์ แล้วเล่นต่อด้วยกติกาปัจจุบัน?")) return;
-    api.restoreBalanceBackup();
-    window.location.reload();
+  document.getElementById("restoreBalanceBackup")?.addEventListener("click", async () => {
+    if (!await confirmGameAction({
+      title: "กู้คืนสำเนาเซฟ?", description: "แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อนปรับบาลานซ์ แล้วเล่นต่อด้วยกติกาปัจจุบัน",
+      confirmLabel: "ยืนยันกู้คืนเซฟ",
+    })) return;
+    try {
+      api.restoreBalanceBackup();
+      window.location.reload();
+    } catch (error) { showToast(error.message); }
   });
   document.getElementById("exportSurvivalBackup")?.addEventListener("click", () => {
     const url = URL.createObjectURL(new Blob([api.getSurvivalBackup()], { type: "application/json" }));
@@ -64,10 +70,15 @@ export function createSettingsPage() {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  document.getElementById("restoreSurvivalBackup")?.addEventListener("click", () => {
-    if (!window.confirm("แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อน S2 แล้วเล่นต่อด้วยกติกาปัจจุบัน?")) return;
-    api.restoreSurvivalBackup();
-    window.location.reload();
+  document.getElementById("restoreSurvivalBackup")?.addEventListener("click", async () => {
+    if (!await confirmGameAction({
+      title: "กู้คืนสำเนาเซฟ?", description: "แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อน S2 แล้วเล่นต่อด้วยกติกาปัจจุบัน",
+      confirmLabel: "ยืนยันกู้คืนเซฟ",
+    })) return;
+    try {
+      api.restoreSurvivalBackup();
+      window.location.reload();
+    } catch (error) { showToast(error.message); }
   });
   document.getElementById("closeSettingsBtn").onclick = closeSettings;
   document.getElementById("replayTutorialBtn").onclick = () => {
