@@ -46,6 +46,7 @@ function resetState() {
   state.towers.length = 0;
   state.bullets.length = 0;
   state.zombieProjectiles.length = 0;
+  state.poisonPools.length = 0;
   state.focusedZombie = null;
   state.effects.damage.length = 0;
   state.waveOutcome = null;

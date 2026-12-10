@@ -6,6 +6,8 @@ import { createFrameClock } from "./frameClock.js";
 import { advanceCombatStep, updateProjectiles } from "../systems/combatStep.js";
 export { updateProjectiles };
 import { drawZombiesLayer } from "../systems/zombieRuntime.js";
+import { agePoisonPools } from "../systems/brutePoison.js";
+import { drawPoisonPools, drawPoisonBursts } from "../render/brutePoison.js";
 import { advanceZombieDeaths, drawZombieDeaths } from "../render/zombieDeaths.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
@@ -58,18 +60,20 @@ function drawSlots(ctx) {
 }
 
 // Synchronous initial paint: no wave timers, spawns, or simulation updates.
-export function drawInitialBattlefield(towers = state.towers) {
+export function drawInitialBattlefield(towers = state.towers, effectLead = 0) {
   const { canvas, ctx } = canvasRef;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
   try {
     drawMapTheme();
     drawSlots(ctx);
+    drawPoisonPools(ctx, state.poisonPools, effectLead);
     for (const tower of towers) tower.draw(ctx);
     if (!state.planning) {
       drawZombiesLayer();
       for (const projectile of [...state.bullets, ...state.zombieProjectiles]) projectile.draw(ctx);
     }
+    drawPoisonBursts(ctx, state.poisonPools, effectLead);
   } finally {
     ctx.restore();
   }
@@ -100,7 +104,7 @@ function playFinalCollapse() {
       poses.forEach((pose, i) => {
         if (remaining[i]) pose.destroyAnim = Math.max(0, remaining[i] - elapsed);
       });
-      drawInitialBattlefield(poses);
+      drawInitialBattlefield(poses, elapsed);
       if (elapsed >= duration) finish();
       else request = requestAnimationFrame(draw);
     };
@@ -176,10 +180,11 @@ function frame() {
   advanceAutoPlay(elapsed);
   const { canvas, ctx } = canvasRef;
   const dt = advanceBattleSimulation(elapsed);
-  // The final kill settles the wave immediately. Its visual tail can finish
-  // on the field during the reward/briefing without ticking combat again.
+  // Visual tails can finish during the briefing without applying combat damage.
   if (!dt && (state.planning || state.waveOutcome === "clear")) {
-    advanceZombieDeaths(state.effects.zombieDeaths, Math.min(elapsed, .1) * getBattleSpeed());
+    const visualDt = Math.min(elapsed, .1) * getBattleSpeed();
+    advanceZombieDeaths(state.effects.zombieDeaths, visualDt);
+    agePoisonPools(state.poisonPools, visualDt);
   }
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.save();
@@ -187,6 +192,7 @@ function frame() {
   if (shake > 0) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawMapTheme();
   drawSlots(ctx);
+  drawPoisonPools(ctx, state.poisonPools);
   for (const tower of state.towers) {
     tower.draw(ctx);
   }
@@ -194,6 +200,7 @@ function frame() {
     updateVFX(dt);
     updateBlood(dt, ctx);
     drawZombiesLayer();
+    drawPoisonBursts(ctx, state.poisonPools);
     updateDamagePopups(dt);
     drawDamagePopups(ctx);
     for (const group of [state.zombieProjectiles, state.bullets]) {
@@ -203,6 +210,7 @@ function frame() {
   } else {
     drawZombieDeaths(ctx, state.effects.zombieDeaths, false);
     drawZombieDeaths(ctx, state.effects.zombieDeaths, true);
+    drawPoisonBursts(ctx, state.poisonPools);
   }
   ctx.restore();
   if (time >= nextHudUpdate) {

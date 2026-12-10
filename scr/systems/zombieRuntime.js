@@ -6,6 +6,8 @@ import { updateUI } from "../ui/hud.js";
 import { spawnDamage } from "./damageSystem.js";
 import { showFieldLoot } from "../ui/fieldLoot.js";
 import { api } from "./api.js";
+import { burstBrute } from "./brutePoison.js";
+import { allTowersDown } from "./survival.js";
 import { playSFX } from "./soundSystem.js";
 import { spawnDeathBurst } from "./vfxSystem.js";
 import { addZombieDeath, drawZombieDeaths } from "../render/zombieDeaths.js";
@@ -59,6 +61,7 @@ export function drawZombiesLayer() {
 
 export function resolveZombieDeaths() {
   let changed = false;
+  const issuedKills = [];
   for (let i = state.zombies.length - 1; i >= 0; i--) {
     const z = state.zombies[i];
     if (!z.dead && z.hp > 0) continue;
@@ -67,15 +70,22 @@ export function resolveZombieDeaths() {
     if (z.dead) continue;
     z.dead = true;
     const type = zombieTypeOf(z);
-    addZombieDeath(state.effects.zombieDeaths, z, type, equippedZombieSkin(type));
-    playSFX(z.isBoss ? "bossFall" : "death");
-    spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
+    const skin = equippedZombieSkin(type);
+    if (type === "brute_ground") {
+      burstBrute(z, skin);
+    } else {
+      addZombieDeath(state.effects.zombieDeaths, z, type, skin);
+      playSFX(z.isBoss ? "bossFall" : "death");
+      spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
+    }
     // Only an enemy issued by the current wave is eligible for kill credit.
     // Art previews and unregistered instances have no economy side effects.
-    if (Number.isInteger(z.groupIndex) && z.groupIndex >= 0) {
-      state.totalZombiesKilled++;
-      creditRealKill(z);
-    }
+    if (Number.isInteger(z.groupIndex) && z.groupIndex >= 0) issuedKills.push(z);
+  }
+  // Resolve every death burst in this tick before granting any kill credit.
+  if (issuedKills.length && !allTowersDown(state.towers)) {
+    state.totalZombiesKilled += issuedKills.length;
+    for (const z of issuedKills) creditRealKill(z);
   }
   if (changed) updateUI();
 }
