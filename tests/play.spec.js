@@ -178,6 +178,7 @@ test("inspect tower blueprints, collect the daily reward and open auxiliary scre
   await page.locator("#editNameBtn").click();
   await page.locator("#playerNameInput").fill("Night Watch");
   await page.locator("#saveProfileBtn").click();
+  await expect(page.locator("#profileNameDisplay")).toHaveText("Night Watch");
   await page.reload();
   await page.locator(".base-footer [data-action=profile]").click();
   await expect(page.locator("#profileNameDisplay")).toHaveText("Night Watch");

@@ -64,6 +64,12 @@
 .practice-prints img { border-radius:2px; }
 #waveRewards { max-height:6rem; overflow:auto; overscroll-behavior:contain; }
 
+/* Keep two reward rows inside the fixed phone HUD without moving the board. */
+@media (max-width: 699px) and (orientation: portrait), (max-width: 479px) {
+  #waveRewards .print-pickup { font-size: 11px; line-height: 1; }
+  #waveRewards .print-pickup img { box-sizing: border-box; width: 15px; height: 15px; }
+}
+
 .tower-research { padding:.5rem 0; border-block:1px solid var(--line); }
 .tower-research small { display:block; }
 .tower-research button { margin:.35rem 0; }

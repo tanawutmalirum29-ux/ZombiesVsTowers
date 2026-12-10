@@ -211,6 +211,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await page.locator("#popupCloseBtn").click();
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
+  await expect(page.locator("#waveThreat")).toBeVisible();
   await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { completeWaveOnServer, spawnWave, cancelAutoPlay } = await import("/scr/systems/waveController.js");
