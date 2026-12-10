@@ -857,7 +857,10 @@ test("wave enemy cards show the actual wave stats and update on the next wave", 
   await page.reload();
   await page.locator("#deployBtn").click();
   const board = page.locator("#game");
+  await expect(board).toBeVisible();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
   const initial = await board.boundingBox();
+  expect(initial).not.toBeNull();
   const card = key => page.locator(`#wavePreviewList button[data-enemy="${key}"]`);
   const dialog = page.locator("#waveEnemyDetails");
   async function checkStats(key, wave) {
@@ -903,5 +906,7 @@ test("wave enemy cards show the actual wave stats and update on the next wave", 
   });
   const next = await checkStats("ground_melee", 75);
   expect(next.hp).not.toBe(walker.hp);
-  expect(next.damage).not.toBe(walker.damage);
+  expect(next.speed).not.toBe(walker.speed);
+  // Both damage values are individually checked against the actual roster
+  // above. Adjacent waves can legitimately display the same rounded damage.
 });
