@@ -1,33 +1,39 @@
 import { test, expect } from "@playwright/test";
 
-test("every zombie and equipped skin draws 20 distinct death cels, mirrored and on the correct layer", async ({ page }) => {
+test("every zombie and equipped skin draws the complete death clip, mirrored and on the correct layer", async ({ page }) => {
+  test.slow();
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
   const issues = await page.evaluate(async () => {
     const { ENEMY_BASE } = await import("/scr/data/waveConfig.js");
-    const { DEATH_CLIPS, DEATH_FRAMES, DEATH_TILE, DEATH_COLUMNS, addZombieDeath, drawZombieDeaths, zombieDeathSheet } =
+    const { DEATH_TILE, addZombieDeath, drawZombieDeaths, zombieDeathSheet } =
       await import("/scr/render/zombieDeaths.js");
+    const { HAS_DEATH_48 } = await import("/scr/render/zombieDeathAssets.js");
     const problems = [];
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 96;
     const ctx = canvas.getContext("2d");
     const draw = ctx.drawImage.bind(ctx);
-    let crop, mirrored;
+    let crop, mirrored, columns;
     ctx.drawImage = (image, sx, sy, ...rest) => {
-      crop = sy / DEATH_TILE * DEATH_COLUMNS + sx / DEATH_TILE;
+      crop = sy / DEATH_TILE * columns + sx / DEATH_TILE;
       mirrored = ctx.getTransform().a < 0;
       draw(image, sx, sy, ...rest);
     };
     for (const [type, enemy] of Object.entries(ENEMY_BASE)) for (const skin of ["default", "Songkran"]) {
-      const clip = DEATH_CLIPS[type], sheet = zombieDeathSheet(type, skin);
+      const sheet = zombieDeathSheet(type, skin);
       await sheet.ready;
-      if (!clip || sheet.image?.width !== DEATH_COLUMNS * DEATH_TILE || sheet.image.height !== 4 * DEATH_TILE) {
+      const clip = sheet.clip;
+      columns = clip.columns;
+      if (!clip || clip.frames !== (HAS_DEATH_48 ? 48 : 20) ||
+        sheet.image?.width !== clip.columns * DEATH_TILE ||
+        sheet.image.height !== Math.ceil(clip.frames/clip.columns) * DEATH_TILE) {
         problems.push(type + "/" + skin); continue;
       }
       const list = [];
       addZombieDeath(list, { x: 47, y: 42, moveType: enemy.type, aimAngle: Math.PI }, type, skin);
       const pictures = new Set();
-      for (let f = 0; f < DEATH_FRAMES; f++) {
+      for (let f = 0; f < clip.frames; f++) {
         list[0].age = (f + .1) / clip.fps;
         const airborne = enemy.type === "air" && f < clip.contact;
         ctx.clearRect(0, 0, 96, 96);
@@ -38,7 +44,9 @@ test("every zombie and equipped skin draws 20 distinct death cels, mirrored and 
         if (crop !== f || !mirrored) problems.push([type, skin, f, "wrong cel or facing"]);
         pictures.add(canvas.toDataURL());
       }
-      if (pictures.size !== 20) problems.push([type,skin,pictures.size]);
+      // The native bake checks every pre-contact cel. At reduced display
+      // size a few final subpixel settling frames may look identical.
+      if (pictures.size < (HAS_DEATH_48 ? 40 : 20)) problems.push([type,skin,pictures.size]);
     }
     return problems;
   });
@@ -80,4 +88,30 @@ test("the last kill earns credit once and finishes falling during the briefing",
   const { credits, revived } = await page.evaluate(() => window.deathReport);
   expect(credits).toBe(1);
   expect(revived).toBe(false);
+});
+
+
+test("missing extended sheet falls back to the legacy atlas without switching a playing clip", async ({ page }) => {
+  await page.route("**/assets/art/zombie-deaths-48f/**", route => route.abort());
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const { zombieDeathSheet, addZombieDeath, advanceZombieDeaths, zombieDeathClip } =
+      await import("/scr/render/zombieDeaths.js");
+    const sheet = zombieDeathSheet("boss_air", "default");
+    const list = [];
+    addZombieDeath(list, { x: 40, y: 40, moveType: "air" }, "boss_air", "default");
+    const early = list[0].clip;
+    await sheet.ready;
+    const locked = list[0].clip === early;
+    addZombieDeath(list, { x: 40, y: 40, moveType: "air" }, "boss_air", "default");
+    const frames = list[1].clip.frames;
+    const loaded = !!list[1].image;
+    advanceZombieDeaths(list, 3);
+    const timing = Object.keys((await import("/scr/render/zombieMotion.js")).ZOMBIE_ART).every(type => {
+      const clip = zombieDeathClip(type, true);
+      return clip.contact === 30 && clip.frames / clip.fps + .22 < 3;
+    });
+    return { frames, loaded, locked, cleared: !list.length, timing };
+  });
+  expect(result).toEqual({ frames: 20, loaded: true, locked: true, cleared: true, timing: true });
 });

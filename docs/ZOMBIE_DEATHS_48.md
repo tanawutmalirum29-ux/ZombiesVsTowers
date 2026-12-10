@@ -1,0 +1,5 @@
+# Zombie death animation v2 (48 cels)
+
+The existing 20-cel atlas is retained for compatibility. The extended bake uses the actual neutral, flight and painted landing art; it adds continuous recoil / acceleration, weighted knee collapse, independent wing fold and rotor spin-down, a gradual transition to the landing silhouette, contact compression, rebound, skid, dust, sparks, droplets and motor smoke. It writes 28 WebP atlases (8×6, 176×176 per cell, contact at frame 30), plus the generated availability flag. It validates nonempty cels and distinct falling frames. No gameplay, reward, HP, timer, save or autoplay code changes.
+
+To bake: `npm ci`, `npx playwright install chromium`, `node devtools/bake-zombie-deaths.mjs`. Commit all 28 generated WebP files and `scr/render/zombieDeathAssets.js` together. Run `npm test`, `npm run build`, and `npm run test:e2e` (Chromium and WebKit) before merging. No 48-cel claim is valid until the generated flag is true and the files are present. Existing assets remain valid when the new format is not published or fails to decode.

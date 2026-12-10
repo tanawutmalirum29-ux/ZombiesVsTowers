@@ -1,9 +1,9 @@
-// Bake one 20-cel sheet per model and costume. The drawn landing keys live in
+// Bake one 48-cel sheet per model and costume. The drawn landing keys live in
 // devtools/art. The first pose and all moving limbs come from the gameplay art.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { ZOMBIE_ART, SOURCE_TILE, POSE_TILE, POSE_COLUMNS, POSES } from "../scr/render/zombieMotion.js";
-import { DEATH_TILE, DEATH_FRAMES, DEATH_COLUMNS, DEATH_CLIPS } from "../scr/render/zombieDeaths.js";
+import { DEATH_TILE, DEATH_FRAMES_48 as DEATH_FRAMES, DEATH_COLUMNS_48 as DEATH_COLUMNS, DEATH_CLIPS_48 as DEATH_CLIPS } from "../scr/render/zombieDeaths.js";
 import { drawSpriteMesh } from "./sprite-mesh.mjs";
 
 const artDir = new URL("../assets/art/", import.meta.url);
@@ -76,8 +76,19 @@ function bake({ type, art, rig, contact, wet, native, tile, count, columns, moti
   function pose(f) {
     const t = clamp(f/contact), h = Math.sin(t*Math.PI);
     const [recoil, stumble, landing] = rig.angles;
-    const degrees = t < .22 ? mix(0,recoil,smooth(t/.22)) : t < .60 ?
-      mix(recoil,stumble,smooth((t-.22)/.38)) : mix(stumble,landing,smooth((t-.60)/.40));
+    // Continuous velocity through the stumble: do not hold the same
+    // silhouette at each key. Recoil is a brief reversal, then gravity wins.
+    const hermite = (a,b,va,vb,u) => {
+      const u2=u*u,u3=u2*u;
+      return (2*u3-3*u2+1)*a+(u3-2*u2+u)*va+(-2*u3+3*u2)*b+(u3-u2)*vb;
+    };
+    const quick = type === "swarm_fast" || type === "air_swarm";
+    const turn = quick ? .12 : rig.weight > 1.1 ? .22 : .17;
+    const pivot = quick ? .43 : rig.weight > 1.1 ? .63 : .53;
+    const tangent = (landing-recoil)*.8;
+    const degrees = t < turn ? hermite(0,recoil,recoil*.5,0,t/turn) : t < pivot ?
+      hermite(recoil,stumble,0,tangent*(pivot-turn),(t-turn)/(pivot-turn)) :
+      hermite(stumble,landing,tangent*(1-pivot),(landing-stumble)*.68,(t-pivot)/(1-pivot));
     const a = degrees*Math.PI/180, cos = Math.cos(a), sin = Math.sin(a);
     function project(x, y) {
       let px = x-half, py = y-half;
@@ -95,11 +106,15 @@ function bake({ type, art, rig, contact, wet, native, tile, count, columns, moti
         }
       } else {
         const torso = smooth((85-y)/30), feet = smooth((y-65)/24);
-        const droop = rig.knees * (.77*h + .22*t);
+        // Heavy units buckle before rolling; runners throw their weight
+        // forward and their trailing boot/arm catches up during the skid.
+        const collapse = rig.weight > 1.1 ? smooth(t/.55)*Math.cos(t*Math.PI*.42) : h;
+        const droop = rig.knees * (.77*collapse + .22*t);
         py += torso*droop;
         px += side*torso*(5*h + 4*t);
         // Boots lag the collapsing hips, hands swing out, and the head tucks.
-        px -= side*feet*(type === "swarm_fast" ? 15 : 6)*h;
+        px -= side*feet*(type === "swarm_fast" ? 19 : 6)*h;
+        py -= feet * (type === "swarm_fast" ? 10 : 3) * Math.sin(t*tau) * h;
         const arm = smooth((Math.abs(x-half)-16)/17)*smooth((y-35)/20);
         px += Math.sign(x-half)*arm*h*(rig.weight<1?10:6);
         py -= arm*h*(type === "ground_lightning" ? 18 : 8);
@@ -128,21 +143,26 @@ function bake({ type, art, rig, contact, wet, native, tile, count, columns, moti
     cel.strokeStyle=wet?"#dcffff":"#f6e4ff";cel.lineWidth=.9;cel.stroke();cel.restore();
   }
   function impact(x,y,f) {
-    const age=f-contact;
+    // A longer contact phase gives the fragments / droplets time to
+    // travel and fall instead of copying a mostly motionless tail.
+    const age=(f-contact)*.52;
     if(age<0)return;
     const strength=rig.weight;
     const debris=machine||rig.effect==="metal";
-    const amount=debris?10:8;
+    const amount=debris?14:rig.weight>1.2?14:rig.effect==="skid"?12:8;
     for(let i=0;i<amount;i++){
-      const life=5+i%5, t=age/life;
+      const life=6+i%5, t=age/life;
       if(t>=1)continue;
-      const dir=i%2?1:-1, travel=(8+(i*7+row)%16)*strength;
+      const dir=rig.effect==="skid" ? (i%4===0?side:-side) : i%2?1:-1;
+      const travel=(8+(i*7+row)%16)*Math.min(1.28,strength);
       const px=x+dir*(10+(i*3)%12+travel*t), py=y-1-4*t*(1-t)*(6+(i*5)%16)*strength;
       cel.save();cel.globalAlpha=(1-t)*.86;cel.translate(px,py);cel.rotate(dir*(.4+2.3*t));
       if(wet){
         cel.fillStyle=i%5===0?"#ef88a7":"#55bcc7";
         cel.beginPath();cel.ellipse(0,0,1.65,3.2,0,0,tau);cel.fill();
         cel.fillStyle="#bcf4eb";cel.fillRect(-.8,-1.7,1.3,1);
+      }else if(rig.effect==="wing" && i%3===0){
+        cel.fillStyle="#a78b66";cel.beginPath();cel.ellipse(0,0,2.6,.85,0,0,tau);cel.fill();
       }else if(debris){
         cel.fillStyle=i%3?"#9e8866":"#eab15f";cel.fillRect(-2,-1,3,2);cel.fillStyle="#d8bd8c";cel.fillRect(-2,-1,2,.8);
       }else{
@@ -151,37 +171,49 @@ function bake({ type, art, rig, contact, wet, native, tile, count, columns, moti
       }
       cel.restore();
     }
-    if(rig.effect==="arc" && age<4)bolt([[x-12,y-6],[x-5,y-10+age],[x-2,y-5],[x+3,y-11],[x+8,y-8]],(4-age)/5);
+    if(rig.effect==="arc" && age<6)bolt([[x-12,y-6],[x-5,y-10+age],[x-2,y-5],[x+3,y-11],[x+8,y-8]],(6-age)/7);
+    if(rig.effect==="engine" && age<9){
+      cel.save();cel.globalAlpha=(1-age/9)*.35;cel.fillStyle=wet?"#73d4d9":"#79736b";
+      for(let i=0;i<3;i++){cel.beginPath();cel.arc(x+(i-1)*12+side*age*.8,y-8-age*(2+i*.4),2+age*.36,0,tau);cel.fill();}
+      cel.restore();
+    }
   }
   for(let f=0;f<count;f++){
     const t=clamp(f/contact), age=f-contact;
-    const landingKey = f >= contact-1;
-    const slide=rig.slide*(.87*smooth(t)+.13*smooth(age/5));
+    // Blend silhouettes over the final four pre-impact cels, rather than
+    // snapping from an upright mesh to a flat painted corpse in one frame.
+    const blend=smooth((f-(contact-5))/5);
+    const after=Math.max(0,age)*.52;
+    const skid=rig.effect==="skid";
+    const slide=rig.slide*(.87*smooth(t)+.13*smooth(after/(skid?7:4)));
     const cx=half+slide;
     cel.clearRect(0,0,tile,tile);cel.save();cel.translate(pad,pad);
     shadow(cx,floor+1,mix(air?11:19,33* Math.min(1.18,.85+rig.weight*.15),smooth(t)),mix(3.5,5.3,t),mix(air?.28:.43,.53,t));
-    if(!landingKey){
+    if(blend<1){
       const transform=pose(f);
+      cel.save();cel.globalAlpha=1-blend;
       window.drawSpriteMesh(deformed, machine?rotorTexture(f):original, transform, native, tile);
       cel.drawImage(deformed.canvas,-pad,-pad);
       if(rig.effect==="arc" && f>0 && f<contact-3 && f%4!==0){
         const a=transform(23,20),b=transform(65,21),mid=(a[0]+b[0])/2;
         bolt([a,[mid-8,(a[1]+b[1])/2-5],[mid,(a[1]+b[1])/2+2],[mid+5,(a[1]+b[1])/2-4],b],(1-t)*.83);
       }
+      cel.restore();
     }
-    if(landingKey){
+    if(blend>0){
       // Change silhouette on contact like a drawn impact cel. The preceding
       // key is still in the air; squash and the small rebound follow it.
-      const after=Math.max(0,age), bounce=Math.sin(after*1.07)*Math.exp(-after*.48);
-      const compression = age < 0 ? 0 : Math.exp(-after*.95);
-      const lift = age < 0 ? (air ? 8 : 4) : Math.max(0,bounce)*2.8*rig.weight;
-      cel.save();cel.translate(cx,floor-lift);
-      cel.rotate(side*(age < 0 ? -.12 : bounce*.040));
-      cel.scale(age < 0 ? .95 : 1+.05*compression+.023*bounce, age < 0 ? 1.09 : 1-.13*compression-.065*bounce);
+      const bounce=Math.sin(after*(rig.weight>1.1?.94:1.28))*Math.exp(-after*.36);
+      const compression = age < 0 ? 0 : Math.exp(-after*.80);
+      const lift = age < 0 ? (air ? 12 : 5)*(1-blend) : Math.max(0,bounce)*3.6/Math.sqrt(rig.weight);
+      cel.save();cel.globalAlpha=blend;cel.translate(cx,floor-lift);
+      cel.rotate(side*(age < 0 ? -.18*(1-blend) : bounce*.06));
+      cel.scale(age < 0 ? mix(.93,1,blend) : 1+.07*compression+.025*bounce,
+        age < 0 ? mix(1.10,1,blend) : 1-.16*compression-.07*bounce);
       // The loose wing tips, boots and barrel settle a beat after the torso.
       for(let x=0;x<112;x+=2){
         const edge=(x-56)/56;
-        const ripple=Math.sin(after*.86+edge*2.4)*Math.exp(-after*.39)*edge*edge*2.8*rig.weight;
+        const ripple=Math.sin(after*.98+edge*2.4)*Math.exp(-after*.31)*edge*edge*(air?3.8:2.8)*Math.sqrt(rig.weight);
         cel.drawImage(keys, row%4*112+x,Math.floor(row/4)*80,2,80,x-56,-72+ripple,2,80);
       }
       cel.restore();
@@ -189,7 +221,25 @@ function bake({ type, art, rig, contact, wet, native, tile, count, columns, moti
     impact(cx,floor,f);cel.restore();
     atlas.drawImage(cel.canvas,f%columns*tile,Math.floor(f/columns)*tile);
   }
-  return atlas.canvas.toDataURL("image/webp", .87).split(",")[1];
+  // Validate the actual new cels before encoding. No blank cells and
+  // no repeated-frame padding during the entire falling phase.
+  const signatures=new Set(), falling=new Set();
+  for(let f=0;f<count;f++){
+    const data=atlas.getImageData(f%columns*tile,Math.floor(f/columns)*tile,tile,tile).data;
+    let hash=2166136261, visible=0;
+    for(let i=0;i<data.length;i+=4){
+      if(data[i+3]) visible++;
+      hash=Math.imul(hash^data[i],16777619);
+      hash=Math.imul(hash^data[i+1],16777619);
+      hash=Math.imul(hash^data[i+2],16777619);
+      hash=Math.imul(hash^data[i+3],16777619);
+    }
+    if(visible<100)throw Error(type+" blank cel "+f);
+    signatures.add(hash>>>0);
+    if(f<=contact)falling.add(hash>>>0);
+  }
+  if(falling.size!==contact+1 || signatures.size<44)throw Error(type+" repeated cels "+signatures.size);
+  return atlas.canvas.toDataURL("image/webp", .92).split(",")[1];
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -203,7 +253,7 @@ try {
     await page.evaluate(async sources=>{
       window.deathSources=await Promise.all(sources.map(async link=>{const img=new Image();img.src=link;await img.decode();return img;}));
     },sources);
-    const dest=new URL("zombie-deaths/"+skin+"/",artDir);await mkdir(dest,{recursive:true});
+    const dest=new URL("zombie-deaths-48f/"+skin+"/",artDir);await mkdir(dest,{recursive:true});
     for(const [type, model] of Object.entries(ZOMBIE_ART)){
       const data=await page.evaluate(bake,{ type, art:model, rig:rigs[type], contact:DEATH_CLIPS[type].contact, wet:skin==="Songkran",
         native:SOURCE_TILE,tile:DEATH_TILE,count:DEATH_FRAMES,columns:DEATH_COLUMNS,motionTile:POSE_TILE,motionColumns:POSE_COLUMNS,stride:POSES });
@@ -211,4 +261,6 @@ try {
     }
     console.log("Baked",skin);
   }
+  await writeFile(new URL("../scr/render/zombieDeathAssets.js", import.meta.url),
+    "// Generated only after all 28 extended atlases have baked successfully.\nexport const HAS_DEATH_48 = true;\n");
 } finally { await browser.close(); }
