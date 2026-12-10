@@ -41,6 +41,7 @@ async function creditRealKill(z) {
     savePlayerData();
   }
 
+  if (result.rewardDiamonds || result.blueprint) playSFX("loot");
   showFieldLoot(z.x, z.y, result.rewardMoney, result.rewardDiamonds, result.blueprint);
   if (result.rewardExp) spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
@@ -67,7 +68,7 @@ export function resolveZombieDeaths() {
     z.dead = true;
     const type = zombieTypeOf(z);
     addZombieDeath(state.effects.zombieDeaths, z, type, equippedZombieSkin(type));
-    playSFX(z.isBoss ? "boss" : "death");
+    playSFX(z.isBoss ? "bossFall" : "death");
     spawnDeathBurst(z.x, z.y, z.defeatColor ?? (z.isBoss ? "#ffb000" : "#d84a4a"), !!z.isBoss);
     // Only an enemy issued by the current wave is eligible for kill credit.
     // Art previews and unregistered instances have no economy side effects.

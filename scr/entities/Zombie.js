@@ -3,10 +3,13 @@ import { state, makeMapConfig } from "../core/state.js";
 import { equippedZombieSkin, renderZombie, zombieTypeOf } from "../render/zombieSkins/index.js";
 import { ZOMBIE_ART } from "../render/zombieMotion.js";
 import { getZombieAttackClip, zombieAttackSockets } from "../render/zombieAttacks.js";
-import { spawnImpact } from "../systems/vfxSystem.js";
+import { addScreenShake, spawnImpact } from "../systems/vfxSystem.js";
 import { destroyTower, hitTower } from "./Tower.js";
 import { ZombieBullet, ZombieLightning } from "./ZombieProjectiles.js";
-import { zombieAttackProfile } from "../data/zombieCombat.js";
+import { isOperational } from "../systems/survival.js";
+import { playSFX } from "../systems/soundSystem.js";
+import { drawRoarRadius } from "../render/bossRoar.js";
+import { BOSS_ROAR, ROAR_END, zombieAttackProfile } from "../data/zombieCombat.js";
 
 let mapConfig = null;
 export function setZombieMapConfig(canvas) {
@@ -51,6 +54,8 @@ export class Zombie {
     this.attackDamage = damage;
     this.reward = reward;
     this.bossPhase = 1;
+    this.roar = null;
+    this.roarCooldown = isBoss ? BOSS_ROAR.firstDelay : 0;
 
     this.attackMode = attackMode;
     // v2 หมายเหตุ: ของเดิม lightning ระยะ 280 แต่ป้อมแรงสุด (aimRange = range*1.25) ในเกมได้แค่ pomegranate_storm
@@ -118,6 +123,7 @@ export class Zombie {
   update(dt) {
     if (this.dead || this.hp <= 0) {
       this.attackAnimation = null;
+      this.roar = null;
       return;
     }
     this.attackTimer = Math.max(0, this.attackTimer - dt);
@@ -228,6 +234,14 @@ export class Zombie {
       this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.regenPercent * dt);
     }
 
+    if (this.isBoss) {
+      if (this.roar) {
+        this.advanceRoar(dt);
+        return;
+      }
+      this.roarCooldown = Math.max(0, this.roarCooldown - dt);
+    }
+
     if (this.attackAnimation) {
       // Keep the committed pose and sockets planted through windup and recovery.
       this.vx = 0;
@@ -292,6 +306,13 @@ export class Zombie {
     const dist = Math.hypot(dx, dy);
     this.aimAngle = Math.atan2(dy, dx);
 
+    if (this.isBoss && this.roarCooldown <= 1e-9 && dist <= BOSS_ROAR.engageRange) {
+      this.roar = { elapsed: 0, pulses: 0, damage: this.attackDamage * BOSS_ROAR.damageFactor };
+      this.vx = this.vy = 0;
+      playSFX("inhale");
+      return;
+    }
+
     const approachBuffer = 6;
     if (dist > this.stopRange + approachBuffer) {
       const targetVx = (dx / dist) * this.speed;
@@ -315,8 +336,30 @@ export class Zombie {
     this.startAttack();
   }
 
+  advanceRoar(dt) {
+    const roar = this.roar;
+    roar.elapsed += dt;
+    // Consume each beat exactly once, even when an update crosses several beats.
+    while (roar.pulses < BOSS_ROAR.pulses &&
+           roar.elapsed + 1e-9 >= BOSS_ROAR.windup + roar.pulses * BOSS_ROAR.interval) {
+      roar.pulses++;
+      playSFX("roar");
+      addScreenShake(.65);
+      for (const tower of state.towers) {
+        if (!isOperational(tower) || Math.hypot(tower.x - this.x, tower.y - this.y) > BOSS_ROAR.radius) continue;
+        hitTower(tower, roar.damage, false);
+        if (tower.hp <= 0) destroyTower(tower);
+      }
+    }
+    if (roar.elapsed + 1e-9 >= ROAR_END) {
+      this.roar = null;
+      this.roarCooldown = BOSS_ROAR.cooldown;
+    }
+  }
+
   draw(ctx) {
     if (this.hp <= 0) return;
+    if (this.roar) drawRoarRadius(ctx, this);
     renderZombie(ctx, this);
 
     if (this.electricTime > 0) {

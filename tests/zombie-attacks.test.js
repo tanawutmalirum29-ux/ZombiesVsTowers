@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, beforeEach, describe, test } from "node:test";
+import { BOSS_ROAR, ROAR_END } from "../scr/data/zombieCombat.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { state } from "../scr/core/state.js";
 import { Zombie, setZombieMapConfig } from "../scr/entities/Zombie.js";
@@ -133,6 +134,68 @@ describe("manifest-driven zombie attacks", () => {
       });
     }
   }
+
+  for (const type of ["boss_ground", "boss_air"]) {
+    test(`${type} warns, pulses all live towers in radius four times, and recharges`, () => {
+      const { zombie, target, clip } = encounter(type);
+      target.respawnProgress = 1;
+      const edge = { ...target, x: zombie.x - BOSS_ROAR.radius, y: zombie.y };
+      const outside = { ...edge, y: zombie.y + 1 };
+      const building = { ...target, respawnProgress: .5 };
+      state.towers.push(edge, outside, building);
+      zombie.roarCooldown = 0;
+      zombie.update(20 / clip.fps);
+      assert.ok(zombie.roar, "a finished swing can hand over to the charged ultimate");
+      assert.equal(zombie.attackAnimation, null);
+      const hpAfterSwing = target.hp;
+      const pulseDamage = DAMAGE * BOSS_ROAR.damageFactor;
+      const origin = [zombie.x, zombie.y];
+      zombie.update(BOSS_ROAR.windup - .0001);
+      assert.deepEqual([target.hp, edge.hp], [hpAfterSwing, HEALTH]);
+      zombie.update(.0001);
+      close(target.hp, hpAfterSwing - pulseDamage);
+      close(edge.hp, HEALTH - pulseDamage);
+      edge.barrier = { remaining: pulseDamage, capacity: pulseDamage };
+      const fragile = { ...target, hp: 1 };
+      state.towers.push(fragile);
+      state.waveTowerDeaths = 0;
+      for (let n = 2; n <= 4; n++) {
+        zombie.update(BOSS_ROAR.interval - .0001);
+        assert.equal(zombie.roar.pulses, n - 1);
+        zombie.update(.0001);
+        assert.equal(zombie.roar.pulses, n);
+        close(target.hp, hpAfterSwing - n * pulseDamage);
+        close(edge.hp, HEALTH - (n - 1) * pulseDamage);
+      }
+      assert.equal(fragile.destroying, true);
+      assert.equal(state.waveTowerDeaths, 1);
+      assert.deepEqual([outside.hp, building.hp], [HEALTH, HEALTH]);
+      assert.deepEqual([zombie.x, zombie.y], origin);
+      zombie.update(ROAR_END - zombie.roar.elapsed);
+      assert.equal(zombie.roar, null);
+      for (let n = 0; n < (BOSS_ROAR.cooldown - .5) * 60; n++) {
+        zombie.update(1 / 60);
+        assert.equal(zombie.roar, null);
+      }
+      assert.ok(zombie.attackSequence > 1, "regular attacks resume between casts");
+      for (let n = 0; n < 90 && !zombie.roar; n++) zombie.update(1 / 60);
+      assert.equal(zombie.roar.pulses, 0, "the next roar has its own windup");
+    });
+  }
+
+  test("a skipped step consumes each due roar beat once and killing the boss cancels the rest", () => {
+    const { zombie, target, clip } = encounter("boss_ground");
+    target.respawnProgress = 1;
+    zombie.roarCooldown = 0;
+    zombie.update(20 / clip.fps);
+    const hp = target.hp;
+    zombie.update(BOSS_ROAR.windup + 2 * BOSS_ROAR.interval + .01);
+    close(target.hp, hp - 3 * DAMAGE * BOSS_ROAR.damageFactor);
+    zombie.hp = 0;
+    zombie.update(ROAR_END);
+    assert.equal(zombie.roar, null);
+    close(target.hp, hp - 3 * DAMAGE * BOSS_ROAR.damageFactor);
+  });
 
   test("a dropped frame crossing both the event and the clip end still resolves exactly once", () => {
     for (const skin of manifest.skins) {

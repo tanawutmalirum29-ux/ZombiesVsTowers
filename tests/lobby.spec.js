@@ -571,7 +571,7 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   test.slow();
   await page.addInitScript(() => {
     const Native = window.AudioContext || window.webkitAudioContext;
-    window.audioProbe = { contexts: [], starts: [], gains: [] };
+    window.audioProbe = { contexts: [], starts: [], gains: [], loops: [] };
     if (!Native) return;
     const createGain = Native.prototype.createGain;
     Native.prototype.createGain = function(...args) {
@@ -579,6 +579,18 @@ test("real audio unlocks on player input, produces a signal and recovers after s
       if (!window.audioProbe.contexts.includes(this)) window.audioProbe.contexts.push(this);
       window.audioProbe.gains.push(gain);
       return gain;
+    };
+    const createBufferSource = Native.prototype.createBufferSource;
+    Native.prototype.createBufferSource = function(...args) {
+      const source = createBufferSource.apply(this, args);
+      const start = source.start.bind(source);
+      source.start = (...times) => {
+        if (source.loop && source.buffer?.duration > 4) {
+          window.audioProbe.loops.push({ source, offset: times[1] || 0 });
+        }
+        return start(...times);
+      };
+      return source;
     };
     const createOscillator = Native.prototype.createOscillator;
     Native.prototype.createOscillator = function(...args) {
@@ -602,7 +614,24 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   await tap(page.locator("#setBtn"));
   const contextState = () => page.evaluate(() => window.audioProbe.contexts[0]?.state);
   await expect.poll(contextState, { timeout: 10000 }).toBe("running");
-  await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 220 && s.state === "running"))).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.audioProbe.loops.length)).toBe(1);
+  // Check both sides of the actual decoded splice. A faded-out tail, silent
+  // encoder padding or a discontinuity would all be audible at the loop point.
+  const seam = await page.evaluate(() => {
+    const buffer = window.audioProbe.loops[0].source.buffer;
+    const windowSize = Math.round(buffer.sampleRate * .025);
+    const rms = data => Math.sqrt(data.reduce((sum, sample) => sum + sample * sample, 0) / data.length);
+    return Array.from({ length: buffer.numberOfChannels }, (_, channel) => {
+      const samples = buffer.getChannelData(channel);
+      return [rms(samples.subarray(0, windowSize)), rms(samples.subarray(-windowSize)),
+        Math.abs(samples[0] - samples[samples.length - 1])];
+    });
+  });
+  expect(seam).toHaveLength(2);
+  for (const [head, tail, jump] of seam) {
+    expect(Math.min(head, tail)).toBeGreaterThan(.025);
+    expect(jump).toBeLessThan(.04);
+  }
   // Attach a real analyser to the mixed output without replacing the audio graph.
   await page.evaluate(() => {
     const probe = window.audioProbe;
@@ -610,6 +639,12 @@ test("real audio unlocks on player input, produces a signal and recovers after s
     probe.gains[0].connect(analyser);
     probe.analyser = analyser;
   });
+  // Music alone must be audible through the master bus at the saved defaults.
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.audioProbe.analyser, data = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(data);
+    return Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
+  })).toBeGreaterThan(.009);
   await tap(page.locator("#testSoundBtn"));
   await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
   await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 880 && s.state === "running"))).toBe(true);
@@ -626,6 +661,23 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   await expect.poll(contextState).toBe("running");
   await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
   expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(1);
+  await tap(page.locator("#closeSettingsBtn"));
+  await tap(page.locator("#deployBtn"));
+  await expect(page.locator("#battleView")).toBeVisible();
+  await tap(page.locator("#starterSquadBtn"));
+  await tap(page.locator("#startWaveBtn"));
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await tap(page.locator("#retreatWaveBtn"));
+  await tap(page.locator("#confirmFieldExitBtn"));
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  await tap(page.locator("#startWaveBtn"));
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  expect(await page.evaluate(() => window.audioProbe.loops.length)).toBe(1);
+
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await tap(page.locator("#setBtn"));
+  await expect.poll(() => page.evaluate(() => window.audioProbe.loops[0]?.offset ?? 0)).toBeGreaterThan(.1);
   await page.locator("#settingMusic").uncheck();
   await page.locator("#settingSound").uncheck();
   await expect.poll(() => page.evaluate(() => window.audioProbe.gains.slice(1, 3).map(gain => gain.gain.value))).toEqual([0, 0]);

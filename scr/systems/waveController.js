@@ -226,7 +226,7 @@ export async function spawnWave({ practice = false, practiceStage } = {}) {
     state.waveTimeLeft = deadline ?? null;
     state.waveOutcome = "active";
     state.waveStarting = false;
-    playSFX("button");
+    playSFX("waveStart");
     updateUI();
   } catch (error) {
     if (field !== state || currentRun !== runId) return;
@@ -277,6 +277,7 @@ export async function completeWaveOnServer(onDone) {
       ? { ...pending.result, state: await api.getState() }
       : await api.completeWave(field.encounterId);
     if (state !== field || currentRun !== runId || state.waveOutcome !== "clear") return;
+    if (!pending.result) playSFX("success");
     pending.result = result;
     if (result.challengeCompleted) {
       cancelAutoPlay();

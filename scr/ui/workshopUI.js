@@ -1,3 +1,4 @@
+import { playSFX } from "../systems/soundSystem.js";
 import { BLUEPRINTS, BLUEPRINT_TIERS, blueprintArt, sourceSchedule } from "../data/blueprints.js";
 import { researchCost, researchFactor, researchLimit } from "../data/towerUpgrades.js";
 import { EVOLVE_TREE } from "../data/evolveTree.js";
@@ -73,6 +74,7 @@ async function craft(type, button, refresh) {
     const result = await api.craftTower(type);
     applyFullGameData(result.state);
     saveGame();
+    playSFX("upgrade");
     showToast(`สร้าง${towerName(type)} Lv.1 เข้าคลังแล้ว`);
   } catch (err) {
     showToast(err.message);

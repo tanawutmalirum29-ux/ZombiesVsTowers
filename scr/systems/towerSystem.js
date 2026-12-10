@@ -13,6 +13,7 @@ export async function placeTower(type, slot, onError = showToast) {
     const result = await api.placeTower(type, slot.index);
     applyFullGameData(result.state);
     saveGame();
+    playSFX("place");
     return true;
   } catch (err) {
     onError(err.message);

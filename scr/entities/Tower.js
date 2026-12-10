@@ -229,7 +229,8 @@ export class Tower {
           this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
       }
       this.cooldown = this.cooldownMax;
-      playSFX("shoot");
+      const sound = skin === "Songkran" ? "splash" : cfg.chainCount ? "zap" : port.r >= 3 ? "heavyShot" : "shoot";
+      playSFX(sound);
     }
   }
 
@@ -291,6 +292,7 @@ export class Tower {
 
 // Melee, ranged impact and every lightning hop share the same shield pool.
 export function hitTower(tower, damage, isCrit) {
+  playSFX("towerHit");
   let hpDamage = damage;
   if (tower.barrier?.remaining > 0) {
     const absorbed = Math.min(damage, tower.barrier.remaining);
@@ -331,6 +333,7 @@ export function resolveHealerPulses(towers = state.towers) {
       spawnDamage(target.x, target.y - 10, text, "heal");
     },
   });
+  if (effects.length) playSFX("heal");
   const byHealer = new Map();
   for (const { healer, target } of effects) {
     if (!byHealer.has(healer)) byHealer.set(healer, []);
