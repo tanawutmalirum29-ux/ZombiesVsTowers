@@ -5,7 +5,7 @@ import { equipZombieSkin } from "../systems/unlockSystem.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
 import { icon } from "./gameIcons.js";
 import { zombieTraitGuide, zombieTraits } from "./zombieLabels.js";
-import { animateZombiePreview, drawZombiePortrait } from "./zombiePreview.js";
+import { drawZombiePortrait } from "./zombiePreview.js";
 import { showToast } from "./toast.js";
 
 // ป้ายชื่อ/แท็กของแต่ละชุดสกิน
@@ -32,7 +32,6 @@ export function openZombieSkinPage() {
       <div class="zombie-panel-header">
         <div>
           <h2>จัดการสกินซอมบี้</h2>
-          <div class="zombie-subtitle">ซอมบี้ในสนาม ${ZOMBIE_TYPES.length} ชนิด</div>
         </div>
         <button class="zombie-close-x" id="closeZombieSkinBtn" aria-label="ปิด">${icon("close")}</button>
       </div>
@@ -122,9 +121,9 @@ function renderGrid(overlay) {
     `;
   }).join("");
 
-  // เริ่มพรีวิวเคลื่อนไหวของทุกการ์ดในแท็บนี้
+  // The wardrobe uses still portraits for every skin and enemy type.
   grid.querySelectorAll(".zombie-preview").forEach((canvas) => {
-    animateZombiePreview(canvas, canvas.dataset.name, canvas.dataset.type);
+    drawZombiePortrait(canvas, canvas.dataset.type, canvas.dataset.name);
   });
 
   grid.querySelectorAll(".zombie-equip-btn:not(.is-locked)").forEach((btn) => {

@@ -200,6 +200,14 @@ test("the late-wave roster and Cancel stay visible without stretching the canvas
     await expect(page.locator("#autoPlayBtn")).toBeInViewport({ ratio: .99 });
     await expect(page.locator("#autoPlayCountdown")).toBeInViewport({ ratio: .99 });
     for (const card of await cards.all()) await expect(card).toBeInViewport({ ratio: .99 });
+    await expect.poll(() => cards.evaluateAll(items => items.flatMap(card => {
+      const icon = card.querySelector(".wave-preview-icon");
+      const count = card.querySelector(".wave-preview-count");
+      const art = icon.getBoundingClientRect(), qty = count.getBoundingClientRect(), frame = card.getBoundingClientRect();
+      return icon.contains(count) || qty.top < art.bottom - .5 || qty.bottom > frame.bottom + 1 ||
+        qty.left < frame.left - 1 || qty.right > frame.right + 1 ||
+        Math.abs((qty.left + qty.right) - (art.left + art.right)) > 2 ? [card.dataset.enemy] : [];
+    })), `autoplay counts below artwork at ${width}×${height}`).toEqual([]);
     const board = await page.locator("#game").boundingBox();
     expect(board.width / board.height).toBeCloseTo(400 / 775, 3);
     expect(await page.evaluate(() => {

@@ -15,7 +15,7 @@ import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
-import { animateZombiePreview } from "./zombiePreview.js";
+import { drawZombiePortrait } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { openMenuDialog } from "./dialogs.js";
 import { zombieAttackProfile } from "../data/zombieCombat.js";
@@ -76,7 +76,7 @@ function openWaveEnemyDetails(group, wave, challenge) {
       ${drops.length ? `<ul class="print-sources wave-enemy-drops" aria-label="พิมพ์เขียวและโอกาสดรอป">${drops.map(d=>`<li data-blueprint-drop="${d.type}"><span><img src="${blueprintArt(d.type)}" alt="" width="26" height="26"><span>${towerName(d.type)}</span></span><b>${d.percent}%</b></li>`).join("")}</ul><small class="wave-enemy-drop-note">ดรอปสูงสุด 1 แผ่นต่อตัว</small>` : ""}
     </section>
     <small class="wave-enemy-note">ค่าก่อนคริติคอลและผลของป้อม · ท่าโจมตีอาจนานกว่าคูลดาวน์</small>`;
-  animateZombiePreview(dialog.body.querySelector("canvas"), playerData.zombieSkin.equipped[group.key], group.key);
+  drawZombiePortrait(dialog.body.querySelector("canvas"), group.key, playerData.zombieSkin.equipped[group.key]);
 }
 
 function buildItem(group, wave, challenge) {
@@ -108,7 +108,7 @@ function buildItem(group, wave, challenge) {
     item.focus({ preventScroll: true });
     openWaveEnemyDetails(group, wave, challenge);
   });
-  animateZombiePreview(canvas, playerData.zombieSkin.equipped[key], key);
+  drawZombiePortrait(canvas, key, playerData.zombieSkin.equipped[key]);
   iconWrap.appendChild(canvas);
 
   // เตือนพิเศษ: เกราะ / อากาศ ให้ตัดสินใจสลับป้อมได้ทันที (ตรงตามที่ ROADMAP.md ระบุ)
@@ -123,9 +123,8 @@ function buildItem(group, wave, challenge) {
   const count = document.createElement("span");
   count.className = "wave-preview-count";
   count.textContent = `×${group.count}`;
-  iconWrap.appendChild(count);
-
-  item.appendChild(iconWrap);
+  // Keep the quantity outside the portrait so it never covers the art.
+  item.append(iconWrap, count);
 
   const name = document.createElement("span");
   name.className = "wave-preview-name";
