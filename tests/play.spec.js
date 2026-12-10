@@ -458,8 +458,13 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   const panel = page.locator("#wavePreviewPanel");
   const recap = page.locator("#waveRewards");
   await expect(panel).toBeVisible();
-  await expect(recap).toContainText("เวฟ 10 · ฆ่าศัตรูได้");
-  await expect(recap).toContainText("รางวัลผ่านครั้งแรก +20 เพชร");
+  await expect(recap).toHaveAttribute("data-reward-wave", "10");
+  await expect(recap).not.toContainText(/ฆ่าศัตรูได้|รางวัลผ่านครั้งแรก/);
+  const diamondGain = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return Number(state.lastWaveRewards.loot.diamonds || 0) + Number(state.lastWaveRewards.bonus || 0);
+  });
+  await expect(recap.locator(".crystals .currency-value")).toHaveText(diamondGain.toLocaleString("en-US"));
   const expectedTotal = await panel.locator(".wave-preview-count").evaluateAll(counts =>
     counts.reduce((sum, el) => sum + Number(el.textContent.slice(1)), 0));
   await expect(recap).toBeInViewport({ ratio: 0.99 });
@@ -481,7 +486,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(panel).toBeHidden();
   await eliminateWave();
   await expect(page.locator("#wave")).toHaveText("12");
-  await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
+  await expect(recap).toHaveAttribute("data-reward-wave", "11");
+  await expect(recap).not.toContainText("ฆ่าศัตรูได้");
   expect(await page.evaluate(() => window.briefings)).toEqual([[10, null], [11, null], [12, null]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
@@ -532,7 +538,18 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   await page.reload();
   await page.locator('[data-action="modules"]').click();
   const workshop = page.getByRole("dialog", { name: "คลังโมดูล" });
-  const portraits = workshop.locator(".module-card img");
+  const portraits = workshop.locator(".module-card > .module-art");
+  await expect(workshop.locator(".module-summary p")).toHaveCount(0);
+  await expect(workshop.locator(".module-balance strong")).toHaveText("10");
+  await expect(workshop.locator('[data-craft="payload"]')).toHaveText("10");
+  await expect(workshop.locator('[data-craft="payload"] img')).toHaveAttribute("src", /\/parts\.webp$/);
+  if (await page.evaluate(() => innerWidth <= 699)) {
+    const cards = await workshop.locator(".module-grid").first().locator(".module-card").all();
+    const first = await cards[0].boundingBox();
+    const second = await cards[1].boundingBox();
+    expect(first.y).toBeCloseTo(second.y, 1);
+    expect(second.x).toBeGreaterThan(first.x);
+  }
   await expect(portraits).toHaveCount(Object.keys(MODULES).length);
   const artwork = await portraits.evaluateAll(images => Promise.all(images.map(async image => {
     await image.decode();
@@ -546,7 +563,7 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   await page.locator('[data-claim="payload"]').click();
   await page.locator('[data-craft="payload"]').click();
   await page.locator('[data-salvage="payload"]').click();
-  await expect(page.locator(".module-stock")).toContainText("ชิ้นส่วนที่มี 2");
+  await expect(page.locator(".module-balance strong")).toHaveText("2");
   await page.locator("#closeModuleWorkshop").click();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 0);
@@ -652,7 +669,7 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
   expect(pulse.healerHp).toBe(700);
   await expect(page.locator("#operationalTowers")).toHaveText("2/3");
   await expect(page.locator("#rebuildingTowers")).toHaveText("1");
-  await expect(page.locator("#towerSurvival")).toBeInViewport({ ratio: .99 });
+  await expect(page.locator("#towerSurvival")).toBeHidden();
   await expect(page.locator("#retreatWaveBtn")).toBeInViewport({ ratio: .99 });
   await selectSlot(page, 7);
   await expect(page.locator("#inspectStats")).toContainText("เติมหลอดฟื้น +12%");
@@ -724,7 +741,7 @@ test("a failed result mirror exposes a retry button without paying the clear twi
   await page.locator("#retryResultBtn").click();
   await expect(page.locator("#retryResultBtn")).toBeHidden();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
-  await expect(page.locator("#waveRewards")).toContainText("เวฟ 1 · ฆ่าศัตรูได้");
+  await expect(page.locator("#waveRewards")).toHaveAttribute("data-reward-wave", "1");
   const final = await page.evaluate(() => {
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
     return { money: row.money, wave: row.wave, calls: window.settlementCalls };

@@ -103,23 +103,35 @@ export function showWaveRewards(summary) {
   state.lastWaveRewards = summary;
   if (!rewardsEl) return;
   rewardsEl.hidden = false;
+  rewardsEl.classList.add("wave-reward-gains");
+  rewardsEl.dataset.rewardWave = String(wave);
   const challenge = Boolean(challengeClear);
-  rewardsEl.innerHTML = `${challenge ? "เลเวล" : "เวฟ"} ${Number(wave)} · ฆ่าศัตรูได้ ${currencyAmount("money", loot.money, false, challenge)}${loot.exp ? ` · ${Number(loot.exp)} EXP` : ""}`;
-  if (bonus) rewardsEl.insertAdjacentHTML("beforeend", ` · รางวัลผ่านครั้งแรก +${currencyAmount("diamond", bonus)}`);
-  if (firstClearGold) rewardsEl.insertAdjacentHTML("beforeend", ` +${currencyAmount("money", firstClearGold, true)}`);
+  // First-clear rewards share campaign currency with combat loot. Preserve
+  // distinct challenge and campaign currencies when a reward is banked at base.
+  const amounts = [
+    ["money", Number(loot.money || 0) + (challenge ? 0 : Number(firstClearGold || 0)), challenge],
+    ["diamond", Number(loot.diamonds || 0) + (challenge ? 0 : Number(bonus || 0)), challenge],
+    ...(challenge ? [
+      ["money", Number(challengeClear.rewardMoney || 0), false],
+      ["diamond", Number(challengeClear.rewardDiamonds || 0), false],
+    ] : []),
+  ];
+  const exp = Number(loot.exp || 0);
+  const gains = amounts.filter(([, value]) => value > 0)
+    .map(([type, value, isChallenge]) => currencyAmount(type, value, false, isChallenge));
+  if (exp) gains.push(`<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`);
   if (moduleParts) {
-    rewardsEl.insertAdjacentHTML("beforeend", ` · ${moduleParts} ชิ้นส่วน`);
-    if (playerData.modules.offers.length) {
-      const button = document.createElement("button");
-      button.className = "reward-choice";
-      button.textContent = "เลือกโมดูล";
-      button.onclick = () => {
-        openModuleWorkshop(() => showWaveRewards(summary));
-      };
-      rewardsEl.append(" ", button);
-    }
+    const partsArt = new URL("../../assets/art/modules/parts.webp", import.meta.url);
+    gains.push(`<span class="wave-parts" aria-label="ชิ้นส่วน +${Number(moduleParts)}"><img src="${partsArt}" alt="" width="20" height="20">+${Number(moduleParts).toLocaleString("en-US")}</span>`);
   }
-  if (challengeClear) rewardsEl.insertAdjacentHTML("beforeend", ` · ส่งกลับฐาน ${currencyAmount("money", challengeClear.rewardMoney)} · ${currencyAmount("diamond", challengeClear.rewardDiamonds)}`);
+  rewardsEl.innerHTML = gains.join("");
+  if (moduleParts && playerData.modules.offers.length) {
+    const button = document.createElement("button");
+    button.className = "reward-choice";
+    button.textContent = "เลือกโมดูล";
+    button.onclick = () => openModuleWorkshop(() => showWaveRewards(summary));
+    rewardsEl.append(button);
+  }
 }
 
 export function showWaveDefeat(summary) {
@@ -127,6 +139,8 @@ export function showWaveDefeat(summary) {
   state.lastWaveDefeat = summary;
   if (!rewardsEl) return;
   rewardsEl.hidden = false;
+  rewardsEl.classList.remove("wave-reward-gains");
+  delete rewardsEl.dataset.rewardWave;
   const bossHealth = boss == null ? "" : ` · บอสเหลือ ${Math.max(0, Math.ceil(boss.hp)).toLocaleString("en-US")} HP (${Math.max(0, Math.ceil(100 * boss.hp / boss.maxHp))}%)`;
   const tip = rangedLeft ? "ลองใช้ป้อมถึกรับหน้าและฮีลช่วยฟื้น" : "จัดทีมแล้วลองเวฟเดิมอีกครั้ง";
   const outcome = reason === "retreated" ? "ถอนกำลังจากเวฟ" : reason === "timeout" ? "หมดเวลาภารกิจ" : "ป้อมแตกครบ · แพ้เวฟ";
@@ -153,7 +167,10 @@ export function hideWavePreview(keepRewards = false) {
     state.lastWaveRewards = null;
     state.lastWaveDefeat = null;
   }
-  if (rewardsEl && !keepRewards) rewardsEl.hidden = true;
+  if (rewardsEl && !keepRewards) {
+    rewardsEl.hidden = true;
+    delete rewardsEl.dataset.rewardWave;
+  }
   if (!panelEl) return;
   panelEl.style.display = "none";
   panelEl.dataset.autoplay = "false";

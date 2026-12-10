@@ -312,3 +312,28 @@ body[data-mode="challenge"] .tower-inspect-footer { grid-template-columns: repea
   padding: 7px; text-align: start;
 }
 .module-choice small { font-weight: 400; }
+
+/* Mobile module workshop: use both columns even on narrow screens. */
+.module-summary { padding: 6px 10px; }
+.module-balance { gap: 8px; }
+.module-balance .module-art { width: 36px; }
+.module-balance strong { font-size: 24px; }
+.module-actions button { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.module-actions .module-art { flex: none; width: 22px; height: 22px; object-fit: contain; }
+.module-actions b { font-variant-numeric: tabular-nums; }
+@media (max-width: 699px) {
+  .module-stock { gap: 10px; padding-top: 8px; }
+  .module-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+  .module-card { grid-template-columns: 36px minmax(0,1fr); padding: 6px; gap: 5px; }
+  .module-info { min-width: 0; }
+  .module-info h4 { font-size: 13px; line-height: 1.25; }
+  .module-info p { font-size: 11px; line-height: 1.3; }
+  .module-info > span { margin-top: 2px; font-size: 11px; }
+  .module-actions { grid-template-columns: minmax(0,1fr); gap: 4px; }
+  .module-actions button { min-height: 44px; padding: 3px 4px; font-size: 12px; }
+  .module-stock h3 { font-size: 15px; margin-bottom: 5px; }
+}
+@media (max-width: 359px) {
+  .module-card { grid-template-columns: minmax(0,1fr); grid-template-rows: auto 1fr auto; align-items: start; }
+  .module-card > .module-art { width: 40px; }
+}

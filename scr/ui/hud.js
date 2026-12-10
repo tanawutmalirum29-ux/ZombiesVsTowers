@@ -15,7 +15,7 @@ let ui;
 let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
-    "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
+    "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
     "towerSurvival","operationalTowers","rebuildingTowers",
     "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
@@ -44,11 +44,9 @@ function writeWallet(element, value) {
 }
 export function updateZombieUI() {
   if (!ui) return;
-  const total = state.zombiesTotalThisWave;
   const alive = state.zombies.reduce((n, z) => n + Number(!z.dead && z.hp > 0), 0);
   const left = state.zombiesPendingSpawn + alive;
   write(ui.zombieLeft, left);
-  ui.hudThreatProgress.style.width = (total ? 100 * left / total : 0) + "%";
 }
 export function updateUI() {
   if (!ui) return;
@@ -94,8 +92,10 @@ export function updateUI() {
   const waveRemaining = deadline == null ? planningLimit : deadline - state.totalPlayTime;
   write(ui.time, Math.ceil(Math.max(0, (state.planning ? planningLimit : waveRemaining) || 0)));
   write(ui.fieldStatus, state.settlementError ? "รอบันทึกผล" : autoPreparing ? "เล่นต่อเนื่อง" : state.planning ? "เตรียมการ" : state.waveStarting ? "กำลังเริ่มเวฟ" : "กำลังป้องกันฐาน");
+  // Only settlement errors need a visible status; challenge clocks remain.
+  ui.fieldStatus.hidden = !state.settlementError;
   const operational = countOperationalTowers(state.towers);
-  ui.towerSurvival.hidden = state.planning;
+  ui.towerSurvival.hidden = true;
   write(ui.operationalTowers, `${operational}/${state.towers.length}`);
   write(ui.rebuildingTowers, state.towers.length - operational);
   const challenge = CHALLENGES[session?.id];

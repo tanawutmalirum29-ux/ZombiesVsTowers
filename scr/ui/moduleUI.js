@@ -79,8 +79,8 @@ function moduleCard(id, mod, stock, parts) {
     </div>
     <div class="module-actions">
       <button type="button" data-craft="${id}" aria-label="สร้าง${mod.name} ใช้ ${MODULE_COST.craft} ชิ้นส่วน"
-        ${parts < MODULE_COST.craft ? "disabled" : ""}>สร้าง · ${MODULE_COST.craft} ชิ้นส่วน</button>
-      ${canSalvage ? `<button type="button" data-salvage="${id}" aria-label="ย่อย${mod.name}ที่ซ้ำ รับ ${MODULE_COST.salvage} ชิ้นส่วน">ย่อยของซ้ำ +${MODULE_COST.salvage} ชิ้นส่วน</button>` : ""}
+        title="สร้าง ${mod.name}" ${parts < MODULE_COST.craft ? "disabled" : ""}>${moduleArt("parts")}<b>${MODULE_COST.craft}</b></button>
+      ${canSalvage ? `<button type="button" data-salvage="${id}" aria-label="ย่อย${mod.name}ที่ซ้ำ รับ ${MODULE_COST.salvage} ชิ้นส่วน" title="ย่อยของซ้ำ">ย่อย ${moduleArt("parts")}<b>+${MODULE_COST.salvage}</b></button>` : ""}
     </div>
   </article>`;
 }
@@ -98,11 +98,9 @@ export function openModuleWorkshop(onClose) {
     const { parts, offers, stock } = playerData.modules;
     list.innerHTML = `
       <div class="module-summary">
-        <div class="module-balance">${moduleArt("parts")}
-          <div><span>ชิ้นส่วนที่มี</span> <strong>${Number(parts).toLocaleString("th-TH")}</strong></div>
+        <div class="module-balance" role="group" aria-label="ชิ้นส่วนที่มี" title="ชิ้นส่วนที่มี">${moduleArt("parts")}
+          <strong>${Number(parts).toLocaleString("th-TH")}</strong>
         </div>
-        <p><strong>ติดตั้งโมดูลที่หน้าป้อมระหว่างเตรียมเวฟ</strong><br>
-          ผ่านบอสครั้งแรกเลือกโมดูลได้ 1 ชิ้น พร้อม ${MODULE_COST.firstBoss} ชิ้นส่วน · ฝึกบอสเดิมได้ ${MODULE_COST.repeatBoss} ชิ้นส่วน</p>
       </div>
       ${bossReward(offers)}
       ${Object.entries(slotNames).map(([slot, label]) => `

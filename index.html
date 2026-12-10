@@ -118,8 +118,8 @@
     <div class="field-layout">
       <aside class="field-intel" aria-label="สถานะการรบ">
         <div class="wave-heading">
-          <h2>เลเวล <b id="wave">01</b></h2>
-          <span class="field-status" id="fieldStatus">เตรียมการ</span>
+          <h2 title="เลเวล"><b id="wave">01</b></h2>
+          <span class="field-status" id="fieldStatus" role="status" hidden>เตรียมการ</span>
         </div>
         <div class="field-readouts">
           <div class="field-live-stats">
@@ -129,10 +129,6 @@
           <div id="towerSurvival" class="field-metric" hidden title="แพ้ทันทีเมื่อไม่มีป้อมที่ทำงานอยู่ ป้อมที่กำลังฟื้นยังไม่นับ">
             <span><i class="ico i-turret"></i>พร้อมรบ <b id="operationalTowers">0</b></span>
             <span>กำลังฟื้น <b id="rebuildingTowers">0</b></span>
-          </div>
-          <div id="waveThreat" class="field-metric" hidden>
-            <span><i class="ico i-skull"></i>ศัตรูที่เหลือ</span><b id="zombieLeft">0</b>
-            <div class="threat-track" aria-hidden="true"><i id="hudThreatProgress"></i></div>
           </div>
           <p id="mode" role="img"></p>
           </div>
@@ -158,6 +154,9 @@
       <div id="gameStage">
         <canvas id="game" width="400" height="775" aria-label="สนามป้องกันฐาน แตะช่องว่างเพื่อวางป้อม หรือแตะป้อมเพื่อจัดการ"></canvas>
         <div id="fieldLoot" aria-hidden="true"></div>
+        <div id="fieldHud">
+          <div id="waveThreat" role="group" aria-label="ศัตรูที่เหลือ" title="ศัตรูที่เหลือ" hidden><b id="zombieLeft">0</b></div>
+        </div>
         <div id="fieldSlotKeys" role="group" aria-label="ช่องป้อมบนสนาม"></div>
       </div>
 

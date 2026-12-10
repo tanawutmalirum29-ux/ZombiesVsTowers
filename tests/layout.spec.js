@@ -155,7 +155,7 @@ test("phone board and loot layer never move when tapping map towers or cycling p
   }));
   const snapshot = async () => {
     const result = {};
-    for (const id of ["#gameStage", "#game", "#fieldLoot", "#fieldSlotKeys"]) {
+    for (const id of ["#gameStage", "#game", "#fieldLoot", "#fieldSlotKeys", "#fieldHud"]) {
       result[id] = await page.locator(id).boundingBox();
       expect(result[id]).not.toBeNull();
     }
@@ -190,6 +190,12 @@ test("phone board and loot layer never move when tapping map towers or cycling p
 
     await page.locator("#startWaveBtn").click();
     await expect(page.locator("#waveThreat")).toBeVisible();
+    await expect(page.locator("#fieldStatus")).toBeHidden();
+    await expect(page.locator("#towerSurvival")).toBeHidden();
+    const enemy = await page.locator("#waveThreat").boundingBox();
+    const board = await page.locator("#game").boundingBox();
+    expect(enemy.x + enemy.width).toBeCloseTo(board.x + board.width - 7, 0);
+    expect(enemy.y).toBeCloseTo(board.y + 7, 0);
     await expect(page.locator("#wavePreviewPanel")).toBeHidden();
     await fixed();
     await selectSlot(page, 9);
