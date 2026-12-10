@@ -36,9 +36,10 @@ test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({
   await page.keyboard.press("Escape");
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await page.locator("#startWaveBtn").click();
-  await expect(page.locator("#fieldStatus")).toHaveText("กำลังป้องกันฐาน");
+  await expect(page.locator("#fieldStatus")).toBeHidden();
   await expect(page.locator("#slotPicker, #slotButtons, #quickBuildBtn")).toHaveCount(0);
   await expect(page.locator("#waveThreat")).toBeVisible();
+  await expect(page.locator("#battleAdvisorText")).toBeHidden();
   await expect(page.locator("#startWaveBtn")).toBeHidden();
   await expect(page.locator("#waveClock")).toBeHidden();
   const snapshot = () => page.evaluate(async () => {
@@ -318,7 +319,7 @@ test("diamond relays can be drawn, deployed and inspected after reload", async (
   await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
-  await expect(page.locator("#fieldStatus")).toHaveText("กำลังป้องกันฐาน");
+  await expect(page.locator("#waveThreat")).toBeVisible();
 });
 
 test("diamond draws have no first-result swap, point exchange or ten-pull guarantee", async ({ page }) => {
@@ -458,8 +459,31 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   const panel = page.locator("#wavePreviewPanel");
   const recap = page.locator("#waveRewards");
   await expect(panel).toBeVisible();
-  await expect(recap).toContainText("เวฟ 10 · ฆ่าศัตรูได้");
-  await expect(recap).toContainText("รางวัลผ่านครั้งแรก +20 เพชร");
+  await expect(recap).toHaveAttribute("data-reward-wave", "10");
+  const fieldChest = page.locator("#fieldBossChest");
+  await expect(fieldChest).toHaveAccessibleName(/คงเหลือ 1 กล่อง/);
+  await fieldChest.click();
+  const rewardPicker = page.getByRole("dialog", { name: "กล่องโมดูลบอส" });
+  await expect(rewardPicker.locator("[data-claim]")).toHaveCount(3);
+  await rewardPicker.getByRole("button", { name: "ปิด", exact: true }).click();
+  await expect(fieldChest).toHaveText("1");
+  await expect(recap).not.toContainText(/ฆ่าศัตรูได้|รางวัลผ่านครั้งแรก/);
+  const earned = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { loot, firstClearGold, bonus } = state.lastWaveRewards;
+    return [loot.money + firstClearGold, loot.exp, loot.diamonds + bonus];
+  });
+  const [money, exp, diamonds] = earned.map(amount => amount.toLocaleString("en-US"));
+  await expect(recap.locator(".credit .currency-value, .wave-exp, .crystals .currency-value"))
+    .toHaveText([money, `+${exp} EXP`, diamonds]);
+  if (test.info().project.name === "mobile") {
+    const size = page.viewportSize();
+    await page.setViewportSize({ width: 320, height: 568 });
+    for (const gain of await recap.locator(":scope > *").all()) {
+      await expect(gain).toBeInViewport({ ratio: .99 });
+    }
+    await page.setViewportSize(size);
+  }
   const expectedTotal = await panel.locator(".wave-preview-count").evaluateAll(counts =>
     counts.reduce((sum, el) => sum + Number(el.textContent.slice(1)), 0));
   await expect(recap).toBeInViewport({ ratio: 0.99 });
@@ -481,7 +505,8 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
   await expect(panel).toBeHidden();
   await eliminateWave();
   await expect(page.locator("#wave")).toHaveText("12");
-  await expect(recap).toContainText("เวฟ 11 · ฆ่าศัตรูได้");
+  await expect(recap).toHaveAttribute("data-reward-wave", "11");
+  await expect(recap).not.toContainText("ฆ่าศัตรูได้");
   expect(await page.evaluate(() => window.briefings)).toEqual([[10, null], [11, null], [12, null]]);
 
   await expect(page.locator("#mechanicTipTitle")).toHaveText("ศัตรูอากาศมาแล้ว!");
@@ -523,16 +548,46 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   test.slow();
   await page.evaluate(() => {
     localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
     localStorage.setItem("tvz_local_player", JSON.stringify({
-      balance_version: 1, wave: 11, best_wave: 11,
-      placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }],
-      modules: { stock: {}, parts: 10, offers: [{ wave: 10, choices: ["payload", "repair", "optics"] }] },
+      balance_version: 1, wave: 21, best_wave: 21,
+      placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }, { type: "healer", slotIndex: 2, level: 1 }],
+      modules: { stock: {}, parts: 10, offers: [
+        { wave: 10, choices: ["payload", "repair", "optics"] },
+        { wave: 20, choices: ["loader", "plating", "hunter"] },
+      ] },
     }));
   });
   await page.reload();
   await page.locator('[data-action="modules"]').click();
   const workshop = page.getByRole("dialog", { name: "คลังโมดูล" });
-  const portraits = workshop.locator(".module-card img");
+  const portraits = workshop.locator(".module-card > .module-art");
+  await expect(workshop.locator(".module-summary p")).toHaveCount(0);
+  await expect(workshop.getByText("ชิ้นส่วนที่มี", { exact: true })).toBeVisible();
+  await expect(workshop.locator(".module-balance strong")).toHaveText("10");
+  await expect(workshop.locator(".module-balance img")).toHaveAttribute("src", /\/parts\.webp$/);
+  await expect(workshop.locator('[data-craft="payload"]')).toHaveText("10");
+  await expect(workshop.locator('[data-craft="payload"] img')).toHaveAttribute("src", /\/parts\.webp$/);
+  async function checkPhoneGrid(grids) {
+    if (test.info().project.name !== "mobile") return;
+    const portrait = page.viewportSize();
+    for (const size of [portrait, { width: portrait.height, height: portrait.width }]) {
+      await page.setViewportSize(size);
+      // All siblings are measured together in layout space, even while their dialog is animating.
+      const rows = await grids.evaluateAll(grids =>
+        grids.map(grid => [...grid.children].map(card => ({ x: card.offsetLeft, y: card.offsetTop }))));
+      for (const [first, second, third] of rows) {
+        expect(second.y).toBe(first.y);
+        expect(second.x).toBeGreaterThan(first.x);
+        if (third) {
+          expect(third.x).toBe(first.x);
+          expect(third.y).toBeGreaterThan(first.y);
+        }
+      }
+    }
+    await page.setViewportSize(portrait);
+  }
+  await checkPhoneGrid(workshop.locator(".module-grid"));
   await expect(portraits).toHaveCount(Object.keys(MODULES).length);
   const artwork = await portraits.evaluateAll(images => Promise.all(images.map(async image => {
     await image.decode();
@@ -542,38 +597,86 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   await workshop.locator("[data-craft]").last().scrollIntoViewIfNeeded();
   await expect(workshop.getByRole("button", { name: "ปิด", exact: true })).toBeInViewport({ ratio: .99 });
   expect(await workshop.locator(".module-stock").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await expect(workshop.locator('[data-claim="payload"] img')).toHaveAttribute("src", /\/payload\.webp$/);
-  await page.locator('[data-claim="payload"]').click();
-  await page.locator('[data-craft="payload"]').click();
-  await page.locator('[data-salvage="payload"]').click();
-  await expect(page.locator(".module-stock")).toContainText("ชิ้นส่วนที่มี 2");
-  await page.locator("#closeModuleWorkshop").click();
+  const chest = workshop.locator("[data-boss-chest]");
+  const chooser = page.getByRole("dialog", { name: "กล่องโมดูลบอส" });
+  await expect(workshop.locator("[data-claim]")).toHaveCount(0);
+  await expect(chest).toHaveText("2");
+  await expect(chest.locator("img")).toHaveAttribute("src", /supply-crate\.webp$/);
+  await chest.click();
+  await checkPhoneGrid(chooser.locator(".module-choices"));
+  await expect(chooser.locator(".choice-confirm")).toBeDisabled();
+  await expect(chooser.locator('[data-claim="payload"] img')).toHaveAttribute("src", /payload\.webp$/);
+  await chooser.locator('[data-claim="payload"]').click();
+  await page.keyboard.press("Escape");
+  await expect(chest).toHaveText("2");
+  await chest.click();
+  await chooser.locator('[data-claim="payload"]').click();
+  await chooser.locator(".choice-confirm").click();
+  await expect(chest).toHaveText("1");
+  await workshop.locator('[data-craft="payload"]').click();
+  await workshop.locator('[data-salvage="payload"]').click();
+  await expect(workshop.locator(".module-balance strong")).toHaveText("2");
+  await workshop.getByRole("button", { name: "ปิด", exact: true }).click();
   await page.locator("#deployBtn").click();
+  const fieldChest = page.locator("#fieldBossChest");
+  await expect(fieldChest).toHaveText("1");
+  await fieldChest.click();
+  await expect(chooser).toContainText("บอสเวฟ 20");
+  await chooser.locator('[data-claim="plating"]').click();
+  await chooser.locator(".choice-confirm").click();
+  await expect(fieldChest).toBeHidden();
   await selectSlot(page, 0);
-  await page.locator(".tower-modules > summary").click();
+  const equip = page.locator("[data-loadout]");
+  const loadout = page.locator("#towerLoadout");
+  await equip.click();
   await expect(page.locator("select")).toHaveCount(0);
-  await page.locator("#module-slot-attack > summary").click();
-  await page.locator('#module-slot-attack input[value="payload"]').check();
-  await expect(page.locator(".tower-modules > summary")).toContainText("1/2");
+  const payload = loadout.locator('[data-equip="payload"]');
+  await payload.click();
+  await expect(payload).toHaveAttribute("aria-pressed", "true");
+  await loadout.locator('[data-remove="attack"]').click();
+  await expect(payload).toHaveAttribute("aria-pressed", "false");
+  await payload.click();
+  await loadout.locator('[data-equip="plating"]').click();
+  await loadout.locator("[data-module-workshop]").click();
+  await expect(workshop.locator("[data-boss-chest]")).toBeHidden();
+  await workshop.getByRole("button", { name: "ปิด", exact: true }).click();
+  await loadout.getByRole("button", { name: "ปิด", exact: true }).click();
+  await expect(equip).toContainText("2/2");
   await page.locator('[data-mode="bossFirst"]').click();
-  await page.locator(".formation-controls > summary").click();
-  await page.locator("#move-tower-to > summary").click();
-  await page.locator('#move-tower-to input[value="1"]').check();
-  await page.locator("[data-move-tower]").click();
-  await expect(page.locator(".formation-controls > summary")).toContainText("ช่อง 2");
+  const formation = page.locator("#towerFormation");
+  const move = page.locator('[data-formation="move"]');
+  await move.click();
+  await expect(formation.locator('[data-destination="2"]')).toBeDisabled();
+  await expect(formation.locator(".choice-confirm")).toBeDisabled();
+  await formation.locator('[data-destination="1"]').click();
+  await formation.locator(".choice-confirm").click();
+  await expect(page.getByRole("group", { name: "จัดป้อมช่อง 2" })).toBeVisible();
+  await page.locator('[data-formation="swap"]').click();
+  await expect(formation.locator('[data-destination="0"]')).toBeDisabled();
+  await formation.locator('[data-destination="2"]').click();
+  await expect(formation.locator(".choice-confirm")).toContainText("ผู้เยียวยา");
+  await formation.locator(".choice-confirm").click();
+  await expect(page.getByRole("group", { name: "จัดป้อมช่อง 3" })).toBeVisible();
   await page.reload();
   await page.locator("#deployBtn").click();
+  await expect(fieldChest).toBeHidden();
   await selectSlot(page, 1);
+  await expect(page.locator("#inspectTitle")).toContainText("ผู้เยียวยา");
+  await page.locator("#popupCloseBtn").click();
+  await selectSlot(page, 2);
   await expect(page.locator('[data-mode="bossFirst"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".tower-modules > summary").click();
-  await expect(page.locator('#module-slot-attack input[value="payload"]')).toBeChecked();
+  await equip.click();
+  await expect(payload).toHaveAttribute("aria-pressed", "true");
+  await expect(loadout.locator('[data-equip="plating"]')).toHaveAttribute("aria-pressed", "true");
+  await loadout.getByRole("button", { name: "ปิด", exact: true }).click();
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
-  await selectSlot(page, 1);
+  await selectSlot(page, 2);
   await expect(page.locator("#popupSellBtn")).toBeDisabled();
-  await page.locator(".tower-modules > summary").click();
-  await expect(page.locator("#module-slot-attack")).toHaveAttribute("aria-disabled", "true");
-  await expect(page.locator("#module-slot-attack input")).toHaveCount(0);
+  await expect(move).toHaveCount(0);
+  await equip.click();
+  await expect(payload).toBeDisabled();
+  await expect(loadout.locator("[data-remove]")).toHaveCount(0);
 });
 
 test("campaign survival has no deadline and an all-down defeat retries the same wave", async ({ page }) => {
@@ -633,6 +736,7 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
   const pulse = await page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     const { advanceCombatStep } = await import("/scr/systems/combatStep.js");
+    const { countOperationalTowers } = await import("/scr/systems/survival.js");
     const { updateUI } = await import("/scr/ui/hud.js");
     // Suspend live RAF updates only in this test; manual ticks remain deterministic.
     Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
@@ -644,15 +748,15 @@ test("a healer shares its pulse between critical HP and reconstruction; rebuildi
     healer.cooldown = 0;
     advanceCombatStep(1 / 60);
     updateUI();
-    return { hp: injured.hp / injured.maxHp, progress: fallen.respawnProgress, assisted: fallen.rebuildAssistUsed, healerHp: healer.maxHp };
+    return { hp: injured.hp / injured.maxHp, progress: fallen.respawnProgress, assisted: fallen.rebuildAssistUsed,
+      healerHp: healer.maxHp, operational: countOperationalTowers(state.towers), total: state.towers.length };
   });
   expect(pulse.hp).toBeCloseTo(.295);
   expect(pulse.progress).toBeCloseTo(.4 + .1 / 60 + .12);
   expect(pulse.assisted).toBeCloseTo(.12);
   expect(pulse.healerHp).toBe(700);
-  await expect(page.locator("#operationalTowers")).toHaveText("2/3");
-  await expect(page.locator("#rebuildingTowers")).toHaveText("1");
-  await expect(page.locator("#towerSurvival")).toBeInViewport({ ratio: .99 });
+  expect(pulse.operational).toBe(2);
+  expect(pulse.total - pulse.operational).toBe(1);
   await expect(page.locator("#retreatWaveBtn")).toBeInViewport({ ratio: .99 });
   await selectSlot(page, 7);
   await expect(page.locator("#inspectStats")).toContainText("เติมหลอดฟื้น +12%");
@@ -679,7 +783,13 @@ test("a support-only stalemate can retreat into repaired preparation without awa
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#battleAdvisorText")).toContainText("ไม่มีป้อมโจมตี");
   await expect(page.locator("#waveClock")).toBeHidden();
-  await expect(page.locator("#operationalTowers")).toHaveText("1/1");
+  const counter = page.locator("#waveThreat");
+  await expect(counter).toBeVisible();
+  expect(await counter.evaluate(el => {
+    const badge = el.getBoundingClientRect();
+    const advice = document.getElementById("battleAdvisorText").getBoundingClientRect();
+    return badge.left < advice.right && badge.right > advice.left && badge.top < advice.bottom && badge.bottom > advice.top;
+  }), "The combat advice should leave the enemy count readable").toBe(false);
   await page.locator("#retreatWaveBtn").click();
   await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
@@ -719,12 +829,13 @@ test("a failed result mirror exposes a retry button without paying the clear twi
     return { money: row.money, wave: row.wave };
   });
   await expect(page.locator("#fieldStatus")).toHaveText("รอบันทึกผล");
+  await expect(page.locator("#fieldStatus")).toBeVisible();
   await expect(page.locator("#retryResultBtn")).toBeVisible();
   await expect(page.locator("#startWaveBtn")).toBeHidden();
   await page.locator("#retryResultBtn").click();
   await expect(page.locator("#retryResultBtn")).toBeHidden();
   await expect(page.locator("#startWaveBtn")).toBeVisible();
-  await expect(page.locator("#waveRewards")).toContainText("เวฟ 1 · ฆ่าศัตรูได้");
+  await expect(page.locator("#waveRewards")).toHaveAttribute("data-reward-wave", "1");
   const final = await page.evaluate(() => {
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
     return { money: row.money, wave: row.wave, calls: window.settlementCalls };

@@ -180,21 +180,18 @@ button.tower-card:disabled { opacity: .55; cursor: default; }
 .field-select-disabled { opacity: .7; }
 .field-options label > span { min-width: 0; overflow-wrap: anywhere; }
 .field-options input:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
-.tower-modules > summary, .formation-controls > summary, .trait-guide > summary {
+.trait-guide > summary {
   display: flex; align-items: center; gap: 8px; justify-content: space-between;
   min-height: 40px; padding: 7px 9px; list-style: none;
   background: var(--steel-1); border: 1px solid var(--line-strong); border-radius: var(--r-sm);
 }
-.tower-modules > summary::-webkit-details-marker,
-.formation-controls > summary::-webkit-details-marker,
 .trait-guide > summary::-webkit-details-marker { display: none; }
-:is(.tower-modules, .formation-controls, .trait-guide) > summary::after {
+.trait-guide > summary::after {
   content: ""; flex: none; width: 7px; height: 7px;
   border: solid var(--phosphor); border-width: 0 1.5px 1.5px 0;
   transform: rotate(45deg); margin-right: 2px;
 }
-:is(.tower-modules, .formation-controls, .trait-guide)[open] > summary::after { transform: rotate(225deg); }
-.tower-modules .field-options label, .formation-controls .field-options label { display: flex; margin: 0; gap: 8px; }
+.trait-guide[open] > summary::after { transform: rotate(225deg); }
 .game-confirm-panel { width: min(420px, calc(100vw - 24px)); }
 .edit-name-panel input[type="text"] {
   -webkit-appearance: none; appearance: none; border-radius: var(--r-sm);

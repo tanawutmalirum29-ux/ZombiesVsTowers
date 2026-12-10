@@ -3,69 +3,119 @@ import { state } from "../core/state.js";
 import { api } from "../systems/api.js";
 import { playerData } from "../systems/playerData.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
-import { dialogHeader, fieldSelect } from "./dialogs.js";
+import { openMenuDialog } from "./dialogs.js";
+import { moduleArt, syncBossChest } from "./moduleArt.js";
+import { towerName } from "./towerLabels.js";
 import { icon } from "./gameIcons.js";
 import { showToast } from "./toast.js";
 
 const slotNames = { attack: "โจมตี", utility: "ป้องกัน / ใช้งาน" };
 
-export function towerModuleControls(tower) {
-  const stock = playerData.modules?.stock || {};
+export function openTowerModules(tower, onClose) {
+  if (state.challengeSession) return;
   const ready = state.planning || state.wavePrepping;
-  const count = Object.keys(tower.modules).length;
-  return `<details class="tower-modules"><summary>โมดูลประจำป้อม · ${count}/2</summary>
-    ${Object.entries(slotNames).map(([slot, label]) => fieldSelect(label, "module-slot-" + slot, [
-      { value: "", text: "ช่องว่าง" },
-      ...Object.entries(MODULES).filter(([id]) => moduleFits(tower.type, slot, id) && (stock[id] > 0 || tower.modules[slot] === id))
-        .map(([id, mod]) => ({ value: id, text: mod.name + " · " + mod.effect })),
-    ], { value: tower.modules[slot] || "", disabled: !ready })).join("")}
-    ${ready ? "" : "<small>เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ</small>"}
-    <button type="button" class="ghost-action" data-module-workshop>เปิดคลังโมดูล</button></details>`;
-}
+  let changed = false;
+  const dialog = openMenuDialog("towerLoadout", ready ? "ใส่โมดูล" : "โมดูลประจำป้อม", "loadout-panel", () => {
+    if (changed) onClose?.();
+  });
+  if (!dialog) return;
+  const { body } = dialog;
 
-export function bindTowerModules(panel, tower, refresh) {
-  function reopen() {
-    refresh();
-    const controls = panel.querySelector(".tower-modules");
-    if (controls) controls.open = true;
+  function render() {
+    const { stock } = playerData.modules;
+    body.innerHTML = `<p class="choice-context">${icon("turret")} ${towerName(tower.type)} · ช่อง ${tower.slot.index + 1}</p>
+      ${ready ? "" : '<p class="slot-empty">เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ</p>'}
+      ${Object.entries(slotNames).map(([slot, label]) => {
+        const equipped = tower.modules[slot];
+        const options = Object.entries(MODULES).filter(([id]) =>
+          moduleFits(tower.type, slot, id) && (id === equipped || (ready && stock[id] > 0)));
+        return `<section class="loadout-group" aria-labelledby="loadout-${slot}">
+          <h3 id="loadout-${slot}">${icon(slot === "attack" ? "target" : "shield")} ${label}
+            ${ready && equipped ? `<button type="button" class="remove-module" data-remove="${slot}" aria-label="ถอด${MODULES[equipped].name}">ถอด</button>` : ""}</h3>
+          ${options.length ? `<div class="loadout-options">${options.map(([id, mod]) => {
+            const current = id === equipped;
+            return `<button type="button" class="loadout-option" data-equip="${id}" aria-pressed="${current}" ${!ready || current ? "disabled" : ""}>
+              ${moduleArt(id)}<span><strong>${mod.name}</strong><small>${mod.effect}</small></span>
+              <span class="equip-state">${current ? icon("check") + " ใส่อยู่" : "ใส่"}</span></button>`;
+          }).join("")}</div>` : `<p class="slot-empty">${ready ? "ไม่มีโมดูลสำหรับช่องนี้ในคลัง" : "ช่องว่าง"}</p>`}
+        </section>`;
+      }).join("")}
+      <button type="button" class="ghost-action workshop-link" data-module-workshop>${icon("store")} เปิดคลังโมดูล ${icon("arrow")}</button>`;
   }
-  for (const slot of Object.keys(slotNames)) {
-    const picker = panel.querySelector("#module-slot-" + slot);
-    if (!picker || picker.hasAttribute("aria-disabled")) continue;
-    picker.onchange = async event => {
-      if (!event.target.matches("input[type=radio]") || picker.inert) return;
-      picker.inert = true;
-      try {
-        const result = await api.equipModule(tower.slot.index, slot, event.target.value || null);
-        applyFullGameData(result.state);
-        saveGame();
-      } catch (error) {
-        showToast(error.message);
-      }
-      reopen();
-    };
-  }
-  const button = panel.querySelector("[data-module-workshop]");
-  if (button) button.onclick = () => openModuleWorkshop(reopen);
+  render();
+  body.onclick = async event => {
+    const button = event.target.closest("button");
+    if (!button || button.disabled || body.inert) return;
+    if (button.hasAttribute("data-module-workshop")) {
+      openModuleWorkshop(() => {
+        render();
+        queueMicrotask(() => body.querySelector("[data-module-workshop]").focus({ preventScroll: true }));
+      });
+      return;
+    }
+    if (!ready) return;
+    const id = button.dataset.equip || null;
+    const slot = id ? MODULES[id].slot : button.dataset.remove;
+    body.inert = true;
+    try {
+      const result = await api.equipModule(tower.slot.index, slot, id);
+      applyFullGameData(result.state);
+      saveGame();
+      changed = true;
+      showToast(id ? `ใส่${MODULES[id].name}แล้ว` : "ถอดโมดูลเข้าคลังแล้ว");
+      render();
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      body.inert = false;
+      const group = body.querySelector("#loadout-" + slot).parentElement;
+      (group.querySelector("button:enabled") || body.querySelector("[data-module-workshop]")).focus({ preventScroll: true });
+    }
+  };
 }
 
-function moduleArt(id) {
-  const src = new URL(`../../assets/art/modules/${id}.webp`, import.meta.url);
-  return `<img class="module-art" src="${src}" width="128" height="128" alt="">`;
-}
-
-function bossReward(offers) {
-  const offer = offers[0];
-  if (!offer) return "";
-  const wave = Number(offer.wave);
-  return `<section class="module-offer" aria-labelledby="moduleOfferTitle">
-    <h3 id="moduleOfferTitle">${icon("boss")} รางวัลบอสเวฟ ${wave} <small>เลือก 1 ชิ้น</small></h3>
-    <div class="module-choices">${offer.choices.map(id => `
-      <button type="button" class="module-choice" data-claim="${id}" data-wave="${wave}">
+export function openBossRewards(onClaim) {
+  const offer = playerData.modules.offers[0];
+  if (!offer || state.challengeSession) return;
+  const dialog = openMenuDialog("bossRewards", "กล่องโมดูลบอส", "boss-reward-panel");
+  if (!dialog) return;
+  const { body, close } = dialog;
+  const validChoices = offer.choices.filter(id => Object.hasOwn(MODULES, id));
+  body.innerHTML = `<p class="choice-context">${icon("boss")} บอสเวฟ ${offer.wave} · เลือก 1 ชิ้น</p>
+    <div class="module-choices" role="group" aria-label="เลือกโมดูล">
+      ${validChoices.map(id => `<button type="button" class="module-choice" data-claim="${id}" aria-pressed="false">
         ${moduleArt(id)}<span><strong>${MODULES[id].name}</strong><small>${MODULES[id].effect}</small></span>
-      </button>`).join("")}</div>
-    ${offers.length > 1 ? `<p>ยังมีรางวัลรอเลือกอีก ${offers.length - 1} เวฟ</p>` : ""}
-  </section>`;
+        <i class="choice-mark" aria-hidden="true"></i></button>`).join("")}
+    </div>`;
+  const confirm = dialog.addConfirmButton("รับโมดูล");
+  let selected;
+  body.onclick = event => {
+    const button = event.target.closest("[data-claim]");
+    if (!button || body.inert) return;
+    selected = button.dataset.claim;
+    for (const option of body.querySelectorAll("[data-claim]")) option.setAttribute("aria-pressed", String(option === button));
+    confirm.textContent = "รับ" + MODULES[selected].name;
+    confirm.disabled = false;
+  };
+  confirm.onclick = async () => {
+    if (!selected || body.inert) return;
+    body.inert = true;
+    confirm.disabled = true;
+    try {
+      const result = await api.claimBossModule(offer.wave, selected);
+      applyFullGameData(result.state);
+      saveGame();
+      showToast(`รับ${MODULES[selected].name}เข้าคลังแล้ว`);
+    } catch (error) {
+      confirm.disabled = false;
+      showToast(error.message);
+      return;
+    } finally {
+      body.inert = false;
+    }
+    close();
+    onClaim?.(selected);
+  };
 }
 
 function moduleCard(id, mod, stock, parts) {
@@ -79,32 +129,27 @@ function moduleCard(id, mod, stock, parts) {
     </div>
     <div class="module-actions">
       <button type="button" data-craft="${id}" aria-label="สร้าง${mod.name} ใช้ ${MODULE_COST.craft} ชิ้นส่วน"
-        ${parts < MODULE_COST.craft ? "disabled" : ""}>สร้าง · ${MODULE_COST.craft} ชิ้นส่วน</button>
-      ${canSalvage ? `<button type="button" data-salvage="${id}" aria-label="ย่อย${mod.name}ที่ซ้ำ รับ ${MODULE_COST.salvage} ชิ้นส่วน">ย่อยของซ้ำ +${MODULE_COST.salvage} ชิ้นส่วน</button>` : ""}
+        title="สร้าง ${mod.name}" ${parts < MODULE_COST.craft ? "disabled" : ""}>${moduleArt("parts")}<b>${MODULE_COST.craft}</b></button>
+      ${canSalvage ? `<button type="button" data-salvage="${id}" aria-label="ย่อย${mod.name}ที่ซ้ำ รับ ${MODULE_COST.salvage} ชิ้นส่วน" title="ย่อยของซ้ำ">ย่อย ${moduleArt("parts")}<b>+${MODULE_COST.salvage}</b></button>` : ""}
     </div>
   </article>`;
 }
 
 export function openModuleWorkshop(onClose) {
-  if (state.challengeSession || document.getElementById("moduleWorkshop")) return;
-  const overlay = document.createElement("div");
-  overlay.id = "moduleWorkshop";
-  overlay.className = "overlay";
-  overlay.style.display = "grid";
-  overlay.innerHTML = `<div class="panel menu-panel module-workshop">
-    ${dialogHeader("คลังโมดูล", "closeModuleWorkshop")}<div class="module-stock"></div></div>`;
-  const list = overlay.querySelector(".module-stock");
+  if (state.challengeSession) return;
+  const dialog = openMenuDialog("moduleWorkshop", "คลังโมดูล", "module-workshop", onClose);
+  if (!dialog) return;
+  const { body: list } = dialog;
+  list.classList.add("module-stock");
   function render() {
     const { parts, offers, stock } = playerData.modules;
     list.innerHTML = `
       <div class="module-summary">
-        <div class="module-balance">${moduleArt("parts")}
-          <div><span>ชิ้นส่วนที่มี</span> <strong>${Number(parts).toLocaleString("th-TH")}</strong></div>
+        <div class="module-balance">${moduleArt("parts")} <span>ชิ้นส่วนที่มี</span>
+          <strong>${Number(parts).toLocaleString("th-TH")}</strong>
         </div>
-        <p><strong>ติดตั้งโมดูลที่หน้าป้อมระหว่างเตรียมเวฟ</strong><br>
-          ผ่านบอสครั้งแรกเลือกโมดูลได้ 1 ชิ้น พร้อม ${MODULE_COST.firstBoss} ชิ้นส่วน · ฝึกบอสเดิมได้ ${MODULE_COST.repeatBoss} ชิ้นส่วน</p>
+        <button type="button" class="boss-chest" data-boss-chest aria-haspopup="dialog" hidden></button>
       </div>
-      ${bossReward(offers)}
       ${Object.entries(slotNames).map(([slot, label]) => `
         <section class="module-group" aria-labelledby="module-heading-${slot}">
           <h3 id="module-heading-${slot}">${icon(slot === "attack" ? "target" : "shield")} ${label}</h3>
@@ -112,36 +157,38 @@ export function openModuleWorkshop(onClose) {
             .filter(([, mod]) => mod.slot === slot)
             .map(([id, mod]) => moduleCard(id, mod, stock, parts)).join("")}</div>
         </section>`).join("")}`;
+    syncBossChest(list.querySelector("[data-boss-chest]"), offers.length);
   }
   render();
-  document.body.append(overlay);
-  const close = () => { overlay.remove(); onClose?.(); };
-  overlay.querySelector("#closeModuleWorkshop").onclick = close;
-  overlay.onclick = e => { if (e.target === overlay) close(); };
   list.onclick = async event => {
     const button = event.target.closest("button");
     if (!button || button.disabled || list.inert) return;
+    if (button.hasAttribute("data-boss-chest")) {
+      openBossRewards(id => {
+        render();
+        const chest = list.querySelector("[data-boss-chest]");
+        const target = chest.hidden ? list.querySelector(`[data-module-id="${id}"] h4`) : chest;
+        queueMicrotask(() => target.focus({ preventScroll: true }));
+      });
+      return;
+    }
     const hadFocus = document.activeElement === button;
+    const { craft, salvage } = button.dataset;
     list.inert = true;
-    const { claim, wave, craft, salvage } = button.dataset;
     try {
-      let result;
-      if (claim) result = await api.claimBossModule(Number(wave), claim);
-      else if (craft) result = await api.craftModule(craft);
-      else result = await api.salvageModule(salvage);
+      const result = craft ? await api.craftModule(craft) : await api.salvageModule(salvage);
       applyFullGameData(result.state);
       saveGame();
-      showToast(claim || craft ? `รับ${MODULES[claim || craft].name}เข้าคลังแล้ว` : `ได้รับ ${MODULE_COST.salvage} ชิ้นส่วน`);
+      showToast(craft ? `รับ${MODULES[craft].name}เข้าคลังแล้ว` : `ได้รับ ${MODULE_COST.salvage} ชิ้นส่วน`);
     } catch (error) {
       showToast(error.message);
+    } finally {
+      list.inert = false;
     }
     render();
-    list.inert = false;
-    if (hadFocus && overlay.isConnected) {
-      const card = list.querySelector(`[data-module-id="${claim || craft || salvage}"]`);
-      const next = claim ? list.querySelector("[data-claim]")
-        : card.querySelector(craft ? "[data-craft]:enabled" : "[data-salvage]");
-      (next || card.querySelector("h4")).focus();
+    if (hadFocus) {
+      const card = list.querySelector(`[data-module-id="${craft || salvage}"]`);
+      (card.querySelector(craft ? "[data-craft]:enabled" : "[data-salvage]") || card.querySelector("h4")).focus();
     }
   };
 }

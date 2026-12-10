@@ -13,6 +13,39 @@ export function dialogHeader(title, closeId) {
   </header>`;
 }
 
+export function openMenuDialog(id, title, panelClass, onClose) {
+  if (document.getElementById(id)) return null;
+  const overlay = document.createElement("div");
+  overlay.id = id;
+  overlay.className = "overlay choice-overlay";
+  overlay.style.display = "grid";
+  overlay.innerHTML = `<div class="panel menu-panel choice-panel ${panelClass}">
+    ${dialogHeader(title, "close" + id[0].toUpperCase() + id.slice(1))}
+    <div class="choice-body"></div></div>`;
+  const body = overlay.querySelector(".choice-body");
+  function close() {
+    if (body.inert || !overlay.isConnected) return;
+    overlay.remove();
+    onClose?.();
+  }
+  overlay.querySelector(".menu-close").onclick = close;
+  overlay.onclick = event => { if (event.target === overlay) close(); };
+  document.body.append(overlay);
+  function addConfirmButton(label) {
+    const footer = document.createElement("footer");
+    footer.className = "choice-footer";
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "primary-action choice-confirm";
+    button.textContent = label;
+    button.disabled = true;
+    footer.append(button);
+    body.after(footer);
+    return button;
+  }
+  return { body, close, addConfirmButton };
+}
+
 // A themed disclosure/radio group, not an operating-system select popup.
 // Radio semantics retain arrow-key, screen-reader and touch support.
 const escapeHtml = value => String(value).replace(/[&<>"']/g, c => ({

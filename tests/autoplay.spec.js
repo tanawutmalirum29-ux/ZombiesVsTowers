@@ -61,6 +61,7 @@ async function awaitBattle(page, wave) {
 test("Start continues through two real three-second briefings until Cancel", async ({ page }) => {
   test.slow();
   await prepareWave(page);
+  await expect(page.locator("#startWaveBtn")).toHaveText("เริ่มเวฟ");
   await page.locator("#startWaveBtn").click();
   await awaitBattle(page, 9);
   const cancel = page.locator("#autoPlayBtn");
@@ -72,7 +73,7 @@ test("Start continues through two real three-second briefings until Cancel", asy
     await expect(page.locator("#wavePreviewPanel")).toBeVisible();
     await expect(page.locator("#autoPlayCountdown")).toBeVisible();
     await expect(page.locator("#startWaveBtn")).toBeHidden();
-    await expect(page.locator("#waveRewards")).toContainText(`เวฟ ${next - 1}`);
+    await expect(page.locator("#waveRewards")).toHaveAttribute("data-reward-wave", String(next - 1));
     const preview = await page.evaluate(() => window.autoTest.state.nextWavePreview.map(e => [e.key, e.count]));
     await expect(page.locator("#wavePreviewList .wave-preview-item")).toHaveCount(preview.length);
     if (next === 10) await expect(page.locator("#wavePreviewList .wave-preview-item--boss")).toHaveCount(1);
@@ -86,7 +87,7 @@ test("Start continues through two real three-second briefings until Cancel", asy
   }
 
   await cancel.click();
-  await expect(cancel).toHaveText("เล่นต่อเนื่อง");
+  await expect(cancel).toHaveText("เปิดอัตโนมัติ");
   expect(await page.evaluate(() => window.autoTest.state.waveOutcome)).toBe("active");
   await clearWave(page);
   await expect(page.locator("#startWaveBtn")).toBeVisible();

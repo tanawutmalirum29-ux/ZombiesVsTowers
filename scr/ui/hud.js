@@ -9,15 +9,15 @@ import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 import { getCurrency } from "./gameIcons.js";
 import { getMapTheme, loadBattlefield } from "../render/mapThemes.js";
-import { countOperationalTowers } from "../systems/survival.js";
+
+import { syncBossChest } from "./moduleArt.js";
 
 let ui;
 let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
-    "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
+    "fieldMoney","fieldDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
-    "towerSurvival","operationalTowers","rebuildingTowers",
     "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
@@ -44,11 +44,9 @@ function writeWallet(element, value) {
 }
 export function updateZombieUI() {
   if (!ui) return;
-  const total = state.zombiesTotalThisWave;
   const alive = state.zombies.reduce((n, z) => n + Number(!z.dead && z.hp > 0), 0);
   const left = state.zombiesPendingSpawn + alive;
   write(ui.zombieLeft, left);
-  ui.hudThreatProgress.style.width = (total ? 100 * left / total : 0) + "%";
 }
 export function updateUI() {
   if (!ui) return;
@@ -86,6 +84,7 @@ export function updateUI() {
   writeWallet(ui.fieldDiamonds, ui.diamond.textContent);
   write(ui.wave, String(state.wave).padStart(2, "0"));
   const session = state.challengeSession;
+  syncBossChest(ui.fieldBossChest, session ? 0 : playerData.modules.offers.length);
   const planningLimit = session?.timeLimitSeconds;
   ui.waveClock.hidden = !planningLimit;
   ui.waveThreat.hidden = state.planning || state.wavePrepping || state.waveStarting;
@@ -93,11 +92,7 @@ export function updateUI() {
   const deadline = session?.waveDeadline;
   const waveRemaining = deadline == null ? planningLimit : deadline - state.totalPlayTime;
   write(ui.time, Math.ceil(Math.max(0, (state.planning ? planningLimit : waveRemaining) || 0)));
-  write(ui.fieldStatus, state.settlementError ? "รอบันทึกผล" : autoPreparing ? "เล่นต่อเนื่อง" : state.planning ? "เตรียมการ" : state.waveStarting ? "กำลังเริ่มเวฟ" : "กำลังป้องกันฐาน");
-  const operational = countOperationalTowers(state.towers);
-  ui.towerSurvival.hidden = state.planning;
-  write(ui.operationalTowers, `${operational}/${state.towers.length}`);
-  write(ui.rebuildingTowers, state.towers.length - operational);
+  ui.fieldStatus.hidden = !state.settlementError;
   const challenge = CHALLENGES[session?.id];
   write(ui.mode, challenge ? `#${session.wavesCompleted}` : "");
   const stackLabel = challenge ? `${challenge.name} · ผ่านรอบนี้ ${session.wavesCompleted} เลเวล` : "";
@@ -119,7 +114,6 @@ export function updateUI() {
     if (!attackers.length) advice = "ทีมนี้ไม่มีป้อมโจมตี · ถอนกำลังเพื่อเพิ่มป้อมยิงได้";
     else if (state.zombies.some(z => z.moveType === "air" && z.hp > 0) && !attackers.some(t => canAttackAir(t.type))) advice = "ไม่มีป้อมยิงอากาศ · ถอนกำลังจัดทีมใหม่ได้";
     else if (state.battleStalled) advice = "แนวรบยังไม่คืบหน้า · ลองโฟกัสเป้าหมาย หรือถอนกำลังจัดทีมใหม่";
-    else if (operational === 1) advice = "เหลือป้อมพร้อมรบ 1 ป้อม · รักษาไว้จนเพื่อนฟื้น";
   }
   ui.battleAdvisorText.hidden = !advice;
   write(ui.battleAdvisorText, advice);
@@ -142,7 +136,7 @@ export function updateUI() {
   ui.startWaveBtn.disabled = !state.towers.length;
   ui.autoPlayBtn.hidden = state.wavePractice || (!state.autoPlay && (state.planning || state.waveOutcome !== "active"));
   ui.autoPlayBtn.disabled = !state.autoPlay && (!state.towers.length || state.waveCompleting || state.isGameOver || Boolean(state.settlementError));
-  write(ui.autoPlayBtn, state.autoPlay ? "ยกเลิกอัตโนมัติ" : "เล่นต่อเนื่อง");
+  write(ui.autoPlayBtn, state.autoPlay ? "ยกเลิกอัตโนมัติ" : "เปิดอัตโนมัติ");
   ui.autoPlayBtn.setAttribute("aria-pressed", String(Boolean(state.autoPlay)));
   ui.autoPlayBtn.title = state.autoPlay ? "หยุดเริ่มเวฟต่อไปอัตโนมัติ" : "เล่นเวฟต่อเนื่องโดยแสดงศัตรูก่อนเริ่ม 3 วินาที";
   for (const slot of state.buildSlots) {

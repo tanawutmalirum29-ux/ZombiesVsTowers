@@ -7,9 +7,9 @@ import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.j
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { SKIN_DATABASE, defaultTowerSkin } from "../render/towerSkins/index.js";
 import { applyTowerUpgrade, upgradePrice } from "../data/towerUpgrades.js";
-import { upgradeTower as doUpgradeTower, sellTower as doSellTower, moveTower, placeTower } from "../systems/towerSystem.js";
-import { towerModuleControls, bindTowerModules } from "./moduleUI.js";
-import { fieldSelect } from "./dialogs.js";
+import { upgradeTower as doUpgradeTower, sellTower as doSellTower, placeTower } from "../systems/towerSystem.js";
+import { openTowerModules } from "./moduleUI.js";
+import { openFormationPicker } from "./formationUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { updateUI } from "./hud.js";
 import { api } from "../systems/api.js";
@@ -191,7 +191,15 @@ export function openTowerInspect(tower) {
         <span>${icon("timer")} คูลดาวน์ ${next.cooldownMax.toFixed(2)} วิ</span></div>
     </div>`;
 
+  const ready = state.planning || state.wavePrepping;
+  const moduleCount = Object.keys(tower.modules).length;
   stats.innerHTML = `
+    ${ready || !state.challengeSession ? `<div class="tower-actions" role="group" aria-label="จัดป้อมช่อง ${tower.slot.index + 1}">
+      ${ready ? `<button type="button" data-formation="move" aria-haspopup="dialog" ${state.buildSlots.every(slot => slot.occupied) ? "disabled" : ""}>${icon("pin")} ย้ายป้อม</button>
+        <button type="button" data-formation="swap" aria-haspopup="dialog" ${state.towers.length < 2 ? "disabled" : ""}>${icon("grid")} สลับตำแหน่ง</button>` : ""}
+      ${state.challengeSession ? "" : `<button type="button" data-loadout aria-haspopup="dialog">${icon("gear")}
+        <span>${ready ? "ใส่โมดูล" : "โมดูลประจำป้อม"}</span><small>${moduleCount}/2</small></button>`}
+    </div>` : ""}
     <div class="tower-inspect-summary">
       <div class="tower-health">
         <div><span>${icon("heart")} พลังชีวิต</span><b id="popupHpText"></b></div>
@@ -212,12 +220,6 @@ export function openTowerInspect(tower) {
     </div>
     <div class="tower-inspect-settings">
       ${targetSettings}
-      ${state.planning || state.wavePrepping ? `<details class="formation-controls"><summary>ย้ายหรือสลับตำแหน่ง · ช่อง ${tower.slot.index + 1}</summary>
-        ${fieldSelect("ช่องปลายทาง", "move-tower-to", state.buildSlots.filter(slot => slot !== tower.slot).map(slot => ({
-          value: slot.index, text: `${slot.index < 5 ? "แถวหน้า" : "แถวหลัง"} · ช่อง ${slot.index + 1} · ${slot.towerRef ? towerName(slot.towerRef.type) : "ว่าง"}`,
-        })))}
-        <button class="ghost-action" data-move-tower>ยืนยันย้ายป้อม</button></details>` : ""}
-      ${state.challengeSession ? "" : towerModuleControls(tower)}
       ${!state.challengeSession && playerData.airSupplySwap && (state.planning || state.wavePrepping) && !canAttackAir(tower.type) && state.towerInventory.rapid > 0
         ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${refundText(tower)}</button>` : ""}
     </div>`;
@@ -226,19 +228,16 @@ export function openTowerInspect(tower) {
   if (wasClosed) stats.scrollTop = 0;
   refreshTowerInspectLive();
   refreshTargetButtons();
-  bindTowerModules(stats, tower, refreshTowerInspectAll);
-  const move = stats.querySelector("[data-move-tower]");
-  if (move) move.onclick = async () => {
-    move.disabled = true;
-    try {
-      await moveTower(tower.slot.index, Number(stats.querySelector("#move-tower-to input:checked").value));
-      refreshTowerInspectAll();
-      showToast(`ย้ายป้อมไปช่อง ${tower.slot.index + 1} แล้ว`);
-    } catch (error) {
-      move.disabled = false;
-      showToast(error.message);
-    }
-  };
+  function refreshAction(selector) {
+    refreshTowerInspectAll();
+    queueMicrotask(() => (stats.querySelector(selector + ":enabled") || document.getElementById("popupCloseBtn")).focus({ preventScroll: true }));
+  }
+  for (const button of stats.querySelectorAll("[data-formation]")) {
+    const mode = button.dataset.formation;
+    button.onclick = () => openFormationPicker(tower, mode === "swap", () => refreshAction(`[data-formation="${mode}"]`));
+  }
+  const loadout = stats.querySelector("[data-loadout]");
+  if (loadout) loadout.onclick = () => openTowerModules(tower, () => refreshAction("[data-loadout]"));
   stats.querySelectorAll("[data-priority]").forEach(b => b.onclick = () => setTargetPreference("targetPriority", b.dataset.priority));
   stats.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => setTargetPreference("targetMode", b.dataset.mode));
 
