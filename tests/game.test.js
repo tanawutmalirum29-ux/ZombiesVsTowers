@@ -205,7 +205,19 @@ async function deployStarter() {
   await api.placeTower("normal", 0);
 }
 
+function withSpawnTestDOM(t) {
+  const previousDocument = globalThis.document;
+  if (!previousDocument) {
+    const toast = { style: { setProperty() {} }, classList: { add() {}, remove() {} },
+      textContent: "", insertAdjacentHTML() {} };
+    globalThis.document = { getElementById: () => toast };
+    t.after(() => { delete globalThis.document; });
+  }
+  t.mock.method(globalThis, "setTimeout", callback => { callback(); return 0; });
+}
+
 test("scout waves, the first boss and long queues use the live wave settings", async t => {
+  withSpawnTestDOM(t);
   const { generateWave, buildSpawnSchedule, LAST_SPAWN_TIME } = await import("../scr/systems/waveGenerator.js");
   const { advanceSpawns, spawnWave, resetWave } = await import("../scr/systems/waveController.js");
   t.mock.method(Math, "random", () => 0.999);
@@ -233,8 +245,11 @@ test("scout waves, the first boss and long queues use the live wave settings", a
   }
   for (const step of [1 / 60, 0.2]) {
     seedRow({ wave: 180, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+    applyFullGameData(await api.getState());
     resetWave();
     await spawnWave();
+    assert.equal(state.waveOutcome, "active");
+    assert.ok(state.zombiesTotalThisWave > 0);
     for (let i = 0; i < Math.round(LAST_SPAWN_TIME / step); i++) advanceSpawns(step);
     assert.equal(state.zombiesPendingSpawn, 0);
     assert.equal(state.zombies.length, state.zombiesTotalThisWave);
@@ -296,14 +311,16 @@ test("random spawn batches preserve exact issued counts, fixed boss ticks and de
 });
 
 test("live grouped spawn cursor never repeats enemies after pending-count drift, reset or a large tick", async t => {
+  withSpawnTestDOM(t);
   const { advanceSpawns, spawnWave, resetWave, cancelWaveSpawns } =
     await import("../scr/systems/waveController.js");
   const { SIMULATION_STEP } = await import("../scr/core/state.js");
   t.mock.method(Math, "random", () => .999);
   seedRow({ wave: 100, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
-  await api.failWave();
+  applyFullGameData(await api.getState());
   resetWave();
   await spawnWave();
+  assert.equal(state.waveOutcome, "active");
   const queue = state.spawnQueue.slice();
   const total = queue.length;
   const expected = queue.map(e => [e.groupIndex, e.enemy.key]);
