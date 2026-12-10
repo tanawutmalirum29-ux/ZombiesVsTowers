@@ -934,7 +934,7 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
   }
 });
 
-test("the arena borrows owned forms at level one and keeps the paused campaign intact", async () => {
+test("the arena requires a settled campaign and borrows owned forms at level one", async () => {
   seedRow({
     wave: 65, best_wave: 99, prestige_level: 2, money: 4500, diamonds: 70,
     total_play_time: 630, tower_inventory: { storm: 3, rapid_evo1: 1 },
@@ -943,7 +943,10 @@ test("the arena borrows owned forms at level one and keeps the paused campaign i
   });
   await api.getState({ restartWave: true });
   await api.startWave();
+  await assert.rejects(api.startChallenge("one_tower"), /ถอนกำลัง/);
+  await api.failWave();
   const stored = saved.get("tvz_local_player");
+  assert.equal(JSON.parse(stored).active_wave, null);
   const one = (await api.startChallenge("one_tower")).state;
   assert.equal(one.wave, 1);
   assert.equal(one.totalPlayTime, 0);
@@ -982,7 +985,8 @@ test("the arena borrows owned forms at level one and keeps the paused campaign i
   assert.equal((await api.failWave()).challengeFailed.success, false);
   await api.exitChallenge();
   assert.deepEqual(JSON.parse(saved.get("tvz_local_player")), progressOnly);
-  assert.equal((await api.killZombie(0)).state.wave, 65);
+  await assert.rejects(api.killZombie(0), /ไม่มีเวฟ/);
+  assert.equal((await api.getState()).wave, 65);
   const catalog = await api.getChallenges();
   assert.equal(catalog.challenges.find(c => c.id === "speedrun").legacyBest.score, 1234);
 });
@@ -1029,6 +1033,7 @@ test("endless challenges resume the next checkpoint, bank each level once and re
   await api.killZombie(0);
   const { state: restored, summary } = await api.exitChallenge();
   assert.equal(summary.wavesCompleted, 16);
+  assert.equal(summary.reason, "จบการท้าทายด้วยตนเอง");
   assert.deepEqual(summary.rewards, { money: bankMoney, diamonds: bankDiamonds });
   assert.equal((await api.exitChallenge()).summary, null);
   assert.equal(restored.money, campaign.money + bankMoney);
@@ -1499,4 +1504,30 @@ test("reducing future achievement rewards never claws back legacy wallets or reo
   assert.ok((await api.getAchievements()).achievements.every(def => def.claimed));
   assert.equal((await api.prestige()).state.diamonds, 458);
   await assert.rejects(api.claimAchievement("wave_100"), /รับรางวัล.*แล้ว/);
+});
+
+
+test("preparation preview matches actual issued roster without starting a battle or spending rewards", async () => {
+  const { waveRoster, previewRoster } = await import("../scr/systems/waveGenerator.js");
+  for (const wave of [1, 5, 8, 10, 64, 100, 300]) {
+    seedRow({ wave, best_wave: wave, placed_towers: [{ type: "normal", slotIndex: 0, level: 1 }] });
+    const loaded = await api.getState({ restartWave: true });
+    const before = saved.get("tvz_local_player");
+    const preview = previewRoster(waveRoster(loaded.wave, loaded.playerData.challengeSession));
+    assert.ok(preview.length);
+    assert.equal(saved.get("tvz_local_player"), before);
+    assert.equal(JSON.parse(before).active_wave, null);
+    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    await api.failWave();
+  }
+  for (const id of ["one_tower", "no_upgrade", "speedrun"]) {
+    const { state: loaded } = await api.startChallenge(id);
+    await api.placeTower("normal", 0);
+    const preview = previewRoster(waveRoster(loaded.wave, loaded.playerData.challengeSession));
+    assert.deepEqual(preview, previewRoster((await api.startWave()).enemies));
+    const result = await api.exitChallenge();
+    assert.equal(result.summary.reason, "จบการท้าทายด้วยตนเอง");
+    assert.deepEqual(result.summary.rewards, { money: 0, diamonds: 0 });
+    assert.equal(JSON.parse(saved.get("tvz_local_player")).active_wave, null);
+  }
 });

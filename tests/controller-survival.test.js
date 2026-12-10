@@ -272,7 +272,7 @@ test("cancel at the deadline and during combat leaves no queued automatic start"
   assert.equal(savedRow().active_wave, null);
 });
 
-test("menus, the base, hidden tabs and developer pause preserve the briefing time", async () => {
+test("menus, an inactive field and hidden tabs preserve the briefing clock", async () => {
   await startAutoPlay();
   await completeWaveOnServer();
   await tickAuto(1);

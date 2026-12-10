@@ -101,8 +101,8 @@ test("the cover shows just the earned insignia and its stars, and opens the rank
   await expect(catalog.locator(".rank-catalog-next")).toHaveText("คุณได้รับยศสูงสุดแล้ว");
 });
 
-test("a challenge borrows the player's towers and summarizes an early exit over the paused campaign", async ({ page }) => {
-  // This full challenge lifecycle verifies restoration of the suspended campaign.
+test("a challenge borrows towers only after campaign retreat and confirms early exit", async ({ page }) => {
+  // This full challenge lifecycle verifies restoration of the settled campaign.
   // Keep assertion timeouts unchanged; allow slower WebKit CI to finish the journey.
   test.slow();
   page.on("pageerror", error => { throw error; });
@@ -121,6 +121,10 @@ test("a challenge borrows the player's towers and summarizes an early exit over 
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#waveThreat")).toBeVisible();
   await page.locator("#fieldReturn").click();
+  await expect(page.locator("#fieldExitConfirm")).toContainText("ถอนกำลัง");
+  await page.locator("#confirmFieldExitBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).active_wave)).toBeNull();
   const paused = () => page.evaluate(async () => {
     const { state } = await import("/scr/core/state.js");
     return [localStorage.getItem("tvz_local_player"), state.waveTimeLeft, state.spawnElapsed,
@@ -146,14 +150,19 @@ test("a challenge borrows the player's towers and summarizes an early exit over 
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
   await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
+  await expect(page.locator("#fieldExitConfirm")).toContainText("จบการท้าทาย");
+  await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#baseView")).toBeVisible();
   await expect(chooser.locator(".mission-result")).toContainText("ยังไม่ได้รับรางวัลในรอบนี้");
+  await expect(chooser.locator(".mission-result")).toContainText("จบการท้าทายด้วยตนเอง");
   await chooser.getByRole("button", { name: "ปิด" }).click();
   expect(await paused()).toEqual(before);
   await page.locator("#deployBtn").click();
   await expect(page.locator("#wave")).toHaveText("34");
   await expect(page.locator("#mode")).toBeEmpty();
-  await expect(page.locator("#waveThreat")).toBeVisible();
+  await expect(page.locator("#waveThreat")).toBeHidden();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
 });
 
 test("One Tower allows one owned tower, including a deployed Evo, and reload starts a fresh attempt", async ({ page }) => {
@@ -220,6 +229,8 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator("#wave")).toHaveText("13");
   await expect(page.locator("#mode")).toHaveText("#12");
   await page.getByRole("button", { name: "ออกจากชาเลนจ์" }).click();
+  await expect(page.locator("#fieldExitConfirm")).toContainText("จบการท้าทาย");
+  await page.locator("#confirmFieldExitBtn").click();
   const bank = await page.evaluate(async () => {
     const { getChallengeDefinition } = await import("/scr/data/challenges.js");
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
@@ -442,6 +453,10 @@ test("Prestige unlocks the compact 1x/2x field control in campaign and challenge
   await speed.click();
   await expect(speed).toHaveText("×2");
   await page.locator("#fieldReturn").click();
+  await page.locator("#cancelFieldExitBtn").click();
+  await expect(page.locator("#battleView")).toBeVisible();
+  await page.locator("#fieldReturn").click();
+  await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#baseView")).toBeVisible();
   await page.reload();
   await expect(page.locator("#deployBtn")).toBeEnabled();
@@ -460,4 +475,42 @@ test("production has no developer controls or diagnostic console even on the old
   await expect(page.locator("#battleView")).toBeVisible();
   await expect(page.locator("#battleSpeedBtn")).toBeHidden();
   await expect(page.locator("#quickBuildBtn")).toBeEnabled();
+});
+
+
+test("first entry and reload show the exact upcoming roster, including challenge preparation", async ({ page }) => {
+  test.slow();
+  await page.goto("/");
+  const verify = async () => {
+    await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+    const expected = await page.evaluate(async () => {
+      const { state } = await import("/scr/core/state.js");
+      const { waveRoster, previewRoster } = await import("/scr/systems/waveGenerator.js");
+      return previewRoster(waveRoster(state.wave, state.challengeSession)).map(e => [e.key, "×" + e.count]);
+    });
+    expect(await page.locator("#wavePreviewList .wave-preview-item").evaluateAll(items =>
+      items.map(el => [el.dataset.enemy, el.querySelector(".wave-preview-count").textContent]))).toEqual(expected);
+    await expect(page.locator("#waveThreat")).toBeHidden();
+    await expect(page.locator("#game")).toBeInViewport({ ratio: .99 });
+  };
+  await page.locator("#deployBtn").click();
+  await verify();
+  await page.locator("#fieldReturn").click();
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({ wave: 64, best_wave: 64, run_best_wave: 64 }));
+  });
+  await page.reload();
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wavePreviewLabel")).toContainText("64");
+  await verify();
+  await page.locator("#fieldReturn").click();
+  await page.locator("#openChallengeBtn").click();
+  await page.locator('[data-play="speedrun"]').click();
+  await expect(page.locator("#wavePreviewLabel")).toContainText("เลเวล 1");
+  await verify();
+  await page.locator("#fieldReturn").click();
+  await page.locator("#confirmFieldExitBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
 });

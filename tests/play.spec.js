@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator("#deployBtn")).toBeEnabled();
 });
 
-test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }) => {
+test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({ page }) => {
   await page.locator("#deployBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
   await expect(page.locator("#slotPicker")).toHaveJSProperty("open", false);
@@ -48,15 +48,23 @@ test("prepare, place, upgrade, start, pause, resume and reload", async ({ page }
   expect(await snapshot()).toEqual(inProfile);
   await page.keyboard.press("Escape");
   await expect(fieldProfile).toBeFocused();
-  await page.locator(".field-top [data-action=base]").click();
+  await page.locator("#fieldReturn").click();
+  await expect(page.locator("#fieldExitConfirm")).toBeVisible();
   const paused = await snapshot();
-  await page.locator("#helpBtn").click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.waitForTimeout(1100);
+  await page.waitForTimeout(250);
   expect(await snapshot()).toEqual(paused);
+  await page.locator("#cancelFieldExitBtn").click();
+  await expect(page.locator("#waveThreat")).toBeVisible();
+  await page.locator("#fieldReturn").click();
+  await page.locator("#confirmFieldExitBtn").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).active_wave)).toBeNull();
   await page.locator("#deployBtn").click();
-  await expect.poll(async () => (await snapshot())[0]).toBeGreaterThan(paused[0]);
+  await expect(page.locator("#wave")).toHaveText("01");
+  await expect(page.locator("#waveThreat")).toBeHidden();
+  await expect(page.locator("#startWaveBtn")).toBeVisible();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectFirstSlot(page);
@@ -628,6 +636,7 @@ test("a support-only stalemate can retreat into repaired preparation without awa
   await expect(page.locator("#waveClock")).toBeHidden();
   await expect(page.locator("#operationalTowers")).toHaveText("1/1");
   await page.locator("#retreatWaveBtn").click();
+  await page.locator("#confirmFieldExitBtn").click();
   await expect(page.locator("#waveRewards")).toContainText("ถอนกำลังจากเวฟ 1");
   await expect(page.locator("#startWaveBtn")).toBeVisible();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));

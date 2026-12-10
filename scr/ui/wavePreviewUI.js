@@ -1,8 +1,7 @@
 import { icon, currencyAmount } from "./gameIcons.js";
 // scr/ui/wavePreviewUI.js
-// ROADMAP.md หัวข้อ 1 เฟซ 2 — แสดง preview เวฟถัดไประหว่างช่วงพัก (state.wavePrepping)
-// ข้อมูลมาจาก state.nextWavePreview ที่ scr/systems/waveController.js เก็บไว้ตอน /wave/complete
-// สำเร็จ (เฟซ 1 backend ทำไว้แล้ว) — แต่ละกลุ่มมี { type, attackMode, count, isBoss, armored }
+// Preparation intel uses the issued roster generator on first entry, reload,
+// and every settlement. The automatic three-second briefing reuses the same panel.
 //
 // ใช้ sprite จริงของซอมบี้ (scr/render/zombieSkins/) วาดลงมินิแคนวาสต่อกลุ่ม ไม่วาดไอคอนใหม่เอง
 // เพื่อให้ผู้เล่นจำได้ตรงกับตัวจริงที่กำลังจะเจอ ยึดแพทเทิร์นเดียวกับ scr/ui/zombiePreview.js
@@ -30,6 +29,7 @@ export function initWavePreviewUI() {
 function buildItem(group) {
   const item = document.createElement("div");
   item.className = "wave-preview-item" + (group.isBoss ? " wave-preview-item--boss" : "");
+  item.dataset.enemy = group.key;
 
   const iconWrap = document.createElement("div");
   iconWrap.className = "wave-preview-icon";
@@ -134,7 +134,7 @@ export function showWavePreview() {
   const level = state.challengeSession ? "เลเวล" : "เวฟ";
   if (labelEl) labelEl.textContent = state.lastWaveDefeat
     ? `ลอง${level} ${state.wave} อีกครั้ง`
-    : `ศัตรู${level} ${state.wave} ถัดไป`;
+    : `ศัตรู${level} ${state.wave}${state.wavePrepping ? " ถัดไป" : ""}`;
   renderWavePreview(state.nextWavePreview);
   // ไม่มีอะไรให้โชว์ (เช่น preview ว่างเพราะ error) ก็ไม่ต้องเปิดแผงเปล่าๆ
   if (!state.nextWavePreview || state.nextWavePreview.length === 0) {

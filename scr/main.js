@@ -22,7 +22,7 @@ import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
 import { openDailyQuestPage } from "./ui/dailyQuestUI.js";
 import { openChallengePage } from "./ui/challengeUI.js";
 import { openTowerInspect, openTowerPopup, closeTowerPopup } from "./ui/towerPopupUI.js";
-import { initWaveController, spawnWave, startAutoPlay, cancelAutoPlay, failWave, retryWaveResult } from "./systems/waveController.js";
+import { initWaveController, spawnWave, startAutoPlay, cancelAutoPlay, cancelWaveSpawns, failWave, retryWaveResult, refreshPlanningPreview } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
 
@@ -89,9 +89,12 @@ async function leaveChallenge() {
   flushPlayTime();
   const result = await api.exitChallenge();
   cancelAutoPlay();
+  cancelWaveSpawns();
   useChallengeField(false);
   applyFullGameData(result.state);
-  saveGame();
+  // The authoritative campaign row already contains all banked rewards.
+  // A mirror failure must not strand the UI in a discarded arena.
+  try { saveGame(); } catch (error) { showToast("กลับฐานแล้ว แต่บันทึกสำเนาเซฟไม่ได้"); }
   displayedMap = null;
   return result.summary;
 }
@@ -99,7 +102,7 @@ async function leaveChallenge() {
 async function switchView(battle, mission = null) {
   closeProfilePage();
   if (state.inBattle === battle || state.battleLoading) return;
-  if (mission && (state.waveStarting || state.waveCompleting || state.isGameOver || state.settlementError)) {
+  if (mission && (!state.planning || state.waveStarting || state.waveCompleting || state.isGameOver || state.settlementError)) {
     showToast(state.settlementError ? "กลับสนามเพื่อบันทึกผลเวฟให้สำเร็จก่อนเข้าสนามท้าทาย" : "รอจัดการผลเวฟก่อนเข้าสนามท้าทาย");
     return false;
   }
@@ -133,7 +136,6 @@ async function switchView(battle, mission = null) {
       hideWavePreview();
       if (rewards) showWaveRewards(rewards);
       if (defeat) showWaveDefeat(defeat);
-      if (state.wavePrepping || (state.planning && state.nextWavePreview.length)) showWavePreview();
       // Paint before removing hidden. This also works when the RAF is paused by a dialog.
       // Retain the last complete frame when resuming a live battle.
       if (displayedMap !== map || state.planning) drawInitialBattlefield();
@@ -154,9 +156,11 @@ async function switchView(battle, mission = null) {
     summary = await leaveChallenge();
   } else {
     flushPlayTime();
+    cancelAutoPlay();
   }
   if (!battle) document.getElementById("fieldLoot").replaceChildren();
   state.inBattle = battle;
+  if (battle && state.planning) refreshPlanningPreview();
   state.lastTime = performance.now();
   document.body.dataset.mode = state.challengeSession ? "challenge" : "campaign";
   setFieldWalletMode(Boolean(state.challengeSession));
@@ -181,6 +185,62 @@ async function switchView(battle, mission = null) {
   return true;
 }
 
+// Navigation initiated by the player is distinct from automatic terminal
+// challenge settlement, which may return directly without another prompt.
+let exitPending = false;
+function requestFieldExit({ stay = false } = {}) {
+  if (!state.inBattle || state.battleLoading || exitPending || document.getElementById("fieldExitConfirm")) return;
+  if (state.waveStarting || state.waveCompleting || state.isGameOver || state.settlementError) {
+    showToast(state.settlementError ? "บันทึกผลเวฟให้สำเร็จก่อนออกจากสนาม" : "รอจัดการเวฟปัจจุบันให้เสร็จก่อน");
+    return;
+  }
+  const field = state;
+  const arena = Boolean(field.challengeSession);
+  const fighting = field.waveOutcome === "active";
+  if (!arena && !fighting) {
+    if (!stay) return switchView(false);
+    return;
+  }
+  const overlay = document.createElement("div");
+  overlay.id = "fieldExitConfirm";
+  overlay.className = "overlay";
+  overlay.style.display = "grid";
+  const title = arena ? "จบการท้าทาย?" : "ถอนกำลังและยอมแพ้?";
+  const description = arena
+    ? "จบการท้าทายรอบนี้ทันที รางวัลจากเลเวลที่ผ่านแล้วจะอยู่กับคุณ แต่เลเวลที่ยังไม่ผ่านจะไม่ได้รับรางวัล และต้องเริ่มเลเวลนั้นใหม่"
+    : "เวฟนี้จะจบลงด้วยการถอนกำลัง ไม่ได้รับรางวัลผ่านเวฟ และต้องเริ่มเวฟเดิมใหม่ เงินและ EXP ที่ได้รับจากการฆ่าศัตรูแล้วจะยังอยู่";
+  overlay.innerHTML = `<div class="panel field-exit-panel">
+    <h2>${title}</h2><p>${description}</p>
+    <div class="button-group"><button type="button" id="cancelFieldExitBtn" data-dismiss>เล่นต่อ</button>
+    <button type="button" id="confirmFieldExitBtn" class="btn-primary">${arena ? "ยืนยันจบการท้าทาย" : stay ? "ยืนยันถอนกำลัง" : "ยืนยันถอนกำลังกลับฐาน"}</button></div>
+  </div>`;
+  document.body.appendChild(overlay);
+  const cancel = overlay.querySelector("#cancelFieldExitBtn");
+  const confirm = overlay.querySelector("#confirmFieldExitBtn");
+  cancel.onclick = () => { if (!exitPending) overlay.remove(); };
+  overlay.onclick = event => { if (event.target === overlay) cancel.click(); };
+  confirm.onclick = async () => {
+    if (exitPending || state !== field || field.waveStarting || field.waveCompleting || field.isGameOver || field.settlementError) return;
+    exitPending = true;
+    confirm.disabled = cancel.disabled = true;
+    try {
+      if (arena) {
+        await switchView(false);
+      } else {
+        await failWave(undefined, { reason: "retreated" });
+        // A failed mirror or settlement stays on the same battlefield with
+        // Retry Result. Never abandon it to enter another mode.
+        if (state === field && field.planning && !field.settlementError && !stay) await switchView(false);
+      }
+    } catch (error) {
+      showToast(error.message || "ออกจากสนามไม่สำเร็จ ลองอีกครั้ง");
+    } finally {
+      exitPending = false;
+      overlay.remove();
+    }
+  };
+}
+
 function openSlot(slot) {
   if (slot.occupied && slot.towerRef) return openTowerInspect(slot.towerRef);
   state.pendingSlot = slot;
@@ -190,7 +250,7 @@ function openSlot(slot) {
 
 function initControls() {
   const actions = {
-    base: () => switchView(false),
+    base: () => requestFieldExit(),
     battle: () => switchView(true),
     challenge: () => openChallengePage(enterChallenge),
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
@@ -226,9 +286,7 @@ function initControls() {
   document.getElementById("practiceWaveBtn").onclick = () => {
     if (state.planning && state.towers.length) spawnWave({ practice: true });
   };
-  document.getElementById("retreatWaveBtn").onclick = () => {
-    if (state.waveOutcome === "active") failWave(undefined, { reason: "retreated" });
-  };
+  document.getElementById("retreatWaveBtn").onclick = () => requestFieldExit({ stay: true });
   document.getElementById("retryResultBtn").onclick = retryWaveResult;
   document.getElementById("battleSpeedBtn").onclick = () => {
     if (!state.inBattle || state.modalOpen) return;
