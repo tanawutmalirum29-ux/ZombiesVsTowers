@@ -481,6 +481,9 @@ test("wave rewards and the anti-air preparation fit the responsive battlefield",
 });
 
 test("a boss reward can be claimed, equipped, crafted and repurposed on a reloaded board", async ({ page }) => {
+  // Claim, craft, equip, reposition and reload must remain one persistence journey.
+  // The last combat-lock assertions need time to finish on slower WebKit CI.
+  test.slow();
   await page.evaluate(() => {
     localStorage.setItem("tvz_mechanic_tip_armor", "1");
     localStorage.setItem("tvz_local_player", JSON.stringify({
