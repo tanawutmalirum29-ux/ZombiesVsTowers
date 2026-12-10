@@ -38,13 +38,21 @@ async function expectBoardFits(page) {
   return bounds;
 }
 
+async function enterPlanningField(page) {
+  await page.locator("#deployBtn").click();
+  // The click starts asset decoding. The roster is attached when field entry finishes.
+  const preview = page.locator("#wavePreviewList canvas").first();
+  await expect(preview).toBeVisible();
+  return preview;
+}
+
 test("a full wave-95 board stays bounded when buttons, balances and orientation change", async ({ page }) => {
   // This journey includes setup, viewport rotations, canvas hit testing and a dialog.
   // Preserve the normal assertion timeouts; give the complete WebKit journey time to finish.
   test.slow();
   // 1180×682 is the supplied iPad screenshot's CSS viewport below browser chrome.
   await page.setViewportSize({ width: 1180, height: 682 });
-  await page.locator("#deployBtn").click();
+  await enterPlanningField(page);
   await page.evaluate(async () => {
     const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
     showWaveDefeat({ wave: 95, deaths: 13, rangedLeft: 2 });
@@ -139,7 +147,7 @@ test("supply details scroll inside the dialog while the close button stays reach
 test("phone board and loot layer never move when tapping map towers or cycling planning, combat and reward briefings", async ({ page }) => {
   test.slow();
   await page.setViewportSize({ width: 390, height: 740 });
-  await page.locator("#deployBtn").click();
+  await enterPlanningField(page);
   // Freeze only the live RAF in this fixture so we can inspect each genuine
   // controller transition without racing the automatic three-second timer.
   await page.evaluate(() => Object.defineProperty(document, "hidden", {
@@ -230,7 +238,7 @@ test("the real field keeps its geometry through menus, long HUD values and touch
   test.slow();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 740 });
-  await page.locator("#deployBtn").click();
+  const preview = await enterPlanningField(page);
   await expect(page.locator("#battleView")).toHaveCSS("transform", "none");
   const bounds = () => page.locator("#game").boundingBox();
   const stable = async baseline => {
@@ -256,7 +264,7 @@ test("the real field keeps its geometry through menus, long HUD values and touch
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await stable(initial);
     }
-    await page.evaluate(async () => {
+    const reusedCanvas = await preview.evaluate(async canvas => {
       const { state } = await import("/scr/core/state.js");
       const { updateUI } = await import("/scr/ui/hud.js");
       const { showWaveDefeat, showWavePreview } = await import("/scr/ui/wavePreviewUI.js");
@@ -264,10 +272,10 @@ test("the real field keeps its geometry through menus, long HUD values and touch
       updateUI();
       showWaveDefeat({ wave: state.wave, deaths: 9999, rangedLeft: 7,
         boss: { hp: 999999999, maxHp: 1000000000 } });
-      const before = document.querySelector("#wavePreviewList canvas");
       showWavePreview();
-      if (before !== document.querySelector("#wavePreviewList canvas")) throw Error("Unchanged roster rebuilt its art");
+      return canvas === document.querySelector("#wavePreviewList canvas");
     });
+    expect(reusedCanvas, "Unchanged roster should retain its canvas").toBe(true);
     await stable(initial);
     await expectPageFits(page, { width, height });
     await selectSlot(page, 9);
@@ -294,21 +302,27 @@ test("the real field keeps its geometry through menus, long HUD values and touch
 test("obscured animated previews stop painting and resume after the actual dialog closes", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator("#deployBtn").click();
-  await page.evaluate(() => {
-    const context = document.querySelector("#wavePreviewList canvas").getContext("2d");
+  const preview = await enterPlanningField(page);
+  await preview.evaluate(async canvas => {
+    // A decoded sheet also requests a one-off redraw. Measure only animation frames.
+    const { loadZombieSprites } = await import("/scr/render/outpostSprites.js");
+    await loadZombieSprites("default");
+    const context = canvas.getContext("2d");
     const clear = context.clearRect.bind(context);
-    window.rosterDraws = 0;
-    context.clearRect = (...args) => { window.rosterDraws++; clear(...args); };
+    canvas.rosterDraws = 0;
+    context.clearRect = (...args) => { canvas.rosterDraws++; clear(...args); };
   });
-  await expect.poll(() => page.evaluate(() => window.rosterDraws)).toBeGreaterThan(1);
+  const drawCount = () => preview.evaluate(canvas => canvas.rosterDraws);
+  await expect.poll(drawCount).toBeGreaterThan(1);
   await page.locator('.field-tools [data-action="settings"]').click();
   await expect(page.locator("#appShell")).toHaveJSProperty("inert", true);
-  // One late-decoded asset may repaint once; take the sample after that settles.
-  await page.waitForTimeout(200);
-  const stopped = await page.evaluate(() => window.rosterDraws);
-  await page.waitForTimeout(180);
-  expect(await page.evaluate(() => window.rosterDraws)).toBe(stopped);
+  const stopped = await drawCount();
+  // Observe several 25 fps tick opportunities while the dialog is open.
+  await page.evaluate(async () => {
+    const end = performance.now() + 160;
+    while (performance.now() < end) await new Promise(requestAnimationFrame);
+  });
+  expect(await drawCount()).toBe(stopped);
   await page.locator("#closeSettingsBtn").click();
-  await expect.poll(() => page.evaluate(() => window.rosterDraws)).toBeGreaterThan(stopped);
+  await expect.poll(drawCount).toBeGreaterThan(stopped);
 });

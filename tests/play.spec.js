@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { MODULES } from "../scr/data/modules.js";
 import { selectFirstSlot, selectSlot } from "./slotPicker.js";
 
 test.beforeEach(async ({ page }) => {
@@ -530,6 +531,18 @@ test("a boss reward can be claimed, equipped, crafted and repurposed on a reload
   });
   await page.reload();
   await page.locator('[data-action="modules"]').click();
+  const workshop = page.getByRole("dialog", { name: "คลังโมดูล" });
+  const portraits = workshop.locator(".module-card img");
+  await expect(portraits).toHaveCount(Object.keys(MODULES).length);
+  const artwork = await portraits.evaluateAll(images => Promise.all(images.map(async image => {
+    await image.decode();
+    return new URL(image.currentSrc).pathname.split("/").pop();
+  })));
+  expect(artwork.sort()).toEqual(Object.keys(MODULES).map(id => id + ".webp").sort());
+  await workshop.locator("[data-craft]").last().scrollIntoViewIfNeeded();
+  await expect(workshop.getByRole("button", { name: "ปิด", exact: true })).toBeInViewport({ ratio: .99 });
+  expect(await workshop.locator(".module-stock").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(workshop.locator('[data-claim="payload"] img')).toHaveAttribute("src", /\/payload\.webp$/);
   await page.locator('[data-claim="payload"]').click();
   await page.locator('[data-craft="payload"]').click();
   await page.locator('[data-salvage="payload"]').click();
