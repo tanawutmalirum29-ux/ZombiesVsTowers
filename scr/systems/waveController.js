@@ -10,16 +10,56 @@ import { hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } fro
 import { playSFX } from "./soundSystem.js";
 import { showToast } from "../ui/toast.js";
 import { clearHealerPulses, resetRebuildAssist } from "./survival.js";
+import { devState } from "./devState.js";
 
 let onChallengeEnd;
 export function initWaveController(handleChallengeEnd) {
   onChallengeEnd = handleChallengeEnd;
 }
 let runId = 0;
+const AUTO_PLAY_DELAY = 3;
+
+export function cancelAutoPlay() {
+  state.autoPlay = false;
+  state.autoPlayRemaining = 0;
+  state.wavePrepping = false;
+  updateUI();
+}
+
+export function startAutoPlay() {
+  if (!state.inBattle || !state.towers.length || state.wavePractice || state.settlementError || state.isGameOver) return;
+  state.autoPlay = true;
+  updateUI();
+  // Enabling during combat only changes what happens after this wave settles.
+  if (state.planning && !state.wavePrepping) return spawnWave();
+}
+
+function prepareAutoPlay() {
+  if (!state.autoPlay || !state.towers.length) return;
+  state.autoPlayRemaining = AUTO_PLAY_DELAY;
+  state.wavePrepping = true;
+}
+
+// Called by the visible game loop, independent of combat speed. No wall-clock
+// timer can start a wave behind a menu, in another field, or after cancellation.
+export function advanceAutoPlay(elapsed) {
+  if (!state.autoPlay || !state.wavePrepping || !state.planning || state.waveStarting ||
+      state.waveCompleting || state.isGameOver || state.settlementError ||
+      !state.inBattle || state.modalOpen || globalThis.document?.hidden || devState.DEV_PAUSE) return;
+  if (!state.towers.length) return cancelAutoPlay();
+  if (!Number.isFinite(elapsed) || elapsed <= 0) return;
+  state.autoPlayRemaining = Math.max(0, state.autoPlayRemaining - Math.min(elapsed, .1));
+  if (state.autoPlayRemaining > 1e-9) return;
+  // Consume the countdown before starting the asynchronous API transaction.
+  state.autoPlayRemaining = 0;
+  state.wavePrepping = false;
+  return spawnWave();
+}
 
 export async function failWave(onDone, { reason = "all_down" } = {}) {
   if (state.isGameOver || state.waveCompleting || state.waveOutcome === "clear") return;
   if (state.waveOutcome !== "active" && state.waveOutcome !== reason) return;
+  if (reason === "retreated") cancelAutoPlay();
   const field = state;
   state.waveOutcome = reason;
   state.isGameOver = true;
@@ -29,6 +69,7 @@ export async function failWave(onDone, { reason = "all_down" } = {}) {
   const failedWave = state.wave;
   const pending = state.pendingSettlement?.kind === "fail" ? state.pendingSettlement : {
     kind: "fail", result: null,
+    preview: state.currentWavePreview,
     summary: { wave: failedWave, reason, deaths, boss: boss && { hp: boss.hp, maxHp: boss.maxHp }, rangedLeft },
   };
   state.pendingSettlement = pending;
@@ -46,6 +87,7 @@ export async function failWave(onDone, { reason = "all_down" } = {}) {
     if (state !== field || currentRun !== runId) return;
     pending.result = result;
     if (result.challengeFailed) {
+      cancelAutoPlay();
       await onChallengeEnd(result.challengeFailed);
       return;
     }
@@ -61,8 +103,14 @@ export async function failWave(onDone, { reason = "all_down" } = {}) {
     }
   } finally {
     if (settled && state === field && currentRun === runId) {
-      resetWave();
+      resetWave({ keepAutoPlay: true });
       if (!field.challengeSession) showWaveDefeat(pending.summary);
+      if (state.autoPlay) {
+        state.nextWavePreview = pending.preview || [];
+        prepareAutoPlay();
+        showWavePreview();
+        updateUI();
+      }
       onDone?.();
     }
   }
@@ -76,12 +124,17 @@ export function cancelWaveSpawns() {
   state.spawnTimer = null;
   state.waveStarting = false;
   state.zombiesPendingSpawn = 0;
+  state.autoPlayRemaining = 0;
+  state.wavePrepping = false;
 }
 
-export function resetWave() {
+export function resetWave({ keepAutoPlay = false } = {}) {
+  state.autoPlay = keepAutoPlay && state.autoPlay;
   hideWavePreview();
   cancelWaveSpawns();
   state.nextWavePreview = [];
+  state.currentWavePreview = [];
+  state.wavePractice = false;
   state.wavePrepping = false;
   state.waveCompleting = false;
   state.bullets.length = 0;
@@ -127,6 +180,7 @@ export function resetWave() {
 
 export async function spawnWave({ practice = false } = {}) {
   if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
+  if (practice) cancelAutoPlay();
   cancelWaveSpawns();
   state.waveBoss = null;
   state.waveTowerDeaths = 0;
@@ -137,6 +191,7 @@ export async function spawnWave({ practice = false } = {}) {
   state.planning = false;
   state.wavePrepping = false;
   state.waveStarting = true;
+  state.wavePractice = practice;
   state.waveOutcome = null;
   state.waveElapsed = 0;
   state.simulationAccumulator = 0;
@@ -151,6 +206,10 @@ export async function spawnWave({ practice = false } = {}) {
     const data = await api.startWave({ practice });
     if (field !== state || currentRun !== runId) return;
     state.wave = data.wave;
+    state.currentWavePreview = data.enemies.map(enemy => ({
+      key: enemy.key, type: enemy.type, attackMode: enemy.attackMode,
+      count: enemy.count, isBoss: enemy.isBoss, armored: enemy.armor > 0,
+    }));
     state.challengeSession = data.challengeSession || null;
     const deadline = state.challengeSession?.timeLimitSeconds;
     const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
@@ -207,6 +266,7 @@ export async function completeWaveOnServer(onDone) {
     if (state !== field || currentRun !== runId || state.waveOutcome !== "clear") return;
     pending.result = result;
     if (result.challengeCompleted) {
+      cancelAutoPlay();
       await onChallengeEnd(result.challengeCompleted);
       return;
     }
@@ -214,9 +274,10 @@ export async function completeWaveOnServer(onDone) {
     // Keep the authoritative result cached until the client mirror is saved.
     // Retrying a failed mirror write must never award or settle this wave again.
     saveGame();
-    // Every clear enters a fully repaired, untimed preparation phase.
-    resetWave();
+    // Repair and settle completely before a new three-second briefing begins.
+    resetWave({ keepAutoPlay: !result.practice });
     state.nextWavePreview = result.nextWavePreview || [];
+    prepareAutoPlay();
     showWaveRewards({
       wave: result.completedWave, loot: result.waveLoot, bonus: result.firstClearDiamonds,
       challengeClear: result.challengeCleared, moduleParts: result.moduleParts, firstClearGold: result.firstClearGold,

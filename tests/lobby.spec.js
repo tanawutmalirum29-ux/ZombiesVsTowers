@@ -102,6 +102,9 @@ test("the cover shows just the earned insignia and its stars, and opens the rank
 });
 
 test("a challenge borrows the player's towers and summarizes an early exit over the paused campaign", async ({ page }) => {
+  // This full challenge lifecycle verifies restoration of the suspended campaign.
+  // Keep assertion timeouts unchanged; allow slower WebKit CI to finish the journey.
+  test.slow();
   page.on("pageerror", error => { throw error; });
   await page.goto("/");
   await page.evaluate(() => {

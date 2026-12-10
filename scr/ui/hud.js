@@ -16,7 +16,7 @@ let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","fieldStatus","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","hudThreatProgress","mode",
-    "startWaveBtn","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
+    "battleView","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","quickBuildBtn","buildLabel","slotCount","battleAdvisorText",
     "towerSurvival","operationalTowers","rebuildingTowers",
     "slotButtons","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
@@ -68,6 +68,12 @@ export function updateUI() {
   write(ui.statTowersPlaced, state.towers.length);
   write(ui.giftLabel, shouldShowDailyRewardPopup() ? "รับเสบียงรายวัน" : "ดูเสบียงรายวัน");
   write(ui.deployLabel, state.battleLoading ? "กำลังโหลดสนามรบ..." : state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
+  const autoPreparing = Boolean(state.inBattle && state.autoPlay && state.wavePrepping);
+  const seconds = Math.max(1, Math.ceil(state.autoPlayRemaining || 0));
+  ui.battleView.classList.toggle("auto-preparing", autoPreparing);
+  ui.wavePreviewPanel.dataset.autoplay = String(autoPreparing);
+  ui.autoPlayCountdown.hidden = !autoPreparing;
+  if (autoPreparing) write(ui.autoPlayCountdown, `เริ่มใน ${seconds} วิ`);
   if (!state.inBattle) return;
   writeWallet(ui.fieldMoney, ui.money.textContent);
   writeWallet(ui.fieldDiamonds, ui.diamond.textContent);
@@ -80,7 +86,7 @@ export function updateUI() {
   const deadline = session?.waveDeadline;
   const waveRemaining = deadline == null ? planningLimit : deadline - state.totalPlayTime;
   write(ui.time, Math.ceil(Math.max(0, (state.planning ? planningLimit : waveRemaining) || 0)));
-  write(ui.fieldStatus, state.settlementError ? "รอบันทึกผล" : state.planning ? "เตรียมการ" : state.waveStarting ? "กำลังเริ่มเวฟ" : "กำลังป้องกันฐาน");
+  write(ui.fieldStatus, state.settlementError ? "รอบันทึกผล" : autoPreparing ? "เล่นต่อเนื่อง" : state.planning ? "เตรียมการ" : state.waveStarting ? "กำลังเริ่มเวฟ" : "กำลังป้องกันฐาน");
   const operational = countOperationalTowers(state.towers);
   ui.towerSurvival.hidden = state.planning;
   write(ui.operationalTowers, `${operational}/${state.towers.length}`);
@@ -126,8 +132,13 @@ export function updateUI() {
     ui.practiceWaveBtn.title = practiceDescription;
     ui.practiceWaveBtn.setAttribute("aria-label", practiceDescription);
   }
-  ui.startWaveBtn.hidden = !state.planning;
+  ui.startWaveBtn.hidden = !state.planning || autoPreparing;
   ui.startWaveBtn.disabled = !state.towers.length;
+  ui.autoPlayBtn.hidden = state.wavePractice || (!state.autoPlay && (state.planning || state.waveOutcome !== "active"));
+  ui.autoPlayBtn.disabled = !state.autoPlay && (!state.towers.length || state.waveCompleting || state.isGameOver || Boolean(state.settlementError));
+  write(ui.autoPlayBtn, state.autoPlay ? "ยกเลิกอัตโนมัติ" : "เล่นต่อเนื่อง");
+  ui.autoPlayBtn.setAttribute("aria-pressed", String(Boolean(state.autoPlay)));
+  ui.autoPlayBtn.title = state.autoPlay ? "หยุดเริ่มเวฟต่อไปอัตโนมัติ" : "เล่นเวฟต่อเนื่องโดยแสดงศัตรูก่อนเริ่ม 3 วินาที";
   for (const slot of state.buildSlots) {
     const button = ui.slotButtons.children[slot.index];
     if (!button) continue;

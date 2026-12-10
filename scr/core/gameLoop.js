@@ -8,7 +8,7 @@ import { drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
 import { drawMapTheme } from "../render/mapThemes.js";
-import { advanceSpawns, failWave, completeWaveOnServer } from "../systems/waveController.js";
+import { advanceSpawns, advanceAutoPlay, failWave, completeWaveOnServer } from "../systems/waveController.js";
 import { updateUI } from "../ui/hud.js";
 import { refreshMechanicTips } from "../ui/mechanicTipUI.js";
 import { updateVFX, drawVFX, getScreenShake } from "../systems/vfxSystem.js";
@@ -117,6 +117,7 @@ function frame(time) {
   const elapsed = Math.max(0, (time - state.lastTime) / 1000);
   state.lastTime = time;
   if (!state.inBattle || document.hidden || state.modalOpen || devState.DEV_PAUSE || state.isGameOver) return;
+  advanceAutoPlay(elapsed);
   const { canvas, ctx } = canvasRef;
   const dt = advanceBattleSimulation(elapsed);
   ctx.clearRect(0, 0, canvas.width, canvas.height);

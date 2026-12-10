@@ -135,7 +135,10 @@
         <p id="battleAdvisorText" class="field-advisor" role="status" hidden></p>
         <div class="wave-preview-title" id="waveRewards" hidden></div>
         <div id="wavePreviewPanel" class="wave-preview-panel" style="display:none">
-          <div class="wave-preview-title">ศัตรูเวฟถัดไป</div>
+          <div class="wave-preview-heading">
+            <div class="wave-preview-title" id="wavePreviewLabel">ศัตรูเวฟถัดไป</div>
+            <div id="autoPlayCountdown" class="auto-play-countdown" role="status" aria-live="polite" hidden></div>
+          </div>
           <div id="wavePreviewList" class="wave-preview-list"></div>
         </div>
         <div id="targetQuickCard" class="focus-card" hidden>
@@ -157,7 +160,8 @@
         </details>
         <div class="field-actions">
           <button id="quickBuildBtn" class="build-action"><i class="ico i-plus"></i><span id="buildLabel">วางป้อมแรก</span></button>
-          <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play"></i>เริ่มเวฟ</button>
+          <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play" aria-hidden="true"></i>เริ่มเล่นต่อเนื่อง</button>
+          <button id="autoPlayBtn" class="ghost-action" aria-pressed="false" hidden>เล่นต่อเนื่อง</button>
           <button id="starterSquadBtn" class="ghost-action" title="วางป้อมเริ่มต้นที่มีให้ครบ 3 ช่อง" aria-label="วางป้อมเริ่มต้นที่มีให้ครบ 3 ช่อง" hidden>จัดชุด 3 ป้อม</button>
           <button id="practiceWaveBtn" class="ghost-action" hidden>ฝึกเวฟที่ผ่านมา</button>
           <button id="retreatWaveBtn" class="ghost-action" title="ถอนกำลังกลับไปจัดทีมและลองเวฟเดิม" aria-label="ถอนกำลังกลับไปจัดทีมและลองเวฟเดิม" hidden>ถอนกำลัง</button>
@@ -201,11 +205,11 @@
       <li><strong>สร้างแนวป้องกันให้ครบ</strong><p>ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม วางให้ครบก่อนเริ่มเวฟ ป้อมที่ยังอยู่ในคลังไม่ช่วยรักษาทีมไว้</p></li>
       <li><strong>อยู่รอดด้วยป้อมที่พร้อมรบ</strong><p>แคมเปญไม่มีเวลาจำกัด แพ้ทันทีเมื่อป้อมที่วางอยู่แตกหมดพร้อมกัน แม้บางป้อมกำลังเติมหลอดฟื้น ป้อมฮีลที่ยังทำงานอยู่ก็นับเป็นผู้รอด ป้อมจะแตกและฟื้นต่อได้ตราบใดที่ยังมีเพื่อนพร้อมรบอย่างน้อยหนึ่งป้อม</p></li>
       <li><strong>ใช้ฮีลรักษาและเร่งฟื้น</strong><p>ป้อมฮีลช่วยได้รวมครั้งละ 2 เป้าหมาย รักษาป้อมเลือดต่ำก่อน แล้วช่วยเติมหลอดฟื้น ป้อมหนึ่งรับการเร่งจากฮีลได้รวมไม่เกินครึ่งหลอดต่อการแตกหนึ่งครั้ง ผ่านเวฟ 15 และ 35 ได้ป้อมฮีลอย่างละ 1 ตัว</p></li>
-      <li><strong>จัดทีมเมื่อพร้อม</strong><p>ทุกเวฟจบจะซ่อมป้อมเต็มและรอให้กดเริ่ม ใช้เหรียญอัปทุกป้อม ย้ายพร้อมเลเวลและโมดูล หรือคืนคลังเพื่อรับค่าอัปคืน ระหว่างรบเปลี่ยนเป้าหมายได้และถอนกำลังมาจัดทีมใหม่ได้เสมอ แพ้แล้วลองเวฟเดิม</p></li>
+      <li><strong>เล่นต่อเนื่องและหยุดจัดทีมได้</strong><p>กดเริ่มเล่นต่อเนื่องครั้งเดียว ทุกเวฟจบจะซ่อมป้อมเต็ม แสดงศัตรู 3 วินาที แล้วเริ่มเวฟถัดไปเอง แพ้แล้วลองเวฟเดิม กดยกเลิกอัตโนมัติเพื่อหยุดเริ่มเวฟต่อไป หรือถอนกำลังเพื่อหยุดการรบทันที ช่วงเตรียมใช้เหรียญอัปป้อม ย้ายพร้อมเลเวลและโมดูล หรือคืนคลังเพื่อรับค่าอัปคืนได้</p></li>
     </ol>
     <ol class="guide-steps challenge-only">
       <li><strong>เลือกป้อมของคุณ</strong><p>ใช้ได้ทั้งป้อมในคลังและป้อมที่วางไว้ในสนามหลัก รวมถึงร่าง Evo ป้อมเริ่มที่เลเวล 1 ในแต่ละรอบ ใช้เหรียญท้าทายเมื่ออัปเกรด</p></li>
-      <li><strong>ผ่านเวฟเพื่อเพิ่มระดับภารกิจ</strong><p>แต่ละเวฟคือหนึ่งเลเวล ไม่มีเพดาน ศัตรูแข็งแกร่งขึ้นและมีบอสทุก 10 เลเวล เมื่อกลับเข้าสนามจะเริ่มที่เลเวลที่ยังไม่ผ่าน ส่วน Speedrun จับเวลาใหม่ทุกเลเวล</p></li>
+      <li><strong>ผ่านเวฟเพื่อเพิ่มระดับภารกิจ</strong><p>แต่ละเวฟคือหนึ่งเลเวล ไม่มีเพดาน ศัตรูแข็งแกร่งขึ้นและมีบอสทุก 10 เลเวล เล่นต่อเนื่องได้โดยดูศัตรู 3 วินาทีก่อนเริ่มเลเวลถัดไป ส่วน Speedrun เริ่มจับเวลาเมื่อเข้ารบใหม่ทุกเลเวล เมื่อแพ้หรือออกจากชาเลนจ์รอบนี้จะจบ กลับเข้ามาเริ่มที่เลเวลที่ยังไม่ผ่าน</p></li>
       <li><strong>รับรางวัลเมื่อชนะ</strong><p>รางวัลจะส่งกลับฐานทันทีเมื่อผ่านแต่ละเลเวล กดออกจากชาเลนจ์ได้ทุกเมื่อโดยไม่เสียเลเวลที่ผ่านแล้ว</p></li>
     </ol><p class="guide-note campaign-only"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนู กลับฐาน หรือสลับแท็บ</p>
   </div>
