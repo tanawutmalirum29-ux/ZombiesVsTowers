@@ -1,5 +1,5 @@
 // node devtools/campaign_trials.js [firstSeed=1] [seedCount=8] [lastWave=35] [maxAttempts=3]
-//   [--diamond-healer-only] [--output=devtools/independent_gacha_campaign_results.json]
+//   [--diamond-healer-only] [--output=devtools/coin_bundle_relay_campaign_results.json]
 // Sequential S2 accounts, one documented spending policy. Every acquisition,
 // upgrade, reward and retry uses the local API; no grants or max-level shortcuts.
 import fs from "node:fs";
@@ -9,7 +9,7 @@ import { api } from "../scr/systems/api.js";
 import { state } from "../scr/core/state.js";
 import { ACHIEVEMENTS } from "../scr/data/achievements.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
-import { availablePool, poolDistribution } from "../scr/data/gachaPools.js";
+import { GACHA_POOLS, poolRollCost, availablePool, poolDistribution } from "../scr/data/gachaPools.js";
 import { MODULES, MODULE_COST, moduleFits } from "../scr/data/modules.js";
 import { EVOLVE_TREE } from "../scr/data/evolveTree.js";
 import { upgradePrice } from "../scr/data/towerUpgrades.js";
@@ -37,7 +37,7 @@ function rosterScore(type) {
   return rosterScore(type.replace(/_evo1$/, "")) + 1.5;
 }
 
-async function rollForTrial(poolKey, bestWave) {
+async function rollForTrial(poolKey, bestWave, amount = 1) {
   const seededRandom = Math.random;
   const override = diamondHealerOnly && poolKey === "diamond";
   try {
@@ -46,11 +46,12 @@ async function rollForTrial(poolKey, bestWave) {
     if (override) {
       const { entries, total } = poolDistribution(availablePool(poolKey, bestWave));
       const i = entries.findIndex(entry => entry.type === "healer");
+      if (i < 0 || entries[i].weight <= 0) throw new Error("Healer is not an eligible diamond outcome");
       const lower = entries.slice(0, i).reduce((sum, entry) => sum + entry.weight, 0);
       const ticket = (lower + entries[i].weight / 2) / total;
       Math.random = () => { seededRandom(); return ticket; };
     }
-    const result = await api.rollGacha(poolKey, 1);
+    const result = await api.rollGacha(poolKey, amount);
     if (override && result.results.some(type => type !== "healer")) {
       throw new Error("The diamond-only stress ticket no longer selects Healer");
     }
@@ -61,28 +62,32 @@ async function rollForTrial(poolKey, bestWave) {
 async function plan(row) {
   const wave = row.wave;
   const preparationDraws = [];
-  const draw = async poolKey => {
-    const result = await rollForTrial(poolKey, row.playerData.bestWave);
+  const draw = async (poolKey, amount = 1) => {
+    const result = await rollForTrial(poolKey, row.playerData.bestWave, amount);
     preparationDraws.push({ pool: poolKey, results: result.results });
     return result.state;
   };
   while (row.diamonds >= 40 && row.playerData.bestWave > 20) row = await draw("diamond");
-  // Choose a ground damage dealer and an air counter with gold before chasing upgrades.
+  // Choose a banner containing a missing role; acquisition remains independent random draws.
   const wants = [[7, "money_basic", "soldier", 2], [12, "money_mid", "sharpshooter1", 1],
     [16, "money_mid", "gunner", 2], [23, "money_mid", "lightning", 1], [30, "money_mid", "sharpshooter2", 1], [34, "money_high", "artillery", 1], [36, "money_high", "crusher", 1],
     [45, "money_high", "breacher", 1], [55, "money_high", "executioner", 1]];
-  let saving = false;
+  let pool = wave < 10 ? "money_basic" : wave < 36 ? "money_mid" : "money_high";
   for (const [after, banner, type, count] of wants) {
     const owned = (row.towerInventory[type] || 0) + (row.towerInventory[type + "_evo1"] || 0) + row.placedTowers.filter(t => t.type.replace(/_evo1$/, "") === type).length;
     if (wave < after || owned >= count) continue;
-    if (row.money >= TOWER_TYPES[type].cost) row = (await api.recruitTower(banner, type)).state;
-    else saving = true;
+    if (GACHA_POOLS[banner].towers.includes(type)) pool = banner;
     break;
   }
-  const pool = wave < 10 ? "money_basic" : wave < 36 ? "money_mid" : "money_high";
+  const price = GACHA_POOLS[pool].cost;
+  const bundleCost = poolRollCost(GACHA_POOLS[pool], 10);
   const draws = wave === 1 ? 4 : 1;
-  const price = { money_basic: 25, money_mid: 300, money_high: 2600 }[pool];
-  for (let n = 0; !saving && n < draws && row.money >= price; n++) row = await draw(pool);
+  // Use a bundle only after the board is filled and sufficient upgrade funds remain.
+  if (row.placedTowers.length === 10 && row.money >= bundleCost + price * 2 && wave >= 10) {
+    row = await draw(pool, 10);
+  } else {
+    for (let n = 0; n < draws && row.money >= price; n++) row = await draw(pool);
+  }
   for (const t of row.placedTowers) {
     if (row.towerInventory[t.type] >= EVOLVE_TREE[t.type]?.need - 1) row = (await api.evolve(t.type, t.slotIndex)).state;
   }
@@ -106,7 +111,7 @@ async function plan(row) {
     }
   }
   // Keep a reserve for the next banner. Give affordable upgrades to the strongest roles first.
-  const reserve = saving ? row.money : wave < 9 || wave >= 70 ? 0 : price;
+  const reserve = wave < 9 || wave >= 70 ? 0 : price;
   for (const t of [...row.placedTowers].sort((a,b) => rosterScore(b.type) - rosterScore(a.type))) {
     const max = TOWER_TYPES[t.type].maxLevel || 15;
     for (let level = t.level; level < max && row.money - reserve >= upgradePrice(t.type, level); level++) {
@@ -161,8 +166,8 @@ if (![firstSeed, seedCount, lastWave, maxAttempts].every(value => Number.isSafeI
 }
 const diamondHealerOnly = values["diamond-healer-only"];
 const outputPath = values.output || new URL(diamondHealerOnly
-  ? "./independent_gacha_healer_stress_results.json"
-  : "./independent_gacha_campaign_results.json", import.meta.url);
+  ? "./coin_bundle_relay_healer_stress_results.json"
+  : "./coin_bundle_relay_campaign_results.json", import.meta.url);
 const originalRandom = Math.random;
 const report = {
   kind: "continuous_fresh_account_S2_campaign", firstSeed, seedCount, lastWave, maxAttempts,
@@ -171,8 +176,8 @@ const report = {
   diamondOverride: diamondHealerOnly ? "Each diamond ticket uses the midpoint of Healer's currently unlocked interval after consuming the seeded ticket. Gold and combat use the original generator." : null,
   simulationStepSeconds: 1/60, observationCutoffSeconds: 300,
   rules: "Actual production S2, all-down loss, fixed-step combat; 300s is censored. Full repair in preparation after each outcome, as in the client.",
-  economy: "Fresh 3 Normal copies and 100 gold; actual API purchases/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. Every gacha draw is independent, with no exchanges or first-result swaps. No achievements, daily rewards, external gifts, unowned towers or free levels.",
-  policy: "Four basic draws on wave1, then at most one affordable banner draw each preparation; deterministic gold recruits by role; keep at most2 air specialists and2 healers; spend available surplus on stronger owned roles; retain kill gold on a real defeat and retry the same wave up to the configured count.",
+  economy: "Fresh 3 Normal copies and 100 gold; actual API random draws/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. Every gacha draw is independent, with no exchanges, direct recruits or first-result swaps. No achievements, daily rewards, external gifts, unowned towers or free levels.",
+  policy: "Four basic draws on wave1, then choose banners by missing roles; buy ten coin draws when a full board and reserve allow, otherwise one; no direct recruits; keep at most2 air specialists and2 healers; spend available surplus on stronger owned roles; retain kill gold on a real defeat and retry the same wave up to the configured count.",
   accounts: [], rows: [],
 };
 try {

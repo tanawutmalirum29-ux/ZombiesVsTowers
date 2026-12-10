@@ -92,18 +92,20 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
 });
 
 test("supply details scroll inside the dialog while the close button stays reachable after rotation", async ({ page }) => {
+  // Five rotations and nested dialogs need the full slow-test budget on WebKit.
+  test.slow();
   await page.locator("#gachaBtn").click();
   for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [568, 320]]) {
     await page.setViewportSize({ width, height });
     await page.locator("[data-select-pool=money_mid]").click();
-    await page.locator(".depot-recruits > summary").click();
+    await expect(page.locator(".depot-recruits, .depot-rules, [data-recruit]")).toHaveCount(0);
     const head = page.locator(".depot-head");
     const headBefore = await head.boundingBox();
     const body = page.locator(".depot-body");
     await expect(body).toHaveCSS("overflow-y", /auto|scroll/);
-    const lastRecruit = page.locator("[data-recruit]").last();
-    await lastRecruit.scrollIntoViewIfNeeded();
-    await expect(lastRecruit).toBeInViewport({ ratio: 0.99 });
+    const lastRoll = page.locator('[data-pool=money_mid][data-amount="10"]');
+    await lastRoll.scrollIntoViewIfNeeded();
+    await expect(lastRoll).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator("#closeGachaBtn")).toBeInViewport({ ratio: 0.99 });
     expect((await head.boundingBox()).y).toBeCloseTo(headBefore.y, 1);
     expect(await page.locator("#gachaContainer").evaluate(el => el.scrollTop)).toBe(0);

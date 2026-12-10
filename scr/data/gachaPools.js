@@ -6,13 +6,11 @@ export const GACHA_POOLS = {
   money_basic: {
     currency: "money",
     cost: 25,
-    recruits: ["soldier", "rapid"],
     towers: ["normal", "rapid", "soldier"],
   },
   money_mid: {
     currency: "money",
     cost: 300,
-    recruits: ["sharpshooter1", "gunner", "lightning", "sharpshooter2"],
     towers: [
       "normal_evo1", "rapid_evo1", "soldier_evo1",
       "sharpshooter1", "gunner", "lightning", "sharpshooter2",
@@ -23,7 +21,6 @@ export const GACHA_POOLS = {
   money_high: {
     currency: "money",
     cost: 2600,
-    recruits: ["artillery", "crusher", "breacher", "executioner"],
     towers: [
       "sharpshooter1_evo1", "gunner_evo1", "lightning_evo1", "sharpshooter2_evo1",
       "crusher", "storm", "executioner", "vanguard",
@@ -52,6 +49,11 @@ export const GACHA_POOLS = {
     ],
   },
 };
+
+// Shared by the purchase UI and local API. Ten coin draws cost nine singles.
+export function poolRollCost(pool, amount) {
+  return pool.cost * (pool.currency === "money" && amount === 10 ? 9 : amount);
+}
 
 // bestWave is the highest wave reached. Unlocks use the last wave actually cleared.
 export function availablePool(key, bestWave) {

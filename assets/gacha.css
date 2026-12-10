@@ -472,5 +472,3 @@
 @media(max-width:360px){.gacha-feature-art{flex-basis:105px}.gacha-feature-art canvas{width:105px;height:105px}.gacha-rolls{grid-template-columns:1fr}.gacha-header-v10 p{display:none}}
 @media(min-width:600px){.gacha-box{max-width:560px}.gacha-tabs{justify-content:center}.gacha-feature{padding:12px 20px}.gacha-rolls{max-width:480px;margin:auto}}
 
-.depot-recruits summary { cursor: pointer; padding-block: .55rem; }
-.depot-recruits button { width: 100%; margin-block: .2rem; }

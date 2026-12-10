@@ -1,6 +1,6 @@
 # Historical S2 continuous fresh-account validation
 
-This report and `survival_campaign_results.json` describe the S2 release before independent gacha removed the first-Healer swap. The two `independent_gacha_*_results.json` files cover the subsequent four-outcome diamond pool. Results for the six-outcome pool with both relays are in [the gacha design report](../docs/GACHA_REDESIGN_TH.md).
+This report and `survival_campaign_results.json` describe the S2 release before independent gacha removed the first-Healer swap. The two `independent_gacha_*_results.json` files cover the subsequent four-outcome diamond pool. Historical results for the six-outcome pool with both relays, before direct recruitment was removed and coin bundles discounted, are in [the gacha design report](../docs/GACHA_REDESIGN_TH.md). Current results must be regenerated with the integrated policy.
 
 Eight fresh accounts (seeds1–8) each cleared campaign waves1–35 on the first attempt: 280 actual combat runs, zero all-down losses and zero observation cutoffs. This is one scripted buying and placement policy, not a claim that every novice strategy wins or that later account progression is balanced.
 

@@ -30,10 +30,3 @@ export async function rollGacha(poolKey, amount = 1) {
     return { ok: false, message: err.message };
   }
 }
-
-
-export async function recruitTower(poolKey, type) {
-  const result = await api.recruitTower(poolKey, type);
-  applyFullGameData(result.state);
-  saveGame();
-}
