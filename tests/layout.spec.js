@@ -114,8 +114,26 @@ test("blueprint artwork and details stay readable across rotations", async ({pag
   test.slow();
   await page.locator("#workshopBtn").click();
   await expect(page.locator(".forge-card")).toHaveCount(24);
-  for (const [width,height] of [[1180,682],[820,1024],[390,844],[320,568],[568,320]]) {
+  for (const [width,height] of [[1180,682],[820,1024],[390,844],[320,568],[568,320],[280,320]]) {
     await page.setViewportSize({width,height});
+    const toolbar = page.locator(".forge-toolbar");
+    await toolbar.scrollIntoViewIfNeeded();
+    await expect.poll(() => toolbar.evaluate(el => {
+      const filters = [...el.querySelectorAll(".forge-filters button")];
+      const wallet = el.querySelector(".forge-wallet").getBoundingClientRect();
+      const group = el.querySelector(".forge-filters").getBoundingClientRect();
+      const failures = filters.filter(button => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        const text = range.getBoundingClientRect(), box = button.getBoundingClientRect();
+        return range.getClientRects().length !== 1 || text.left < box.left - 1 ||
+          text.right > box.right + 1 || text.top < box.top - 1 || text.bottom > box.bottom + 1 ||
+          button.scrollWidth > button.clientWidth + 1 || Math.abs(box.height - filters[0].getBoundingClientRect().height) > 1;
+      }).map(button => button.dataset.filter);
+      if (group.right > wallet.left + 1 && group.left < wallet.right - 1 &&
+          group.bottom > wallet.top + 1 && group.top < wallet.bottom - 1) failures.push("wallet overlaps filters");
+      return failures;
+    }), `single-line filters at ${width}×${height}`).toEqual([]);
     const last=page.locator(".forge-inspect").last();
     await last.scrollIntoViewIfNeeded();
     await expect(page.locator("#closeWorkshop")).toBeInViewport({ratio:.98});
@@ -126,6 +144,53 @@ test("blueprint artwork and details stay readable across rotations", async ({pag
     await expectPageFits(page,{width,height});
   }
   await page.locator("#closeWorkshop").click();
+});
+
+test("enemy intel fits one screen with all six blueprint drops and eight real stats", async ({ page }) => {
+  test.slow();
+  await enterPlanningField(page);
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { refreshPlanningPreview } = await import("/scr/systems/waveController.js");
+    state.wave = 1000;
+    refreshPlanningPreview();
+    await document.fonts.ready;
+  });
+  const card = page.locator('#wavePreviewList button[data-enemy="siege_ground"]');
+  await card.scrollIntoViewIfNeeded();
+  await card.click();
+  const dialog = page.locator("#waveEnemyDetails");
+  await expect(dialog.locator(".wave-enemy-level")).toHaveText("ด่าน 1,000");
+  await expect(dialog.locator("[data-enemy-stat]")).toHaveCount(8);
+  const expected = await page.evaluate(async () => {
+    const { blueprintDrops } = await import("/scr/data/blueprints.js");
+    return blueprintDrops("siege_ground", 1000).map(d => [d.type, d.percent + "%"]);
+  });
+  expect(expected).toHaveLength(6);
+  for (const [type, chance] of expected) {
+    await expect(dialog.locator(`[data-blueprint-drop="${type}"] b`)).toHaveText(chance);
+  }
+  for (const [width,height] of [[1180,682],[820,1024],[390,844],[320,568],[568,320],[844,390],[280,320]]) {
+    await page.setViewportSize({width,height});
+    await expect.poll(() => dialog.evaluate(el => {
+      const panel = el.querySelector(".wave-enemy-details"), body = el.querySelector(".choice-body");
+      const bounds = panel.getBoundingClientRect();
+      const failures = [];
+      for (const area of [panel, body]) {
+        if (area.scrollHeight > area.clientHeight + 1 || area.scrollWidth > area.clientWidth + 1) failures.push(area.className + " overflow");
+      }
+      for (const node of panel.querySelectorAll(".menu-close, .wave-enemy-identity, .wave-enemy-stats > div, .wave-enemy-reward-head, .wave-enemy-drops li, .wave-enemy-drop-note, .wave-enemy-note")) {
+        const box = node.getBoundingClientRect();
+        if (!box.width || !box.height || box.left < bounds.left - 1 || box.right > bounds.right + 1 ||
+            box.top < bounds.top - 1 || box.bottom > bounds.bottom + 1 ||
+            box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1) failures.push(node.className || node.textContent);
+      }
+      return failures;
+    }), `all intel visible without scrolling at ${width}×${height}`).toEqual([]);
+    await expectPageFits(page,{width,height});
+  }
+  await dialog.locator(".menu-close").click();
+  await expect(dialog).toHaveCount(0);
 });
 
 test("phone board and loot layer never move when tapping map towers or cycling planning, combat and reward briefings", async ({ page }) => {
