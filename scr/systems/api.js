@@ -8,7 +8,7 @@
 // เกือบทั้งหมด (คงเงื่อนไข/สูตรคำนวณไว้เหมือนเดิมทุกจุด ตัดออกแค่ส่วนที่เกี่ยวกับ SQL/session/anti-cheat
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
-import { availablePool, poolWeight } from "../data/gachaPools.js";
+import { availablePool, poolDistribution } from "../data/gachaPools.js";
 import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave, getTowerLimit } from "../data/challenges.js";
 import { ENEMY_BASE, REWARD_CONFIG, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
 import { MODULES, MODULE_COST, rollModuleOffer, hasSpareModule, moduleFits } from "../data/modules.js";
@@ -19,6 +19,7 @@ import { selectDailyQuests, evaluateDailyQuest, emptyQuestProgress } from "../da
 import { generateWave } from "./waveGenerator.js";
 import { calcRewardByWave, calcExpFromReward, expToNextLevel } from "./waveScaling.js";
 import { BALANCE_VERSION, ROW_KEY, BACKUP_KEY, SURVIVAL_BACKUP_KEY, readSavedRow, migrateBalance } from "./balanceSave.js";
+import { GACHA_RULES_VERSION, migrateIndependentGacha } from "./gachaSave.js";
 import { upgradePrice } from "../data/towerUpgrades.js";
 import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
 import { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../render/zombieSkins/index.js";
@@ -48,8 +49,8 @@ function createDefaultRow() {
     armor_supply_checked: false,
     air_supply_checked: false,
     air_supply_swap: false,
-    supply_points: {},
-    first_diamond_used: false,
+    gacha_rules_version: GACHA_RULES_VERSION,
+    retired_gacha: { supplyPoints: {} },
     level: 1,
     exp: 0,
     total_money_earned: 0,
@@ -88,7 +89,6 @@ function loadCampaignRow() {
   const row = { ...createDefaultRow(), ...saved };
   row.tower_inventory ??= {};
   row.placed_towers ??= [];
-  row.supply_points ??= {};
   row.claimed_first_clears ??= {};
   row.healer_supply_claims ??= {};
   row.modules = { parts: 0, stock: {}, offers: [], ...row.modules };
@@ -104,11 +104,6 @@ function loadCampaignRow() {
   if (row.prestige_level && saved.prestige_bonus?.moneyMultiplier == null) {
     row.prestige_bonus = { moneyMultiplier: 1 + row.prestige_level * PRESTIGE_MONEY_BONUS_PER_LEVEL };
   }
-  if (saved.first_diamond_used === undefined) {
-    const diamondType = type => TOWER_TYPES[type]?.growth === "diamond";
-    row.first_diamond_used = Object.keys(row.tower_inventory).some(type => row.tower_inventory[type] > 0 && diamondType(type))
-      || row.placed_towers.some(tower => diamondType(tower.type));
-  }
   // Old saves prove at least one ten-wave clear per record, plus any unfinished attempt.
   if (!saved.challenge_progress) {
     row.challenge_progress = {};
@@ -120,11 +115,15 @@ function loadCampaignRow() {
   }
   row.challenge_session = null;
   row.best_wave = Math.max(row.wave, row.best_wave);
+  let migrated = false;
   if ((saved.balance_version ?? 0) < BALANCE_VERSION) {
     row.balance_version = Number(saved.balance_version) || 0;
     migrateBalance(row, raw);
-    saveRow(row);
+    migrated = true;
   }
+  row.gacha_rules_version = Number(saved.gacha_rules_version) || 0;
+  migrated = migrateIndependentGacha(row, raw) || migrated;
+  if (migrated) saveRow(row);
   return row;
 }
 
@@ -229,14 +228,17 @@ function refundInvestment(row, tower) {
 }
 
 // ----- สูตรกาชา (ย้ายมาจาก backend/data/gachaFormulas.js) -----
-function rollTower(pool) {
-  const total = pool.towers.reduce((sum, type) => sum + poolWeight(pool, type), 0);
+function rollTower({ entries, total }) {
   let ticket = Math.random() * total;
-  for (const type of pool.towers) {
-    ticket -= poolWeight(pool, type);
+  let lastPositive;
+  for (const { type, weight } of entries) {
+    if (weight <= 0) continue;
+    lastPositive = type;
+    ticket -= weight;
     if (ticket < 0) return type;
   }
-  return pool.towers.at(-1);
+  // Rounding at the upper boundary must never select a zero-weight entry.
+  return lastPositive;
 }
 
 function issueArmorSupply(row) {
@@ -378,8 +380,10 @@ function toClientState(row) {
       challengeBest: row.challenge_best || {},
       challengeProgress: row.challenge_progress,
       airSupplySwap: row.air_supply_swap,
-      supplyPoints: row.supply_points,
-      firstDiamondUsed: row.first_diamond_used,
+      gachaRulesVersion: row.gacha_rules_version,
+      retiredGacha: row.retired_gacha,
+      // Compatibility for older consumers only; current rolls never earn points.
+      supplyPoints: {},
       // While cosmetics are free, availability comes from the catalog on every save version.
       skins: {
         unlocked: Object.fromEntries(Object.keys(TOWER_TYPES).map(type => [type, towerSkinIds(type)])),
@@ -710,25 +714,19 @@ export const api = {
     return { state: toClientState(row) };
   },
 
-  rollGacha: async (poolKey, amount, { swapFirstHealer = false } = {}) => {
+  rollGacha: async (poolKey, amount) => {
     const row = campaignInventoryRow();
     const pool_ = availablePool(poolKey, row.best_wave);
     if (!pool_) throw apiError("ไม่พบตู้กาชานี้");
     if (!pool_.towers.length) throw apiError("ผ่านเวฟ 20 เพื่อเปิดตู้เพชร");
+    const distribution = poolDistribution(pool_);
     const rollAmount = Number(amount);
     if (![1, 10].includes(rollAmount)) throw apiError("สุ่มได้แค่ 1 หรือ 10 ครั้งเท่านั้น");
     const totalCost = pool_.cost * rollAmount;
     if (pool_.currency === "money" && row.money < totalCost) throw apiError("เงินไม่พอ");
     if (pool_.currency === "diamond" && row.diamonds < totalCost) throw apiError("เพชรไม่พอ");
 
-    const results = Array.from({ length: rollAmount }, () => rollTower(pool_));
-    if (poolKey === "diamond" && !row.first_diamond_used) {
-      if (swapFirstHealer && results[0] === "healer") results[0] = "diamond_cannon";
-      row.first_diamond_used = true;
-    }
-    if (pool_.exchangeCost) {
-      row.supply_points[poolKey] = (row.supply_points[poolKey] || 0) + rollAmount;
-    }
+    const results = Array.from({ length: rollAmount }, () => rollTower(distribution));
     const inventory = row.tower_inventory || {};
     results.forEach(type => { inventory[type] = (inventory[type] || 0) + 1; });
 
@@ -757,15 +755,10 @@ export const api = {
     return { state: toClientState(row) };
   },
 
-  exchangeTower: async (poolKey, type) => {
-    const row = campaignInventoryRow();
-    const pool = availablePool(poolKey, row.best_wave);
-    if (!pool?.exchangeCost || !pool.towers.includes(type)) throw apiError("ป้อมนี้แลกจากตู้นี้ไม่ได้");
-    if (!(row.supply_points[poolKey] >= pool.exchangeCost)) throw apiError("แต้มสะสมของตู้นี้ไม่พอ");
-    row.supply_points[poolKey] -= pool.exchangeCost;
-    row.tower_inventory[type] = (row.tower_inventory[type] || 0) + 1;
-    saveRow(row);
-    return { state: toClientState(row) };
+  exchangeTower: async () => {
+    // Keep a rejecting endpoint for stale callers. Do not load, migrate or save
+    // anything here: retired points can never turn into a selected tower.
+    throw apiError("ยกเลิกการแลกแต้มกาชาแล้ว ทุกครั้งสุ่มอิสระตามอัตราที่แสดง");
   },
 
   claimBossModule: async (wave, id) => {

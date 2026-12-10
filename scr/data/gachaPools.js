@@ -24,7 +24,6 @@ export const GACHA_POOLS = {
     currency: "money",
     cost: 2600,
     recruits: ["artillery", "crusher", "breacher", "executioner"],
-    exchangeCost: 40,
     towers: [
       "sharpshooter1_evo1", "gunner_evo1", "lightning_evo1", "sharpshooter2_evo1",
       "crusher", "storm", "executioner", "vanguard",
@@ -35,13 +34,12 @@ export const GACHA_POOLS = {
   diamond: {
     currency: "diamond",
     cost: 40,
-    exchangeCost: 5,
     towers: ["diamond_cannon", "healer", "prism_cannon", "pomegranate_storm"],
     unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pomegranate_storm: 60 },
     weights: { diamond_cannon: 35, healer: 30, prism_cannon: 20, pomegranate_storm: 15 },
   },
   // ROADMAP.md หัวข้อ 7 — ตู้ใหม่ (นอกเหนือจากเติมป้อมใหม่ในตู้เก่าด้านบนแล้ว) รวมป้อมใหม่ที่เป็นสายเงินไว้ในที่
-  // เดียว ให้สุ่มเจาะจงได้ (การันตีว่าได้ป้อมจากรุ่นใหม่แน่ๆ 1 ตัว ถ่วงน้ำหนักด้วย rarity ของแต่ละตัวเอง)
+  // เดียว โดยสุ่มอิสระจากน้ำหนักของแต่ละตัว ไม่มีแต้มแลกหรือการเปลี่ยนผลตามประวัติการสุ่ม
   // ราคาตั้งอิงพูล money_high (2600) ลดลงมาเพราะพื้นของพูลนี้ (sentinel) อ่อนกว่าพื้นของ money_high มาก
   //
   frontier: {
@@ -59,6 +57,8 @@ export const GACHA_POOLS = {
 export function availablePool(key, bestWave) {
   if (!Object.hasOwn(GACHA_POOLS, key)) return null;
   const pool = GACHA_POOLS[key];
+  // Validate the catalog before unlock filtering can hide a mistyped tower ID.
+  poolDistribution(pool);
   if (!pool.unlockAfter) return pool;
   return { ...pool, towers: pool.towers.filter(type => bestWave - 1 >= pool.unlockAfter[type]) };
 }
@@ -67,7 +67,25 @@ export function poolWeight(pool, type) {
   return pool.weights?.[type] ?? TOWER_TYPES[type].rarity;
 }
 
+// Both the odds display and paid draws must use a valid weighted distribution.
+// A zero weight is allowed, but an empty/all-zero or malformed pool is closed.
+export function poolDistribution(pool) {
+  const invalid = () => new Error("ข้อมูลอัตราสุ่มของตู้นี้ไม่ถูกต้อง กรุณาลองใหม่หลังอัปเดตเกม");
+  if (!Array.isArray(pool?.towers) || !pool.towers.length) throw invalid();
+  const seen = new Set();
+  const entries = pool.towers.map(type => {
+    if (!Object.hasOwn(TOWER_TYPES, type) || seen.has(type)) throw invalid();
+    seen.add(type);
+    const weight = poolWeight(pool, type);
+    if (!Number.isFinite(weight) || weight < 0) throw invalid();
+    return { type, weight };
+  });
+  const total = entries.reduce((sum, entry) => sum + entry.weight, 0);
+  if (!Number.isFinite(total) || total <= 0) throw invalid();
+  return { entries, total };
+}
+
 export function poolChance(pool, type) {
-  const total = pool.towers.reduce((sum, candidate) => sum + poolWeight(pool, candidate), 0);
-  return pool.towers.includes(type) ? 100 * poolWeight(pool, type) / total : 0;
+  const { entries, total } = poolDistribution(pool);
+  return (entries.find(entry => entry.type === type)?.weight ?? 0) / total * 100;
 }

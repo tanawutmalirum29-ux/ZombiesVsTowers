@@ -3,7 +3,7 @@ import { TOWER_TYPES } from "../data/towerTypes.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
 
-// ใช้แค่โชว์ "ไฮไลต์" บนการ์ดกาชา (การสุ่มจริงเกิดที่ server เท่านั้น)
+// ใช้แค่โชว์ "ไฮไลต์" บนการ์ดกาชา การสุ่มจริงเกิดใน local API ตามน้ำหนักของตู้
 export function getBestTowerInPool(pool) {
   if (!pool) return null;
 
@@ -20,22 +20,15 @@ export function getBestTowerInPool(pool) {
   return best;
 }
 
-export async function rollGacha(poolKey, amount = 1, options) {
+export async function rollGacha(poolKey, amount = 1) {
   try {
-    const result = await api.rollGacha(poolKey, amount, options);
+    const result = await api.rollGacha(poolKey, amount);
     applyFullGameData(result.state);
     saveGame();
     return { ok: true, results: result.results.map(r => r.toUpperCase()) };
   } catch (err) {
     return { ok: false, message: err.message };
   }
-}
-
-
-export async function exchangeTower(poolKey, type) {
-  const result = await api.exchangeTower(poolKey, type);
-  applyFullGameData(result.state);
-  saveGame();
 }
 
 

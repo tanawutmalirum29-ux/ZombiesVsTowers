@@ -297,7 +297,7 @@ async function openPrestigePopup() {
       </div>
       <div class="prestige-warning">
         เริ่มที่เวฟ 1 ด้วย ${currencyAmount("money", 100, true)}<br>
-        ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร แต้มตู้ สกิน และสถิติสูงสุดตลอดชีพ
+        ป้อมบนสนามกลับเข้าคลังที่เลเวล 1 เก็บเพชร สกิน และสถิติสูงสุดตลอดชีพ
       </div>
       <div class="button-group">
         <button class="btn-primary" id="confirmPrestigeBtn" ${info.canPrestige ? "" : "disabled"}>

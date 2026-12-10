@@ -1,4 +1,6 @@
-# S2 continuous fresh-account validation
+# Historical S2 continuous fresh-account validation
+
+This report and `survival_campaign_results.json` describe the S2 release before independent gacha removed the first-Healer swap. They are retained as historical evidence, not results for the current acquisition rules. Current normal and Healer-only stress results are in `independent_gacha_campaign_results.json` and `independent_gacha_healer_stress_results.json`; see `docs/GACHA_REDESIGN_TH.md` for their interpretation.
 
 Eight fresh accounts (seeds1–8) each cleared campaign waves1–35 on the first attempt: 280 actual combat runs, zero all-down losses and zero observation cutoffs. This is one scripted buying and placement policy, not a claim that every novice strategy wins or that later account progression is balanced.
 
@@ -35,4 +37,4 @@ The Normal route uses a copy already owned on a new account. The Soldier route r
 
 ## Reproduction
 
-Run `node devtools/campaign_trials.js 1 8 35 3` and `node devtools/one_tower_campaign_check.mjs`. The outputs are `devtools/survival_campaign_results.json` and `devtools/survival_one_tower_results.json`. Both tools use isolated in-memory storage. No production saves are read or overwritten.
+The original campaign run used `node devtools/campaign_trials.js 1 8 35 3` at commit `bfc970d7971b3f5955be9c529248727db46b83c1`. The current script uses independent draws and writes a separately named result by default. One Tower remains reproducible with `node devtools/one_tower_campaign_check.mjs`. Both tools use isolated in-memory storage. No production saves are read or overwritten.

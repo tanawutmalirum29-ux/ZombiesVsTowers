@@ -1,0 +1,128 @@
+import { test, expect } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", error => { throw error; });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      balance_version: 2, wave: 95, best_wave: 95, money: 97733, diamonds: 1461,
+      tower_inventory: {},
+      placed_towers: Array.from({ length: 10 }, (_, slotIndex) => ({
+        slotIndex, type: slotIndex === 9 ? "rapid" : "normal",
+        level: slotIndex === 9 ? 7 : 1, totalInvest: 0,
+      })),
+    }));
+  });
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+});
+
+async function expectPageFits(page, size) {
+  await expect.poll(() => page.evaluate(() => {
+    const root = document.scrollingElement;
+    return [root.scrollWidth, root.scrollHeight, scrollX, scrollY];
+  })).toEqual([size.width, size.height, 0, 0]);
+}
+
+async function expectBoardFits(page) {
+  const board = page.locator("#game");
+  await expect(board).toBeInViewport({ ratio: 0.99 });
+  const bounds = await board.boundingBox();
+  expect(bounds.width).toBeGreaterThan(20);
+  expect(bounds.width / bounds.height).toBeCloseTo(400 / 775, 3);
+  return bounds;
+}
+
+test("a full wave-95 board stays bounded when buttons, balances and orientation change", async ({ page }) => {
+  // 1180×682 is the supplied iPad screenshot's CSS viewport below browser chrome.
+  await page.setViewportSize({ width: 1180, height: 682 });
+  await page.locator("#deployBtn").click();
+  await page.evaluate(async () => {
+    const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
+    showWaveDefeat({ wave: 95, deaths: 13, rangedLeft: 2 });
+  });
+  const initial = await expectBoardFits(page);
+  const practice = page.locator("#practiceWaveBtn");
+  await expect(practice).toHaveText("ฝึกเวฟ 90");
+  await expect(practice).toHaveAccessibleName("ฝึกเวฟ 90 เพื่อเก็บเสบียง");
+  for (const selector of ["#practiceWaveBtn", ".field-actions [data-action=gacha]"]) {
+    const box = await page.locator(selector).boundingBox();
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeLessThanOrEqual(52);
+  }
+  await page.locator("#slotPicker > summary").click();
+  expect((await expectBoardFits(page)).height).toBeCloseTo(initial.height, 1);
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { updateUI } = await import("/scr/ui/hud.js");
+    const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
+    state.money = state.diamonds = Number.MAX_SAFE_INTEGER;
+    updateUI();
+    showWaveDefeat({ wave: 95, deaths: 13, rangedLeft: 2, boss: { hp: 999999999, maxHp: 1000000000 } });
+  });
+  await expect(page.locator("#fieldMoney")).toHaveAttribute("title", "9,007,199,254,740,991");
+  expect((await expectBoardFits(page)).height).toBeCloseTo(initial.height, 1);
+
+  for (const [width, height] of [[820, 1024], [390, 844], [320, 568], [844, 390], [1180, 682]]) {
+    await page.setViewportSize({ width, height });
+    await expectBoardFits(page);
+    await expectPageFits(page, { width, height });
+    // A short screen may scroll its controls, but every action remains reachable.
+    const evolve = page.locator(".field-actions [data-action=evolve]");
+    await evolve.scrollIntoViewIfNeeded();
+    await expect(evolve).toBeInViewport({ ratio: 0.99 });
+    await expectBoardFits(page);
+    await expectPageFits(page, { width, height });
+  }
+  const target = await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { x, y } = state.buildSlots[9];
+    return { x, y };
+  });
+  const bounds = await expectBoardFits(page);
+  await page.locator("#game").click({ position: {
+    x: bounds.width * target.x / 400, y: bounds.height * target.y / 775,
+  } });
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
+  await expect(page.locator("#popupCloseBtn")).toBeInViewport({ ratio: 0.99 });
+});
+
+test("supply details scroll inside the dialog while the close button stays reachable after rotation", async ({ page }) => {
+  await page.locator("#gachaBtn").click();
+  for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator("[data-select-pool=money_mid]").click();
+    await page.locator(".depot-recruits > summary").click();
+    const head = page.locator(".depot-head");
+    const headBefore = await head.boundingBox();
+    const body = page.locator(".depot-body");
+    await expect(body).toHaveCSS("overflow-y", /auto|scroll/);
+    const lastRecruit = page.locator("[data-recruit]").last();
+    await lastRecruit.scrollIntoViewIfNeeded();
+    await expect(lastRecruit).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator("#closeGachaBtn")).toBeInViewport({ ratio: 0.99 });
+    expect((await head.boundingBox()).y).toBeCloseTo(headBefore.y, 1);
+    expect(await page.locator("#gachaContainer").evaluate(el => el.scrollTop)).toBe(0);
+    const scrolling = await body.evaluate(el => ({
+      horizontal: el.scrollWidth - el.clientWidth,
+      maximum: el.scrollHeight - el.clientHeight, current: el.scrollTop,
+    }));
+    expect(scrolling.horizontal).toBeLessThanOrEqual(1);
+    if (scrolling.maximum > 5) expect(scrolling.current).toBeGreaterThan(0);
+    await expectPageFits(page, { width, height });
+
+    await page.locator("[data-select-pool=diamond]").click();
+    await page.locator(".gacha-info-btn").click();
+    await page.locator(".gacha-info-card").last().scrollIntoViewIfNeeded();
+    await expect(page.locator("#gachaInfoCloseBtn")).toBeInViewport({ ratio: 0.99 });
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#closeGachaBtn")).toBeInViewport({ ratio: 0.99 });
+    await expectPageFits(page, { width, height });
+  }
+  await page.locator("#closeGachaBtn").click();
+  await expect(page.locator("#gachaPage")).toBeHidden();
+});

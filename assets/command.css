@@ -34,7 +34,7 @@ body {
   height: 100%; display: flex; flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
-#appShell > main { flex: 1; min-height: 0; }
+#appShell > main { flex: 1; min-width: 0; min-height: 0; }
 button { font: inherit; cursor: pointer; color: inherit; }
 button:disabled { cursor: not-allowed; }
 button:focus-visible, a:focus-visible { outline: 3px solid #f4fcbd; outline-offset: 3px; }
@@ -101,7 +101,8 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .hero-actions { flex-wrap: wrap; margin-top: 21px; }
 .primary-action, .ghost-action, .build-action {
   display: inline-flex; gap: 10px; align-items: center; justify-content: center;
-  min-height: 44px; padding: 8px 20px; border: 1px solid transparent; font-size: 15px; font-weight: 600; border-radius: 4px;
+  min-width: 0; max-width: 100%; min-height: 44px; padding: 8px 20px;
+  border: 1px solid transparent; font-size: 15px; font-weight: 600; line-height: 1.35; border-radius: 4px;
 }
 .primary-action { color: #15210b; background: var(--phosphor); box-shadow: 0 3px 0 #658531; }
 .primary-action:not(:disabled):hover { background: #d5ff80; }
@@ -160,16 +161,20 @@ body[data-view="battle"] .topbar { display: none; }
   display: grid; grid-template-rows: auto minmax(0,1fr);
   gap: var(--field-gap); padding-block: clamp(6px,1.2dvh,16px);
 }
-.field-top { display: flex; align-items: center; gap: clamp(6px,1.2vw,20px); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
-.field-top h1 { font-size: 22px; font-weight: 600; }
+.field-top { min-width: 0; display: flex; align-items: center; gap: clamp(6px,1.2vw,20px); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.field-top h1 { flex: none; font-size: 22px; font-weight: 600; }
+.field-wallet b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .back-button { flex: none; gap: 7px; min-height: 42px; padding: 4px 11px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 14px; }
-.field-tools { display: flex; gap: 5px; }
+.field-tools { display: flex; flex: none; gap: 5px; }
 .field-tools button { min-height: 42px; min-width: 42px; }
 .field-layout {
   display: grid; grid-template: "intel stage controls" minmax(0,1fr) / minmax(0,1fr) minmax(0, calc(100dvh * 400 / 775)) minmax(0,1fr);
-  align-items: start; min-height: 0; gap: var(--field-gap);
+  align-items: start; min-width: 0; min-height: 0; gap: var(--field-gap);
 }
-.field-intel, .field-controls { min-width: 0; padding: clamp(12px,1.6vw,24px); background: var(--steel-0); border: 1px solid var(--line); border-radius: 6px; }
+.field-intel, .field-controls {
+  min-width: 0; min-height: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+  padding: clamp(12px,1.6vw,24px); background: var(--steel-0); border: 1px solid var(--line); border-radius: 6px;
+}
 .field-intel { grid-area: intel; }
 .field-controls { grid-area: controls; }
 .wave-heading { display: flex; flex-wrap: wrap; gap: 3px 14px; align-items: baseline; justify-content: space-between; }
@@ -224,21 +229,26 @@ body[data-view="battle"] .topbar { display: none; }
 .focus-card span { color: var(--ink-1); font: 12px var(--font-mono); }
 #targetQuickClear { grid-column: 2; grid-row: 1/4; width: 38px; height: 38px; }
 #slotPicker > summary {
-  display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; list-style: none; font-size: 16px; font-weight: 600;
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 40px;
+  cursor: pointer; list-style: none; font-size: 16px; font-weight: 600; line-height: 1.35;
 }
 #slotPicker > summary::-webkit-details-marker { display: none; }
 #slotPicker > summary:focus-visible { outline: 2px solid var(--phosphor); }
 #slotPicker > summary > .ico { color: var(--phosphor); }
-#slotPicker > summary::after { content: ""; width: 7px; height: 7px; border: solid var(--ink-1); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#slotPicker > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--ink-1); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 #slotPicker[open] > summary::after { transform: rotate(225deg); }
-#slotCount { margin-left: auto; color: var(--ink-1); font: 500 12px var(--font-mono); }
+#slotCount { flex: none; margin-left: auto; color: var(--ink-1); font: 500 12px var(--font-mono); white-space: nowrap; }
 .slot-buttons { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; margin-top: 8px; }
 .slot-buttons button { display: grid; place-items: center; min-height: clamp(34px,5.6dvh,56px); padding: 0; border: 1px dashed #587049; border-radius: 3px; background: #222c20; color: #b5c3aa; font: 500 12px var(--font-mono); }
 .slot-buttons button[data-occupied] { color: var(--phosphor); background: #2e3e24; border-style: solid; }
 .slot-buttons button:hover:enabled { border-color: var(--phosphor); }
 .slot-buttons button:disabled { opacity: .45; }
-.field-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
-.field-actions button { padding: 6px; min-height: 44px; font-size: 14px; gap: 7px; }
+.field-actions {
+  display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; align-content: start;
+  gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px;
+}
+.field-actions button { min-width: 0; padding: 6px; min-height: 44px; font-size: 14px; line-height: 1.3; gap: 7px; overflow-wrap: anywhere; }
+.field-actions button > span { min-width: 0; }
 .field-actions .build-action, .field-actions .primary-action { grid-column: 1/-1; }
 .build-action { color: var(--phosphor); border-color: #789448; background: #27341e; }
 .field-actions .ghost-action { border-color: var(--line-strong); }
@@ -448,13 +458,14 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .depot-head .help-kicker { font: 500 10px var(--font-mono); letter-spacing: 1.4px; color: var(--phosphor); }
 .depot-head h1 { font-size: 26px; line-height: 1.2; }
 .depot-head .screen-close { margin-left: auto; flex: none; }
-.depot-wallet { margin: 17px 0 12px; padding: 7px 10px; gap: 15px; background: #101610; border: 1px solid var(--line); border-radius: 3px; }
+.depot-wallet { flex-wrap: wrap; margin: 17px 0 12px; padding: 7px 10px; gap: 5px 15px; background: #101610; border: 1px solid var(--line); border-radius: 3px; }
 .depot-wallet > span, .depot-odds > span { color: var(--ink-1); font-size: 13px; }
-.depot-wallet strong { gap: 6px; font: 500 14px var(--font-mono); }
+.depot-wallet strong { min-width: 0; max-width: 100%; gap: 6px; font: 500 14px var(--font-mono); }
+.depot-wallet strong b { min-width: 0; overflow-wrap: anywhere; }
 .depot-wallet > span { margin-right: auto; }
 
-.depot-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
-.depot-tab { border: 1px solid var(--line-strong); border-radius: 4px; background: #20271f; min-width: 0; padding: 8px 2px; }
+.depot-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-content: start; align-items: start; gap: 5px; }
+.depot-tab { border: 1px solid var(--line-strong); border-radius: 4px; background: #20271f; min-width: 0; min-height: 44px; padding: 8px 2px; line-height: 1.35; }
 .depot-tab b { font-size: 12px; }
 .depot-tab small { gap: 5px; justify-content: center; color: var(--ink-1); font: 500 10px var(--font-mono); }
 .depot-tab[aria-pressed=true] { color: var(--phosphor); background: #2c3823; border-color: #87ac53; }
@@ -462,20 +473,27 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .depot-pool h2 { font-size: 19px; }
 .depot-pool > p, .depot-feature p, .depot-feature small, .depot-feature span { font-size: 12px; color: var(--ink-1); }
 .depot-feature { display: flex; align-items: center; gap: 17px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); background: #121812; }
+.depot-feature > div { min-width: 0; }
+.depot-feature h3, .depot-feature p { overflow-wrap: anywhere; }
 .depot-preview { width: 88px; height: 88px; flex: none; display: grid; place-items: center; background: repeating-linear-gradient(0deg,#89928612 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,#89928612 0 1px,transparent 1px 12px),#222c20; border: 1px solid #43513b; }
 .depot-preview canvas { width: 100%; height: 100%; }
 .depot-feature h3 { font-size: 19px; line-height: 1.3; }
 .depot-feature strong { font-size: 12px; }
-.depot-odds { justify-content: space-between; gap: 8px; padding: 8px 0; }
+.depot-odds { flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; padding: 8px 0; }
 .depot-odds .gacha-info-btn { position: static; width: auto; height: auto; gap: 6px; border: 0; padding: 7px 2px; background: none; color: var(--phosphor); font: 600 12px var(--font-game); }
-.depot-rolls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.depot-rolls button { justify-content: space-between; padding-inline: 12px; }
+.depot-rolls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 8px; }
+.depot-rolls button { min-width: 0; flex-wrap: wrap; justify-content: space-between; gap: 5px 8px; padding-inline: 12px; }
+.depot-rolls button > b { min-width: 0; }
 .depot-rolls button span { gap: 5px; font: 500 12px var(--font-mono); }
 .depot-rolls button:disabled { border: 1px dashed var(--line-strong); cursor: default; }
 .depot-rolls button:disabled > b { color: var(--ink-1); }
 .wallet .ico, .depot-wallet .ico { font-size: 19px; }
 .depot-feature p .ico, .gacha-info-stats .ico, .evo-stat-label .ico { font-size: 18px; vertical-align: -.22em; }
 .depot-shortfall { margin-top: 12px; }
+.depot-rules { margin-top: 12px; line-height: 1.5; }
+.depot-recruits { margin-top: 12px; }
+.depot-recruits > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--phosphor); }
+.depot-recruits > button { display: flex; width: 100%; flex-wrap: wrap; justify-content: start; margin-top: 6px; text-align: start; }
 @media (max-width: 420px) {
   .depot-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .depot-tab { padding-block: 4px; }

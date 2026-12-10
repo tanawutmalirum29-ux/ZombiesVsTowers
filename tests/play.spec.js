@@ -256,31 +256,39 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await expect(page.locator("#sellConfirmPopup")).toContainText("ได้รับค่าอัปคืนเต็มจำนวน 20 เหรียญ");
 });
 
-test("first diamond choice and a five-point exchange work through the supply screen", async ({ page }) => {
+test("diamond draws have no first-result swap, point exchange or ten-pull guarantee", async ({ page }) => {
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    best_wave: 61, diamonds: 40, first_diamond_used: false, supply_points: { diamond: 4 },
+    balance_version: 2, best_wave: 61, diamonds: 440,
+    first_diamond_used: false, supply_points: { diamond: 8 },
   })));
   await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const beforeHealers = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).tower_inventory.healer || 0);
   await page.locator("#gachaBtn").click();
   await page.locator("[data-select-pool=diamond]").click();
-  await page.locator("#swapFirstHealer").check();
+  await expect(page.locator("#swapFirstHealer, #exchangeTarget, [data-exchange], .depot-exchange")).toHaveCount(0);
+  await expect(page.locator(".depot-rules")).toContainText("ไม่มีการันตี");
   await page.locator(".gacha-info-btn").click();
-  await expect(page.locator(".gacha-info-box")).toContainText("หากเลือกสลับผู้เยียวยา");
-  await expect(page.locator(".gacha-info-box")).toContainText("ผู้เยียวยา 0%");
+  await expect(page.locator(".gacha-info-box")).toContainText("สุ่มอิสระทุกครั้ง");
+  await expect(page.locator(".gacha-info-card").filter({ hasText: "ผู้เยียวยา" })).toContainText("30.00%");
   await page.keyboard.press("Escape");
   await page.evaluate(() => { Math.random = () => 0.5; });
   await page.locator('[data-pool=diamond][data-amount="1"]').click();
-  await expect(page.locator(".gacha-result-name")).toHaveText("ปืนใหญ่เพชร");
+  await expect(page.locator(".gacha-result-name")).toHaveText("ผู้เยียวยา");
   await page.locator("#gachaResultCloseBtn").click();
-  await page.locator("#exchangeTarget summary").click();
-  await page.getByRole("radio", { name: "พายุทับทิม" }).check();
-  await page.locator("[data-exchange=diamond]").click();
-  await expect(page.locator(".depot-exchange")).toContainText("แต้มตู้นี้ 0");
+  await page.locator('[data-pool=diamond][data-amount="10"]').click();
+  await expect(page.locator(".gacha-result-card")).toHaveCount(1);
+  await expect(page.locator(".gacha-result-name")).toHaveText("ผู้เยียวยา");
+  await expect(page.locator(".gacha-result-count")).toHaveText("×10");
+  await page.locator("#gachaResultCloseBtn").click();
   await page.reload();
   const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
   expect(row.diamonds).toBe(0);
-  expect(row.tower_inventory.pomegranate_storm).toBe(1);
-  expect(row.tower_inventory.diamond_cannon).toBe(1);
+  expect(row.tower_inventory.healer).toBe(beforeHealers + 11);
+  expect(row.tower_inventory.pomegranate_storm || 0).toBe(0);
+  expect(row.tower_inventory.diamond_cannon || 0).toBe(0);
+  expect(Object.hasOwn(row, "supply_points")).toBe(false);
+  expect(row.retired_gacha.supplyPoints.diamond).toBe(8);
 });
 
 test("wave rewards and the anti-air preparation fit the responsive battlefield", async ({ page, isMobile }) => {

@@ -21,30 +21,32 @@ body[data-mode="challenge"] .campaign-only { display: none !important; }
 }
 .field-select { min-width: 0; margin: 8px 0; color: var(--ink-0); }
 .field-select summary {
-  display: flex; align-items: center; gap: .5em; padding: 8px 10px; min-height: 42px;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
+  gap: .5em; padding: 8px 10px; min-width: 0; min-height: 44px;
   border: 1px solid var(--line-strong); border-radius: var(--r-sm);
-  background: var(--steel-0); font-size: 13px; cursor: pointer; list-style: none;
+  background: var(--steel-0); font-size: 13px; line-height: 1.35; cursor: pointer; list-style: none;
 }
 .field-select summary::-webkit-details-marker { display: none; }
-.field-select summary span:first-child { color: var(--ink-1); }
+.field-select summary span:first-child { min-width: 0; color: var(--ink-1); }
+.field-select summary > b { min-width: 0; overflow-wrap: anywhere; }
 .field-select summary::after {
   content: ""; width: .45em; height: .45em; margin: 0 .15em .2em auto; flex: none;
   border: solid var(--phosphor); border-width: 0 2px 2px 0; transform: rotate(45deg);
 }
 .field-select[open] summary::after { transform: rotate(225deg); margin-bottom: -.2em; }
 .field-options { display: grid; gap: 3px; padding: 5px; background: var(--void); border: 1px solid var(--line); }
-.field-options label, .first-diamond-choice {
+.field-options label {
   display: flex; align-items: center; gap: .6em; margin: 0; padding: 7px; cursor: pointer;
 }
-.field-options label { min-height: 38px; font-size: 13px; border-radius: 2px; }
+.field-options label { min-width: 0; min-height: 44px; font-size: 13px; line-height: 1.35; border-radius: 2px; overflow-wrap: anywhere; }
 .field-options label:has(:checked) { color: var(--phosphor); background: #293320; }
 .field-options label:hover { background: var(--steel-2); }
-.field-options input, .first-diamond-choice input {
+.field-options input {
   appearance: none; display: grid; place-items: center; flex: none; width: 17px; height: 17px;
   margin: 0; padding: 0; background: var(--void); border: 1px solid #76816b; border-radius: 3px;
 }
-.field-options input:checked, .first-diamond-choice input:checked { border-color: var(--phosphor); }
-.field-options input:checked::before, .first-diamond-choice input:checked::before {
+.field-options input:checked { border-color: var(--phosphor); }
+.field-options input:checked::before {
   content: ""; width: 9px; height: 5px; border: solid var(--phosphor); border-width: 0 0 2px 2px;
   transform: translateY(-1px) rotate(-45deg);
 }
@@ -170,5 +172,5 @@ button.tower-card:disabled { opacity: .55; cursor: default; }
 }
 @media (forced-colors: active) {
   .field-options label:has(:checked) { outline: 2px solid Highlight; }
-  .field-options input, .first-diamond-choice input, .setting-toggle input { appearance: auto; }
+  .field-options input, .setting-toggle input { appearance: auto; }
 }
