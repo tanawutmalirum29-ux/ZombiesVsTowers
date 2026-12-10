@@ -2,11 +2,11 @@ import { icon, currencyAmount } from "./gameIcons.js";
 // Gacha UI v10 — focused mobile flow: choose a banner -> understand value -> roll -> review result.
 import { dialogHeader } from "./dialogs.js";
 import { playerData } from "../systems/playerData.js";
-import { towerName, targetCoverage, roleInfo } from "./towerLabels.js";
+import { towerName, targetCoverage, roleInfo, towerPowerStat } from "./towerLabels.js";
 import { state } from "../core/state.js";
-import { GACHA_POOLS, availablePool, poolWeight, poolChance } from "../data/gachaPools.js";
+import { GACHA_POOLS, availablePool, poolWeight, poolChance, poolRollCost } from "../data/gachaPools.js";
 import { TOWER_TYPES } from "../data/towerTypes.js";
-import { getBestTowerInPool, rollGacha, recruitTower } from "../systems/gachaSystem.js";
+import { getBestTowerInPool, rollGacha } from "../systems/gachaSystem.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { getRarityTier, rarityStars } from "./rarityUtils.js";
 import { showToast } from "./toast.js";
@@ -14,11 +14,11 @@ import { playSFX } from "../systems/soundSystem.js";
 import { getMapTheme } from "../render/mapThemes.js";
 
 const POOL_META = {
-  money_basic: { title: "ตู้เริ่มต้น", subtitle: "ป้อมพื้นฐาน · เหมาะสำหรับเริ่มทีม" },
-  money_mid: { title: "ตู้กำลังเสริม", subtitle: "ป้อมกลางเกม · มีสายเฉพาะทาง" },
-  money_high: { title: "ตู้กองกำลังหนัก", subtitle: "ป้อมระดับสูง · สำหรับทีมที่พร้อม" },
-  diamond: { title: "ตู้เพชร", subtitle: "ป้อมพิเศษ · ใช้เพชร" },
-  frontier: { title: "ตู้หน่วยรบใหม่", subtitle: "รวมป้อมรุ่นใหม่ไว้ในตู้เดียว" },
+  money_basic: { title: "ตู้เริ่มต้น" },
+  money_mid: { title: "ตู้กำลังเสริม" },
+  money_high: { title: "ตู้กองกำลังหนัก" },
+  diamond: { title: "ตู้เพชร" },
+  frontier: { title: "ตู้หน่วยรบใหม่" },
 };
 
 let activePoolKey = "money_basic";
@@ -26,13 +26,14 @@ let rolling = false;
 
 
 function canAfford(pool, amount) {
-  const cost = pool.cost * amount;
+  const cost = poolRollCost(pool, amount);
   return pool.currency === "diamond" ? state.confirmedDiamonds >= cost : state.confirmedMoney >= cost;
 }
 function statLine(t) {
-  const isHealer = typeof t.healPercent === "number";
-  const attack = isHealer ? `${icon("heal")} ฮีล ${(t.healPercent * 100).toFixed(1)}% · ${t.healCount} ป้อม` : `${icon("damage")} ${t.damage} ดาเมจ`;
-  return `${attack} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
+  const { symbol, label, value } = towerPowerStat(t);
+  const count = t.shield?.count ?? t.healCount;
+  const targets = count ? ` · ${count} ป้อม` : t.pulse ? ` · ${t.pulse.count} เป้า` : "";
+  return `${icon(symbol)} ${label} ${value}${targets} · ${icon("timer")} ${t.cooldown} วิ · ${icon("range")} ระยะ ${t.range}`;
 }
 
 function buildPoolTabs() {
@@ -61,7 +62,7 @@ function renderActivePool() {
   const chance = poolChance(pool, type).toFixed(2);
   const funds = pool.currency === "diamond" ? state.confirmedDiamonds : state.confirmedMoney;
   return `<section class="depot-pool">
-    <h2>${meta.title}</h2><p>${meta.subtitle}</p>
+    <h2>${meta.title}</h2>
     <div class="depot-feature">
       <div class="depot-preview"><canvas data-type="${type}" width="72" height="72"></canvas></div>
       <div><small>ตัวอย่างป้อมในตู้นี้</small><h3>${towerName(type)}</h3>
@@ -72,12 +73,8 @@ function renderActivePool() {
       <button class="gacha-info-btn" data-info="${activePoolKey}">ดูอัตราสุ่ม <i class="ico i-arrow"></i></button></div>
     ${unlocks ? `<p>${unlocks}</p>` : ""}
     <div class="depot-rolls">${[1,10].map(amount => `<button class="${amount === 1 ? "primary-action" : "ghost-action"}" data-pool="${activePoolKey}" data-amount="${amount}" ${canAfford(pool, amount) ? "" : "disabled"}>
-      <b>สุ่ม ${amount} ครั้ง</b>${currencyAmount(pool.currency, pool.cost * amount)}</button>`).join("")}</div>
-    <p class="depot-rules">สุ่มอิสระทุกครั้ง · ผลซ้ำได้ · ไม่มีการันตี<br>สุ่ม 10 ครั้งใช้อัตราเดียวกับสุ่มทีละครั้ง</p>
+      <b>สุ่ม ${amount} ครั้ง${pool.currency === "money" && amount === 10 ? ` <small class="depot-discount">−10%</small>` : ""}</b>${currencyAmount(pool.currency, poolRollCost(pool, amount))}</button>`).join("")}</div>
     ${!canAfford(pool,1) ? `<p class="depot-shortfall">ต้องการอีก ${currencyAmount(pool.currency, pool.cost - funds, true)} เพื่อสุ่ม 1 ครั้ง</p>` : ""}
-    ${pool.recruits ? `<details class="depot-recruits"><summary>เลือกซื้อป้อมด้วยเหรียญ</summary>
-      ${pool.recruits.map(type => `<button type="button" class="ghost-action" data-recruit="${type}" ${funds < TOWER_TYPES[type].cost ? "disabled" : ""}>
-        ${towerName(type)} · ${roleInfo(type)[1]} · ${currencyAmount("money", TOWER_TYPES[type].cost)}</button>`).join("")}</details>` : ""}
   </section>`;
 }
 
@@ -88,7 +85,7 @@ function renderGachaContent() {
       <h2>คลังเสบียง</h2>
       <button class="menu-close" id="closeGachaBtn" aria-label="ปิดคลังเสบียง">${icon("close")}</button></header>
     <div class="depot-body">
-    <div class="depot-wallet"><span>ทรัพยากรที่มี</span><strong class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>
+    <div class="depot-wallet"><strong class="credit" aria-label="เหรียญ"><i class="ico i-coin"></i><b id="gachaMoney">${state.confirmedMoney}</b></strong><strong class="crystals" aria-label="เพชร"><i class="ico i-gem"></i><b id="gachaDiamond">${state.confirmedDiamonds}</b></strong></div>
     <nav class="depot-tabs" aria-label="เลือกตู้เสบียง">${buildPoolTabs()}</nav>
     ${renderActivePool()}
     </div>
@@ -110,23 +107,6 @@ export function initGachaUI() {
 
     const infoBtn = e.target.closest("[data-info]") || e.target.closest(".gacha-inline-info");
     if (infoBtn && !rolling) { openGachaInfo(infoBtn.dataset.info); return; }
-
-    const recruit = e.target.closest("[data-recruit]");
-    if (recruit && !rolling) {
-      rolling = true;
-      recruit.disabled = true;
-      try {
-        await recruitTower(activePoolKey, recruit.dataset.recruit);
-        showToast(`รับ ${towerName(recruit.dataset.recruit)} เข้าคลังแล้ว`);
-      } catch (error) {
-        showToast(error.message);
-      } finally {
-        rolling = false;
-        renderGachaContent();
-        container.querySelector(".depot-recruits").open = true;
-      }
-      return;
-    }
 
     const rollBtn = e.target.closest("[data-pool]");
     if (!rollBtn || rolling || rollBtn.disabled) return;
@@ -172,7 +152,6 @@ export function openGachaInfo(poolKey) {
   const overlay=document.createElement("div"); overlay.className="gacha-info-popup";
   overlay.innerHTML=`<div class="gacha-info-box">
     ${dialogHeader(`อัตราสุ่ม · ${meta.title}`, "gachaInfoCloseBtn")}
-    <p>โอกาสต่อครั้งของป้อมที่ปลดแล้ว · สุ่มอิสระทุกครั้งและได้ผลซ้ำได้ ไม่มีการันตีหรือเพิ่มโอกาสตามจำนวนครั้ง</p>
     <div class="gacha-info-grid">${sorted.map(type=>{const t=TOWER_TYPES[type],tier=getRarityTier(t.rarity),chance=poolChance(pool,type).toFixed(2);return `<div class="gacha-info-card tier-${tier.key}" style="--tier-color:${tier.color}"><canvas class="gacha-preview" data-type="${type}" width="72" height="72"></canvas><div class="gacha-info-left"><b>${towerName(type)}</b><div class="gacha-info-tier" style="color:${tier.color}">${rarityStars(tier.stars)} ${tier.label}</div><div class="gacha-info-chance">โอกาส ${chance}%</div><div class="gacha-info-stats">${icon("target")} ${targetCoverage(t.target)} · ${roleInfo(type)[1]}<br>${statLine(t)} · ${icon("heart")} HP ${t.hp}</div></div></div>`;}).join("")}</div>
   </div>`;
   document.body.appendChild(overlay);

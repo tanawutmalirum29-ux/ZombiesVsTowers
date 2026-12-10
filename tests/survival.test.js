@@ -5,7 +5,8 @@ import "../devtools/headless_env.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { Tower, destroyTower, resolveHealerPulses } from "../scr/entities/Tower.js";
 import { Zombie, setZombieMapConfig } from "../scr/entities/Zombie.js";
-import { ZombieBullet } from "../scr/entities/ZombieProjectiles.js";
+import { ZombieBullet, ZombieLightning } from "../scr/entities/ZombieProjectiles.js";
+import { Bullet } from "../scr/entities/Bullet.js";
 import { setTowerStats } from "../scr/data/towerUpgrades.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
 import { generateWave } from "../scr/systems/waveGenerator.js";
@@ -30,6 +31,12 @@ function fallen(tower, progress = .5) {
   Object.assign(tower, { dead: true, destroying: false, waitingRespawn: false, respawnProgress: progress,
     hp: tower.maxHp * progress, rebuildAssistUsed: 0 });
   return tower;
+}
+function spawnAt(x, type = "ground", boss = false) {
+  const enemy = new Zombie(type, 1000, 80, 10, 0, boss);
+  Object.assign(enemy, { x, y: 640 });
+  state.zombies.push(enemy);
+  return enemy;
 }
 function resetField() {
   Object.assign(state, { towers: [], zombies: [], bullets: [], zombieProjectiles: [], buildSlots: buildSlotLayout(),
@@ -91,6 +98,146 @@ describe("S2 survival combat", () => {
     assert.equal(state.waveOutcome, "all_down");
     for (let tick = 0; tick < 120; tick++) advanceCombatStep(1 / 60);
     assert.ok(towers.every(t => t.respawnProgress === .999 && t.dead));
+  });
+
+  test("one Pulse hits only the three nearest living enemies within range, then waits", () => {
+    const relay = place("pulse_relay", 100, 1);
+    const far = spawnAt(261), fourth = spawnAt(260), third = spawnAt(259);
+    const armored = spawnAt(180, "air"), near = spawnAt(120), dead = spawnAt(101);
+    armored.armor = 20;
+    dead.dead = true;
+    relay.update(1 / 60);
+    assert.deepEqual([near.hp, armored.hp, third.hp, fourth.hp, far.hp, dead.hp], [997, 999, 997, 1000, 1000, 1000]);
+    for (const enemy of [near, armored, third]) close(enemy.speed, 56, "level one slows by 30%");
+    assert.equal(state.bullets.length, 0);
+    for (let tick = 0; tick < 179; tick++) relay.update(1 / 60);
+    assert.equal(near.hp, 997);
+    for (let tick = 0; tick < 4; tick++) relay.update(1 / 60);
+    assert.equal(near.hp, 994);
+  });
+
+  test("staggered Pulses take the strongest slow and share a guaranteed one-second gap", () => {
+    const weak = place("pulse_relay", 100, 1), strong = place("pulse_relay", 100, 5);
+    const enemy = spawnAt(130);
+    weak.update(0);
+    enemy.update(.5);
+    strong.update(0);
+    close(enemy.speed, 40, "stronger slow replaces weaker");
+    weak.cooldown = 0;
+    weak.update(0);
+    close(enemy.speed, 40, "weaker slow cannot dilute or multiply");
+    enemy.update(.5);
+    close(enemy.speed, 80, "overlaps cannot extend the original window");
+    enemy.update(.99);
+    strong.cooldown = 0;
+    strong.update(0);
+    close(enemy.speed, 80, "even a fresh relay cannot slow during the gap");
+    enemy.update(.01);
+    weak.cooldown = 0;
+    weak.update(0);
+    close(enemy.speed, 56, "next window opens after a full second");
+  });
+
+  test("a slowed boss keeps its phase speed, attack cadence and damage events", () => {
+    function run(withPulse) {
+      resetField();
+      const relay = place("pulse_relay", 100, 5), boss = spawnAt(120, "ground", true);
+      boss.hp = 490;
+      if (!withPulse) relay.cooldown = 100;
+      const hitTicks = [];
+      for (let tick = 0; tick < 180; tick++) {
+        const before = relay.hp;
+        advanceCombatStep(1 / 60);
+        if (relay.hp < before) hitTicks.push(tick);
+        if (tick === 0) close(boss.speed, withPulse ? 50 : 100, "phase 2");
+        if (tick === 59) close(boss.speed, 100, "boss speed after expiry");
+      }
+      return hitTicks;
+    }
+    const baseline = run(false);
+    assert.ok(baseline.length >= 5);
+    assert.deepEqual(run(true), baseline);
+  });
+
+  test("Cryo and Pulse select one movement slow and preserve the boss phase multiplier", () => {
+    const relay = place("pulse_relay", 100, 5), boss = spawnAt(180, "ground", true);
+    boss.hp = 490;
+    advanceCombatStep(1 / 60);
+    const cryo = new Bullet(boss.x, boss.y, boss, 1, "#fff", 2, 0, 2, 0, TOWER_TYPES.cryo.slowFactor);
+    cryo.update(0);
+    close(boss.speed, 40, "Cryo is stronger during the active pulse");
+    boss.hp = 190;
+    advanceCombatStep(1 / 60);
+    close(boss.speed, 120 * boss.cryoFactor, "phase 3 keeps the strongest slow");
+    for (let tick = 0; tick < 62; tick++) advanceCombatStep(1 / 60);
+    close(boss.speed, 120, "both slows recovered to phase 3 speed");
+    assert.ok(relay.cooldown > 0);
+  });
+
+  test("Barrier protects only nearby ready allies and cannot spend or fill a rebuild bar", () => {
+    const relay = place("barrier_relay", 100, 1);
+    const rebuilding = fallen(place("normal", 101), .99);
+    rebuilding.rebuildAssistUsed = .46;
+    const collapsing = place("normal", 102), waiting = fallen(place("normal", 103), 0);
+    destroyTower(collapsing);
+    waiting.waitingRespawn = true;
+    const lethal = place("normal", 104);
+    lethal.hp = 0;
+    const tank = place("sentinel", 110), small = place("normal", 120, 1);
+    const third = place("normal", 130), distant = place("normal", 400);
+    tank.hp = 12;
+    relay.update(1 / 60);
+    assert.equal(tank.barrier.remaining, 40);
+    assert.equal(small.barrier.remaining, .15 * small.maxHp);
+    for (const target of [relay, lethal, collapsing, waiting, rebuilding, third, distant]) assert.equal(target.barrier, null);
+    assert.equal(tank.hp, 12);
+    assert.deepEqual([rebuilding.dead, rebuilding.respawnProgress, rebuilding.rebuildAssistUsed], [true, .99, .46]);
+    const healer = place("healer", 100, 5);
+    healer.update(1 / 60);
+    const effects = resolveHealerPulses();
+    assert.deepEqual(effects.map(e => e.kind), ["heal", "rebuild"]);
+    assert.ok(tank.hp > 12);
+    assert.equal(isOperational(rebuilding), true);
+    assert.equal(rebuilding.barrier, null);
+  });
+
+  test("shared Barrier capacity stays spent across melee, bullet and lightning hits and expires on time", () => {
+    const weak = place("barrier_relay", 0, 1), strong = place("barrier_relay", 220, 5);
+    const tank = place("sentinel", 100), other = place("sentinel", 110);
+    const original = tank.hp, otherHp = other.hp;
+    weak.update(0);
+    const enemy = spawnAt(tank.x);
+    enemy.update(.001);
+    const clip = enemy.attackAnimation.clip;
+    enemy.update(clip.event.frame / clip.fps);
+    assert.equal(tank.hp, original);
+    assert.equal(tank.barrier.remaining, 30);
+    state.zombies = [];
+    strong.cooldown = 10;
+    advanceCombatStep(.5);
+    strong.cooldown = 0;
+    strong.update(0);
+    assert.deepEqual(tank.barrier, { capacity: 80, remaining: 70, timeLeft: 1.5 });
+    new ZombieBullet(tank.x, tank.y, tank, 60, 0, "default").update(0);
+    weak.cooldown = 0;
+    weak.update(0);
+    assert.equal(tank.barrier.remaining, 10);
+    new ZombieLightning(tank.x, tank.y, tank, 35, "default");
+    assert.equal(tank.hp, original - 25);
+    assert.equal(other.hp, otherHp);
+    assert.equal(other.barrier.remaining, 80 - 17.5);
+    strong.cooldown = 0;
+    strong.update(0);
+    assert.equal(tank.barrier.remaining, 0, "an exhausted shield cannot be refilled during the same window");
+    advanceCombatStep(1.5);
+    assert.equal(tank.barrier, null);
+    assert.equal(other.barrier, null, "unspent shield expires too");
+    new ZombieBullet(other.x, other.y, other, 10, 0, "default").update(0);
+    assert.equal(other.hp, otherHp - 10);
+    strong.cooldown = 0;
+    strong.update(0);
+    destroyTower(tank);
+    assert.equal(tank.barrier, null);
   });
 
   test("healing and rebuilding share two targets and protect an ally below 60% first", () => {

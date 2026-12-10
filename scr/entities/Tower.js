@@ -5,6 +5,8 @@ import { drawTowerUnit, equippedTowerSkin, towerPort } from "../render/towerSkin
 import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.js";
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
+import { devState } from "../systems/devState.js";
+import { emitSlowPulse, emitBarrier } from "../systems/relays.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
 import { SURVIVAL_RULES, queueHealerPulse, flushHealerPulses, resetRebuildAssist } from "../systems/survival.js";
@@ -96,6 +98,9 @@ export class Tower {
 
     this.maxHp = cfg.hp;
     this.hp = cfg.hp;
+    this.barrier = null;
+    this.shieldCap = cfg.shield?.cap ?? 0;
+    this.pulseSlow = cfg.pulse?.slow ?? 0;
 
     this.healPercent = cfg.healPercent || 0;
     this.healCount = cfg.healCount || 0;
@@ -184,10 +189,13 @@ export class Tower {
       if (this.healFx < 0) this.healFx = 0;
     }
 
-    if (this.isHealer) {
+    const cfg = TOWER_TYPES[this.type];
+    if (this.isHealer || cfg.pulse || cfg.shield) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
-      queueHealerPulse(this);
-      // Keep the tested cadence, including pulses with no useful target.
+      if (cfg.pulse) emitSlowPulse(this, cfg.pulse);
+      else if (cfg.shield) emitBarrier(this, cfg.shield);
+      else queueHealerPulse(this);
+      // Each support pulse spends its cooldown even if no target is in range.
       this.cooldown = this.cooldownMax;
       return;
     }
@@ -205,7 +213,6 @@ export class Tower {
     if (this.cooldown > 0) { this.cooldown -= dt; return; }
 
     if (target) {
-      const cfg = TOWER_TYPES[this.type];
       const skin = equippedTowerSkin(this.type);
       const paint = towerShotPaint(this.type, skin);
       this.shotIndex++;
@@ -256,6 +263,10 @@ export class Tower {
     ctx.fillStyle = this.dead ? "#d79555" : "#b2d977";
     const health = Math.max(0, Math.min(1, this.hp / this.maxHp));
     ctx.fillRect(-20, 21, Math.round(40 * health), 3);
+    if (this.barrier?.remaining > 0) {
+      ctx.fillStyle = "#85abff";
+      ctx.fillRect(-20, 24, Math.ceil(40 * this.barrier.remaining / this.barrier.capacity), 2);
+    }
     if (this.dead && this.rebuildAssistUsed > 0) {
       // Green marks progress supplied by Healers; the orange segment is natural
       // construction. A full bar never waits for a hidden minimum-time gate.
@@ -292,9 +303,25 @@ export class Tower {
   }
 }
 
+// Melee, ranged impact and every lightning hop share the same shield pool.
+export function hitTower(tower, damage, isCrit) {
+  let hpDamage = damage;
+  if (!devState.DEV_TOWER_IMMORTAL) {
+    if (tower.barrier?.remaining > 0) {
+      const absorbed = Math.min(damage, tower.barrier.remaining);
+      tower.barrier.remaining -= absorbed;
+      hpDamage -= absorbed;
+      spawnDamage(tower.x, tower.y - 12, `โล่ −${Math.ceil(absorbed)}`, "shield");
+    }
+    tower.hp -= hpDamage;
+  }
+  if (hpDamage > 0) spawnDamage(tower.x, tower.y, Math.floor(hpDamage), isCrit ? "zombieCrit" : "tower");
+}
+
 export function destroyTower(tower) {
   if (tower.destroying || tower.dead) return;
   tower.hp = 0;
+  tower.barrier = null;
   resetRebuildAssist(tower);
   tower.currentTarget = null;
   tower.fireAnim = 0;

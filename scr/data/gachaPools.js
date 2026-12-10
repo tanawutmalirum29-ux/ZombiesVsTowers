@@ -6,13 +6,11 @@ export const GACHA_POOLS = {
   money_basic: {
     currency: "money",
     cost: 25,
-    recruits: ["soldier", "rapid"],
     towers: ["normal", "rapid", "soldier"],
   },
   money_mid: {
     currency: "money",
     cost: 300,
-    recruits: ["sharpshooter1", "gunner", "lightning", "sharpshooter2"],
     towers: [
       "normal_evo1", "rapid_evo1", "soldier_evo1",
       "sharpshooter1", "gunner", "lightning", "sharpshooter2",
@@ -23,7 +21,6 @@ export const GACHA_POOLS = {
   money_high: {
     currency: "money",
     cost: 2600,
-    recruits: ["artillery", "crusher", "breacher", "executioner"],
     towers: [
       "sharpshooter1_evo1", "gunner_evo1", "lightning_evo1", "sharpshooter2_evo1",
       "crusher", "storm", "executioner", "vanguard",
@@ -34,9 +31,9 @@ export const GACHA_POOLS = {
   diamond: {
     currency: "diamond",
     cost: 40,
-    towers: ["diamond_cannon", "healer", "prism_cannon", "pomegranate_storm"],
-    unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pomegranate_storm: 60 },
-    weights: { diamond_cannon: 35, healer: 30, prism_cannon: 20, pomegranate_storm: 15 },
+    towers: ["diamond_cannon", "healer", "prism_cannon", "pulse_relay", "pomegranate_storm", "barrier_relay"],
+    unlockAfter: { diamond_cannon: 20, healer: 20, prism_cannon: 40, pulse_relay: 40, pomegranate_storm: 60, barrier_relay: 60 },
+    weights: { diamond_cannon: 25, healer: 20, prism_cannon: 18, pulse_relay: 15, pomegranate_storm: 12, barrier_relay: 10 },
   },
   // ROADMAP.md หัวข้อ 7 — ตู้ใหม่ (นอกเหนือจากเติมป้อมใหม่ในตู้เก่าด้านบนแล้ว) รวมป้อมใหม่ที่เป็นสายเงินไว้ในที่
   // เดียว โดยสุ่มอิสระจากน้ำหนักของแต่ละตัว ไม่มีแต้มแลกหรือการเปลี่ยนผลตามประวัติการสุ่ม
@@ -52,6 +49,11 @@ export const GACHA_POOLS = {
     ],
   },
 };
+
+// Shared by the purchase UI and local API. Ten coin draws cost nine singles.
+export function poolRollCost(pool, amount) {
+  return pool.cost * (pool.currency === "money" && amount === 10 ? 9 : amount);
+}
 
 // bestWave is the highest wave reached. Unlocks use the last wave actually cleared.
 export function availablePool(key, bestWave) {

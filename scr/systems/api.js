@@ -8,7 +8,7 @@
 // เกือบทั้งหมด (คงเงื่อนไข/สูตรคำนวณไว้เหมือนเดิมทุกจุด ตัดออกแค่ส่วนที่เกี่ยวกับ SQL/session/anti-cheat
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
-import { availablePool, poolDistribution } from "../data/gachaPools.js";
+import { availablePool, poolDistribution, poolRollCost } from "../data/gachaPools.js";
 import { CHALLENGES, challengeLevelFor, getChallengeDefinition, generateChallengeWave, getTowerLimit } from "../data/challenges.js";
 import { ENEMY_BASE, REWARD_CONFIG, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
 import { MODULES, MODULE_COST, rollModuleOffer, hasSpareModule, moduleFits } from "../data/modules.js";
@@ -722,7 +722,7 @@ export const api = {
     const distribution = poolDistribution(pool_);
     const rollAmount = Number(amount);
     if (![1, 10].includes(rollAmount)) throw apiError("สุ่มได้แค่ 1 หรือ 10 ครั้งเท่านั้น");
-    const totalCost = pool_.cost * rollAmount;
+    const totalCost = poolRollCost(pool_, rollAmount);
     if (pool_.currency === "money" && row.money < totalCost) throw apiError("เงินไม่พอ");
     if (pool_.currency === "diamond" && row.diamonds < totalCost) throw apiError("เพชรไม่พอ");
 
@@ -743,16 +743,9 @@ export const api = {
     return { results, state: toClientState(row) };
   },
 
-  recruitTower: async (poolKey, type) => {
-    const row = campaignInventoryRow();
-    const pool = availablePool(poolKey, row.best_wave);
-    if (!pool?.recruits?.includes(type)) throw apiError("ป้อมนี้ไม่มีในรายการรับสมัคร");
-    const cost = TOWER_TYPES[type].cost;
-    if (row.money < cost) throw apiError("เหรียญไม่พอ");
-    row.money -= cost;
-    row.tower_inventory[type] = (row.tower_inventory[type] || 0) + 1;
-    saveRow(row);
-    return { state: toClientState(row) };
+  recruitTower: async () => {
+    // Retired direct purchases cannot charge money or grant inventory, including stale callers.
+    throw apiError("ยกเลิกการซื้อป้อมโดยตรงแล้ว");
   },
 
   exchangeTower: async () => {

@@ -36,6 +36,16 @@ const BASE_TOWERS = {
     cost: 0, growth: "diamond", upgradeBudget: 6000, range: 220, cooldown: 2.2, damage: 0, hp: 500, hpPerLevel: 50,
     color: "#3cff9e", target: "tower", healPercent: 0.045, healCount: 2, maxLevel: 5, rarity: 40,
   },
+  pulse_relay: {
+    cost: 0, growth: "diamond", upgradeBudget: 7000, maxLevel: 5, rarity: 15,
+    range: 160, cooldown: 3, damage: 3, hp: 350, color: "#62dce3", target: "both",
+    pulse: { count: 3, duration: 1, gap: 1, slow: .30, slowPerLevel: .05 },
+  },
+  barrier_relay: {
+    cost: 0, growth: "diamond", upgradeBudget: 8000, maxLevel: 5, rarity: 10,
+    range: 175, cooldown: 4, damage: 0, hp: 400, color: "#85abff", target: "tower",
+    shield: { count: 2, duration: 2, hpFraction: .15, cap: 40, capPerLevel: 10 },
+  },
   sharpshooter2: {
     cost: 1400, upgradeBudget: 7500, range: 250, cooldown: 0.72, damage: 88, hp: 300,
     color: "orange", target: "air", rarity: 10,

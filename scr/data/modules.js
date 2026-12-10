@@ -11,7 +11,7 @@ export const BONUS_CAP = { damage: .20, speed: .10, hp: .20, range: .10 };
 
 export function moduleFits(type, slot, id) {
   return Object.hasOwn(MODULES, id) && MODULES[id].slot === slot &&
-    (type !== "healer" || !["payload", "hunter"].includes(id));
+    (!["healer", "barrier_relay"].includes(type) || !["payload", "hunter"].includes(id));
 }
 
 export function moduleBonuses(equipped = {}) {

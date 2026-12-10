@@ -6,7 +6,7 @@ const TOWER_NAME = {
   storm: "พายุ", executioner: "เพชฌฆาต", vanguard: "แนวหน้า", diamond_cannon: "ปืนใหญ่เพชร",
   healer: "ผู้เยียวยา", pomegranate_storm: "พายุทับทิม", sentinel: "Sentinel", coil: "Coil",
   flak: "Flak", cryo: "Cryo", artillery: "ปืนใหญ่", seismic: "Seismic", breacher: "Breacher",
-  prism_cannon: "Prism Cannon",
+  prism_cannon: "Prism Cannon", pulse_relay: "Pulse Relay", barrier_relay: "Barrier Relay",
 };
 
 export function towerName(type) {
@@ -18,7 +18,7 @@ export function towerName(type) {
 export const targetLabel = { ground: "พื้นดิน", air: "อากาศ", both: "พื้นดินและอากาศ", tower: "ป้อมร่วมทีม" };
 
 export function targetCoverage(type) {
-  const symbols = type === "both" ? ["ground", "air"] : [type === "tower" ? "heal" : type];
+  const symbols = type === "both" ? ["ground", "air"] : [type === "tower" ? "turret" : type];
   return `<span class="target-coverage" role="img" aria-label="${targetLabel[type]}" title="${targetLabel[type]}">${symbols.map(icon).join("")}</span>`;
 }
 
@@ -29,6 +29,8 @@ const TOWER_ROLE = {
   lightning: ['สายฟ้าลูกโซ่', 'ศัตรูหลายตัว'], storm: ['กวาดฝูง', 'ศัตรูหลายตัวจำนวนมาก'],
   executioner: ['ปิดงาน', 'ศัตรูเลือดใกล้หมด'], vanguard: ['ยิงเร็วรอบด้าน', 'สถานการณ์ทั่วไป'],
   healer: ['ซัพพอร์ต', 'รักษา HP / ช่วยเติมหลอดฟื้น'], diamond_cannon: ['ปืนใหญ่เพชร', 'ยิงพื้นและอากาศ / ยืนแนวหน้า'],
+  pulse_relay: ['ควบคุมฝูง', 'พัลส์ดาเมจต่ำ ชะลอการเดินเป็นช่วง'],
+  barrier_relay: ['ป้องกัน', 'ให้โล่ชั่วคราวแก่ป้อมพร้อมรบ'],
   pomegranate_storm: ['กวาดฝูง', 'สายฟ้าต่อเนื่องสูงสุด 4 เป้า'], sentinel: ['แทงค์', 'รับความเสียหาย'],
   coil: ['สายฟ้าประหยัด', 'ศัตรูหลายตัวช่วงต้นเกม'], flak: ['ยิงอากาศเร็ว', 'ฝูงศัตรูบิน'],
   cryo: ['แช่แข็ง', 'ชะลอศัตรู'], artillery: ['ปืนใหญ่ระยะไกล', 'ศัตรูพื้นดินระยะไกล'],
@@ -39,4 +41,10 @@ const TOWER_ROLE = {
 export function roleInfo(type) {
   const base = type.replace(/_evo\d+$/, '');
   return TOWER_ROLE[base] || ['ป้อมเฉพาะทาง', 'ดูค่าสถานะก่อนวาง'];
+}
+
+export function towerPowerStat(cfg, stats = cfg) {
+  if (cfg.shield) return { symbol: "shield", label: "เพดานโล่", value: stats.shieldCap ?? cfg.shield.cap };
+  if (cfg.healPercent) return { symbol: "heal", label: "ฮีล", value: (stats.healPercent * 100).toFixed(1) + "%" };
+  return { symbol: "damage", label: "ดาเมจ", value: Number(stats.damage.toFixed(1)) };
 }
