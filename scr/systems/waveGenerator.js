@@ -1,6 +1,7 @@
 // src/systems/waveGenerator.js
 import { ENEMY_BASE, SCOUT_WAVES, TUTORIAL_BOSSES, CAMPAIGN_BOSS, SURVIVAL_WAVE_CURVE } from "../data/waveConfig.js";
 import { countByWave, getEnemyStats } from "./waveScaling.js";
+import { SIMULATION_STEP } from "../core/state.js";
 
 export function generateWave(wave) {
   const enemies = [];
@@ -82,36 +83,74 @@ export function shuffleArray(arr) {
 }
 
 export const LAST_SPAWN_TIME = 48;
+export const MAX_SPAWN_BATCH = 5;
 
 export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIME) {
-  const queue = [];
+  // Expand the issued roster exactly once. Batches only assign timestamps
+  // to these entries; they never create, multiply or replace enemies.
+  const ordinary = [], timed = new Map();
+  if (!Number.isFinite(lastSpawnTime) || lastSpawnTime < 0) throw new RangeError("Invalid spawn window");
+  const maxTick = Math.floor(lastSpawnTime / SIMULATION_STEP + 1e-9);
   for (const [groupIndex, enemy] of enemies.entries()) {
-    for (let i = 0; i < enemy.count; i++) queue.push({ enemy, groupIndex, at: 0 });
-  }
-  shuffleArray(queue);
-  // Late bosses need time to reach the board. Keep variety within the middle third.
-  if (wave >= 30 && wave % 10 === 0) {
-    const boss = queue.findIndex(entry => entry.enemy.isBoss);
-    if (boss >= 0) {
-      const middle = Math.floor(queue.length * (1 + Math.random()) / 3);
-      [queue[boss], queue[middle]] = [queue[middle], queue[boss]];
+    if (!Number.isSafeInteger(enemy.count) || enemy.count < 0) throw new RangeError("Invalid enemy count");
+    if (!enemy.count) continue;
+    if (enemy.spawnAt != null) {
+      const tick = Math.round(enemy.spawnAt / SIMULATION_STEP);
+      if (!Number.isFinite(enemy.spawnAt) || enemy.spawnAt < 0 || tick > maxTick ||
+          Math.abs(tick * SIMULATION_STEP - enemy.spawnAt) > 1e-9) {
+        throw new RangeError("Invalid fixed spawn time");
+      }
+      const batch = timed.get(tick) || [];
+      if (batch.length + enemy.count > MAX_SPAWN_BATCH) throw new RangeError("Fixed spawn batch exceeds cap");
+      for (let i = 0; i < enemy.count; i++) batch.push({ enemy, groupIndex, at: enemy.spawnAt });
+      timed.set(tick, batch);
+    } else {
+      for (let i = 0; i < enemy.count; i++) ordinary.push({ enemy, groupIndex, at: 0 });
     }
   }
+  shuffleArray(ordinary);
+  // Preserve the middle-third placement of bosses without an explicit time.
+  if (wave >= 30 && wave % 10 === 0) {
+    const boss = ordinary.findIndex(entry => entry.enemy.isBoss);
+    if (boss >= 0) {
+      const middle = Math.floor(ordinary.length * (1 + Math.random()) / 3);
+      [ordinary[boss], ordinary[middle]] = [ordinary[middle], ordinary[boss]];
+    }
+  }
+
+  const batches = [];
+  for (let cursor = 0; cursor < ordinary.length;) {
+    const size = Math.min(ordinary.length - cursor, 1 + Math.floor(Math.random() * MAX_SPAWN_BATCH));
+    batches.push(ordinary.slice(cursor, cursor + size));
+    cursor += size;
+  }
+
+  // Keep every release on a separate fixed simulation tick. In particular
+  // a regular group must never collide with a scheduled boss's release.
+  // Use the old jitter cadence, with a modest floor for dense late waves
+  // so batching speeds the wave up without unloading the whole army at once.
   const spacing = Math.max(0.9, 1.6 - Math.sqrt(wave) * 0.08) * 0.9;
-  let elapsed = 0;
-  for (let i = 1; i < queue.length; i++) {
-    elapsed += spacing * (0.4 + Math.random() * 0.8);
-    queue[i].at = elapsed;
+  const nominalTimes = [0];
+  for (let i = 1; i < batches.length; i++) {
+    nominalTimes.push(nominalTimes[i - 1] + spacing * (0.4 + Math.random() * 0.8));
   }
-  if (elapsed > lastSpawnTime) {
-    for (const entry of queue) entry.at = entry.at / elapsed * lastSpawnTime;
+  const nominalEnd = nominalTimes[batches.length - 1] || 0;
+  const oldWindow = Math.min(lastSpawnTime, Math.max(0, ordinary.length - 1) * spacing * 0.8);
+  const targetEnd = batches.length > 1 ? Math.min(lastSpawnTime, Math.max(nominalEnd, oldWindow * 0.70)) : 0;
+  const lastTick = Math.min(maxTick, Math.round(targetEnd / SIMULATION_STEP));
+  const available = [];
+  // Ensure enough distinct ticks even when the supplied spawn window is short.
+  for (let tick = 0; tick <= maxTick; tick++) if (!timed.has(tick)) available.push(tick);
+  if (batches.length > available.length) throw new RangeError("Spawn window cannot fit batches");
+  let nextSlot = 0;
+  const releases = new Map(timed);
+  for (const [i, batch] of batches.entries()) {
+    const desired = nominalEnd > 0 ? Math.round(nominalTimes[i] / nominalEnd * lastTick) : 0;
+    const lastSlot = available.length - (batches.length - i);
+    while (nextSlot < lastSlot && available[nextSlot] < desired) nextSlot++;
+    const tick = available[nextSlot++];
+    for (const entry of batch) entry.at = tick * SIMULATION_STEP;
+    releases.set(tick, batch);
   }
-  // Schedule the whole formation before fixing an explicit boss entry, matching
-  // the S2 experiment's shuffle/spacing and preserving its random sequence.
-  let hasTimedEntry = false;
-  for (const entry of queue) if (entry.enemy.spawnAt != null) {
-    entry.at = entry.enemy.spawnAt;
-    hasTimedEntry = true;
-  }
-  return hasTimedEntry ? queue.sort((a, b) => a.at - b.at) : queue;
+  return [...releases.entries()].sort(([a], [b]) => a - b).flatMap(([, batch]) => batch);
 }

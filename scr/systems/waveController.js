@@ -120,6 +120,8 @@ export function cancelWaveSpawns() {
   runId++;
   state.waveRunId = runId;
   state.spawnQueue = [];
+  state.spawnCursor = 0;
+  state.spawnElapsed = 0;
   clearTimeout(state.spawnTimer);
   state.spawnTimer = null;
   state.waveStarting = false;
@@ -216,6 +218,7 @@ export async function spawnWave({ practice = false } = {}) {
     const lastSpawn = deadline ? Math.min(LAST_SPAWN_TIME, deadline - 10) : LAST_SPAWN_TIME;
     state.spawnQueue = buildSpawnSchedule(data.wave, data.enemies, lastSpawn);
     state.spawnElapsed = 0;
+    state.spawnCursor = 0;
     state.zombiesTotalThisWave = state.spawnQueue.length;
     state.zombiesPendingSpawn = state.spawnQueue.length;
     state.waveTimeLeft = deadline ?? null;
@@ -233,19 +236,24 @@ export async function spawnWave({ practice = false } = {}) {
 // Spawning, movement and reconstruction all use the fixed simulation clock.
 export function advanceSpawns(dt) {
   const queue = state.spawnQueue;
-  if (!queue.length) return;
+  if (!queue.length || state.waveOutcome !== "active" || !Number.isFinite(dt) || dt <= 0) return;
   state.spawnElapsed += dt;
-  let nextSpawn = queue.length - state.zombiesPendingSpawn;
-  while (nextSpawn < queue.length && queue[nextSpawn].at <= state.spawnElapsed + 1e-9) {
-    const { enemy, groupIndex } = queue[nextSpawn++];
-    if (enemy.isBoss) playSFX("boss");
+  // The roster cursor is the only source of consumption. A UI pending-count
+  // update can never move the cursor backwards and replay a released batch.
+  while (state.spawnCursor < queue.length && queue[state.spawnCursor].at <= state.spawnElapsed + 1e-9) {
+    const { enemy, groupIndex } = queue[state.spawnCursor];
     const reward = calcRewardByWave(enemy.rewardWave ?? state.wave, enemy.rewardIsBoss ?? false);
     const zombie = new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
       enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null);
-    if (enemy.isBoss) state.waveBoss = zombie;
     state.zombies.push(zombie);
+    state.spawnCursor++;
+    state.zombiesPendingSpawn = queue.length - state.spawnCursor;
+    if (enemy.isBoss) {
+      state.waveBoss = zombie;
+      playSFX("boss");
+    }
   }
-  state.zombiesPendingSpawn = queue.length - nextSpawn;
+  state.zombiesPendingSpawn = queue.length - state.spawnCursor;
   if (!state.zombiesPendingSpawn) state.spawnQueue = [];
 }
 
