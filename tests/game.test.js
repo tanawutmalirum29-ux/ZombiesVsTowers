@@ -563,7 +563,17 @@ test("prestige requires a new run, returns deployed copies and retains other pro
   assert.equal((await api.getPrestige()).canPrestige, true);
 });
 
-test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with legacy saves and reloads", async () => {
+test("first Prestige unlocks exactly 1x and 2x in campaign and challenge, with legacy saves and reloads", async t => {
+  // Applying a high-wave save legitimately notifies achievements in the real
+  // client. Provide the same minimal toast DOM used by controller tests.
+  const previousDocument = globalThis.document;
+  if (!previousDocument) {
+    const toast = { style: { setProperty() {} }, classList: { add() {}, remove() {} },
+      textContent: "", insertAdjacentHTML() {} };
+    globalThis.document = { getElementById: () => toast };
+    t.after(() => { delete globalThis.document; });
+  }
+  t.mock.method(globalThis, "setTimeout", callback => { callback(); return 0; });
   const { playerData, maxBattleSpeed, getBattleSpeed, setBattleSpeed, loadPlayerData } =
     await import("../scr/systems/playerData.js");
   seedRow({ wave: 99, run_best_wave: 99, best_wave: 99 });
