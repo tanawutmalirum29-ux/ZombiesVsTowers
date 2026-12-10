@@ -272,7 +272,7 @@ body > [role="dialog"] {
 }
 .overlay, #towerPopup, #towerInspectPopup { align-content: center; }
 .overlay > .panel { margin: 0 auto; max-height: var(--dialog-height); }
-[role="dialog"] > :is(.help-panel, .gacha-info-box, .gacha-result-box, .confirm-box) {
+[role="dialog"] > :is(.help-panel, .confirm-box) {
   max-height: var(--dialog-height); overflow-y: auto;
 }
 [role="dialog"] > :is(.evolve-box, .zombie-panel, .tower-skin-panel) { max-height: var(--dialog-height); }
@@ -293,7 +293,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .guide-steps p, .guide-note { font-size: 13px; color: var(--ink-1); }
 .guide-note { display: flex; align-items: center; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
 .help-panel { max-height: 90dvh; overflow: auto; }
-.overlay .panel, .gacha-box, .evolve-panel { border-radius: 7px; }
+.overlay .panel, .evolve-panel { border-radius: 7px; }
 .boot-error { position: fixed; z-index: 1000; inset: 15% auto auto 50%; transform: translateX(-50%); color: var(--ink-0); background: #20251f; border: 1px solid var(--hazard); padding: 20px; width: min(360px,90vw); }
 .boot-error p { margin: 6px 0 12px; color: var(--ink-1); overflow-wrap: anywhere; }
 /* Condense the hero according to its actual space after menus and controls. */
@@ -512,53 +512,8 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .op-art { grid-template: minmax(0,1fr) / minmax(0,1fr); }
 .op-art img { min-height: 0; min-width: 0; }
 .app-toast { z-index: 500; }
-#gachaPage { align-items: center; justify-content: center; }
-#gachaContainer { width: min(100%, 570px); max-width: 100%; max-height: min(var(--dialog-height,90dvh), 790px); overflow-y: auto; padding: clamp(14px, 2.2vw, 26px); border: 1px solid var(--line-strong); border-top: 3px solid var(--phosphor); background: #171d17; border-radius: 7px; }
-#gachaContainer::before { content: none; }
-.depot-head, .depot-wallet, .depot-wallet strong, .depot-odds, .depot-odds button, .depot-rolls button span, .depot-tab small { display: flex; align-items: center; }
-.depot-head { gap: 10px; }
-.depot-head img { object-fit: contain; }
-.depot-head .help-kicker { font: 500 10px var(--font-mono); letter-spacing: 1.4px; color: var(--phosphor); }
-.depot-head h1 { font-size: 26px; line-height: 1.2; }
-.depot-head .screen-close { margin-left: auto; flex: none; }
-.depot-wallet { justify-content: flex-end; flex-wrap: wrap; margin: 17px 0 12px; padding: 7px 10px; gap: 5px 15px; background: #101610; border: 1px solid var(--line); border-radius: 3px; }
-.depot-odds > span { color: var(--ink-1); font-size: 13px; }
-.depot-wallet strong { min-width: 0; max-width: 100%; gap: 6px; font: 500 14px var(--font-mono); }
-.depot-wallet strong b { min-width: 0; overflow-wrap: anywhere; }
-
-.depot-tabs { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-content: start; align-items: start; gap: 5px; }
-.depot-tab { border: 1px solid var(--line-strong); border-radius: 4px; background: #20271f; min-width: 0; min-height: 44px; padding: 8px 2px; line-height: 1.35; }
-.depot-tab b { font-size: 12px; }
-.depot-tab small { gap: 5px; justify-content: center; color: var(--ink-1); font: 500 10px var(--font-mono); }
-.depot-tab[aria-pressed=true] { color: var(--phosphor); background: #2c3823; border-color: #87ac53; }
-.depot-pool { margin-top: 17px; }
-.depot-pool h2 { font-size: 19px; }
-.depot-pool > p, .depot-feature p, .depot-feature small, .depot-feature span { font-size: 12px; color: var(--ink-1); }
-.depot-feature { display: flex; align-items: center; gap: 17px; margin-top: 10px; padding: 12px; border: 1px solid var(--line); background: #121812; }
-.depot-feature > div { min-width: 0; }
-.depot-feature h3, .depot-feature p { overflow-wrap: anywhere; }
-.depot-preview { width: 88px; height: 88px; flex: none; display: grid; place-items: center; background: repeating-linear-gradient(0deg,#89928612 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,#89928612 0 1px,transparent 1px 12px),#222c20; border: 1px solid #43513b; }
-.depot-preview canvas { width: 100%; height: 100%; }
-.depot-feature h3 { font-size: 19px; line-height: 1.3; }
-.depot-feature strong { font-size: 12px; }
-.depot-odds { flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; padding: 8px 0; }
-.depot-odds .gacha-info-btn { position: static; width: auto; height: auto; gap: 6px; border: 0; padding: 7px 2px; background: none; color: var(--phosphor); font: 600 12px var(--font-game); }
-.depot-rolls { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 8px; }
-.depot-rolls button { min-width: 0; flex-wrap: wrap; justify-content: space-between; gap: 5px 8px; padding-inline: 12px; }
-.depot-rolls button > b { min-width: 0; }
-.depot-discount { font-size: .75em; color: var(--phosphor); white-space: nowrap; }
-.depot-rolls button span { gap: 5px; font: 500 12px var(--font-mono); }
-.depot-rolls button:disabled { border: 1px dashed var(--line-strong); cursor: default; }
-.depot-rolls button:disabled > b { color: var(--ink-1); }
-.wallet .ico, .depot-wallet .ico { font-size: 19px; }
-.depot-feature p .ico, .gacha-info-stats .ico, .evo-stat-label .ico { font-size: 18px; vertical-align: -.22em; }
-.depot-shortfall { margin-top: 12px; }
-@media (max-width: 420px) {
-  .depot-tabs { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .depot-tab { padding-block: 4px; }
-  .depot-preview { width: 64px; height: 64px; }
-  .depot-feature { gap: 10px; }
-}
+.wallet .ico { font-size: 19px; }
+.evo-stat-label .ico { font-size: 18px; vertical-align: -.22em; }
 
 
 .tower-inspect-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -568,7 +523,6 @@ button.tower-card { display: block; width: 100%; text-align: left; }
 .tower-skin-row { gap: 12px; }
 .tower-skin-name { flex: 1; }
 
-.depot-rolls .primary-action .currency-amount { background: #182318; border-radius: 3px; padding: 2px 5px; }
 
 /* Planning intel is visible on first entry as well as after a result. Keep the
    existing narrow-screen horizontal roster; on wide screens use the spare rail. */

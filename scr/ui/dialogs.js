@@ -1,9 +1,9 @@
 import { flushPlayTime } from "../core/playTime.js";
 import { state } from "../core/state.js";
 
-const dialogSelector = ".overlay, .gacha-overlay, .gacha-result-popup, .gacha-info-popup, .evolve-overlay, .help-overlay, .confirm-overlay, .tower-skin-overlay, .zombie-overlay, #towerInspectPopup, #towerPopup";
+const dialogSelector = ".overlay, .evolve-overlay, .help-overlay, .confirm-overlay, .tower-skin-overlay, .zombie-overlay, #towerInspectPopup, #towerPopup";
 const focusable = "button:not(:disabled), a[href], summary, input:not(:disabled), textarea:not(:disabled), [tabindex='0']";
-const dismiss = "[data-dismiss], [aria-label='ปิด'], [id*='close' i], [id*='cancel' i], .tower-skin-close, .gacha-close-btn";
+const dismiss = "[data-dismiss], [aria-label='ปิด'], [id*='close' i], [id*='cancel' i], .tower-skin-close";
 
 // Titles and IDs are fixed strings supplied by the menu templates.
 export function dialogHeader(title, closeId) {

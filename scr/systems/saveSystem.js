@@ -21,7 +21,7 @@ export function getFullGameData() {
   };
 }
 
-function reconcileTowers(savedTowers) {
+function reconcileTowers(savedTowers, research = {}) {
   const previous = new Map(state.towers.map(t => [t.slot.index, t]));
   const selected = state.selectedTower;
   state.towers.length = 0;
@@ -41,8 +41,9 @@ function reconcileTowers(savedTowers) {
       tower = new Tower(slot.x, slot.y, saved.type);
     }
     const modules = saved.modules || {};
-    if (evolved || tower.level !== level || tower.modules.attack !== modules.attack || tower.modules.utility !== modules.utility) {
-      setTowerStats(tower, level, modules);
+    const rank = research[saved.type.replace(/_evo1$/, "")] || 0;
+    if (evolved || (tower.research || 0) !== rank || tower.level !== level || tower.modules.attack !== modules.attack || tower.modules.utility !== modules.utility) {
+      setTowerStats(tower, level, modules, rank);
     }
     tower.totalInvest = saved.totalInvest || 0;
     tower.creditInvest = saved.creditInvest || 0;
@@ -67,7 +68,7 @@ export function applyFullGameData(data, onApplied) {
   state.totalPlayTime = (data.totalPlayTime || 0) + pendingPlayTime();
   state.totalZombiesKilled = data.totalZombiesKilled || 0;
   if (data.towerInventory) state.towerInventory = { ...data.towerInventory };
-  if (Array.isArray(data.placedTowers)) reconcileTowers(data.placedTowers);
+  if (Array.isArray(data.placedTowers)) reconcileTowers(data.placedTowers, data.playerData?.towerResearch);
   if (!state.challengeSession) checkNewlyUnlockedAchievements();
   updateUI();
   onApplied?.();

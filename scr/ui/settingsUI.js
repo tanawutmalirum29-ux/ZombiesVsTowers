@@ -27,6 +27,10 @@ export function createSettingsPage() {
         <label class="setting-range"><span>เพลง</span><input type="range" id="settingMusicVolume" min="0" max="1" step="0.01"></label>
       </section>
 
+      ${api.getBlueprintBackup() ? `<section class="settings-section">
+        <h3>เซฟก่อนระบบพิมพ์เขียว</h3>
+        <button class="settings-action" id="exportBlueprintBackup">ดาวน์โหลดสำเนาก่อนย้ายระบบ</button>
+      </section>` : ""}
       ${api.getBalanceBackup() ? `<section class="settings-section">
         <h3>เซฟก่อนปรับบาลานซ์</h3>
         <p>ป้อมเดิมคงเลเวลไว้ คืนป้อมช่วงพักเพื่อย้ายค่าอัปได้ เครดิตจากเพชรเดิมใช้กับการอัปป้อมทุกชนิด</p>
@@ -44,6 +48,14 @@ export function createSettingsPage() {
   `;
   document.body.appendChild(overlay);
 
+  document.getElementById("exportBlueprintBackup")?.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([api.getBlueprintBackup()], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "ZombiesVsTowers-before-blueprints.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
   document.getElementById("exportBalanceBackup")?.addEventListener("click", () => {
     const url = URL.createObjectURL(new Blob([api.getBalanceBackup()], { type: "application/json" }));
     const link = document.createElement("a");
@@ -58,7 +70,7 @@ export function createSettingsPage() {
       confirmLabel: "ยืนยันกู้คืนเซฟ",
     })) return;
     try {
-      api.restoreBalanceBackup();
+      await api.restoreBalanceBackup();
       window.location.reload();
     } catch (error) { showToast(error.message); }
   });
@@ -76,7 +88,7 @@ export function createSettingsPage() {
       confirmLabel: "ยืนยันกู้คืนเซฟ",
     })) return;
     try {
-      api.restoreSurvivalBackup();
+      await api.restoreSurvivalBackup();
       window.location.reload();
     } catch (error) { showToast(error.message); }
   });

@@ -191,5 +191,8 @@ export function buildSpawnSchedule(wave, enemies, lastSpawnTime = LAST_SPAWN_TIM
     for (const entry of batch) entry.at = tick * SIMULATION_STEP;
     releases.set(tick, batch);
   }
-  return [...releases.entries()].sort(([a], [b]) => a - b).flatMap(([, batch]) => batch);
+  const ordered = [...releases.entries()].sort(([a], [b]) => a - b).flatMap(([, batch]) => batch);
+  const ordinals = enemies.map(() => 0);
+  for (const entry of ordered) entry.ordinal = ordinals[entry.groupIndex]++;
+  return ordered;
 }

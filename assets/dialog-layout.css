@@ -1,12 +1,10 @@
 /* Size each dialog to its content, within the safe area set by the dialog stack. */
-.menu-panel, .help-panel, .gacha-info-box, #gachaContainer {
+.menu-panel, .help-panel {
   --menu-pad: clamp(12px, 2.2vw, 28px);
   --menu-surface: var(--steel-0);
 }
 [role="dialog"] > .menu-panel,
-[role="dialog"] > .help-panel,
-[role="dialog"] > .gacha-info-box,
-#gachaContainer {
+[role="dialog"] > .help-panel {
   width: min(100%, var(--menu-width, 42rem));
   max-width: 100%;
   max-height: var(--dialog-height, 94dvh);
@@ -22,7 +20,7 @@
   box-shadow: var(--shadow-2);
 }
 .menu-panel::before { content: none; }
-.menu-header, .help-head, .depot-head {
+.menu-header, .help-head {
   z-index: 2;
   position: sticky;
   top: 0;
@@ -35,7 +33,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--menu-surface);
 }
-.menu-header h2, .depot-head h2 {
+.menu-header h2 {
   margin: 0;
   padding: 0;
   text-align: start;
@@ -46,7 +44,7 @@
   text-transform: none;
 }
 .menu-header h2::after { content: none; }
-.menu-header .menu-close, .depot-head .menu-close, .help-close {
+.menu-header .menu-close, .help-close {
   display: grid;
   place-items: center;
   flex: 0 0 40px;
@@ -63,15 +61,13 @@
 }
 .menu-close:hover, .help-close:hover { background: var(--steel-2); }
 
-.daily-quest-panel, .achievement-panel,
-.gacha-info-box, .evolve-box { --menu-width: 62rem; }
+.daily-quest-panel, .achievement-panel, .evolve-box { --menu-width: 62rem; }
 #mapThemePage, .daily-reward-panel, .settings-screen-v2 { --menu-width: 48rem; }
 .help-panel { --menu-width: 40rem; }
 .help-overlay { align-items: center; }
 .guide-steps p, .guide-note { font-size: 14px; }
 .help-panel .help-head { margin-bottom: 10px; }
-.menu-panel :is(.daily-quest-list, .achievement-list, .leaderboard-list),
-.gacha-result-grid, .evolve-list {
+.menu-panel :is(.daily-quest-list, .achievement-list, .leaderboard-list), .evolve-list {
   max-height: none;
   overflow: visible;
   margin: 0;
@@ -114,45 +110,6 @@
 .settings-screen-v2 h3 { font-size: 16px; }
 .settings-action .i-arrow { margin-left: auto; }
 
-#gachaContainer {
-  --menu-width: 52rem;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  padding: 0;
-  /* Unlike hidden, clip cannot scroll when focus or scrollIntoView moves to a child. */
-  overflow: clip;
-}
-/* The header is outside the only scroller, so expanded content cannot cover it. */
-.depot-head { position: static; flex: none; justify-content: start; margin: 0; }
-.depot-head img { flex: none; }
-.depot-head h2 { min-width: 0; overflow-wrap: anywhere; }
-.depot-head .menu-close { margin-left: auto; }
-.depot-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: start;
-  align-content: start;
-  gap: 12px;
-  min-width: 0;
-  min-height: 0;
-  padding: 14px var(--menu-pad) var(--menu-pad);
-  overflow: auto;
-  overscroll-behavior: contain;
-  scroll-padding-block: 12px;
-}
-.depot-body > * { min-width: 0; }
-.depot-body > .depot-wallet, .depot-body > .depot-pool { margin: 0; }
-.gacha-info-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-.gacha-info-card { min-width: 0; }
-.gacha-info-box .gacha-info-grid { margin-bottom: 0; }
-.gacha-info-card canvas { width: 60px; height: 60px; }
-.gacha-result-box { width: min(100%, 23rem); max-width: 100%; }
-.gacha-result-box:has(.gacha-result-card:nth-child(2)) { width: min(100%, 48rem); }
-.gacha-result-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); }
-.gacha-result-box .gacha-close-btn { position: sticky; bottom: 0; }
-
 .zombie-panel {
   width: min(100%, 48rem);
   max-width: 100%;
@@ -166,14 +123,6 @@
 
 @media (min-width: 640px) {
   .daily-reward-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .depot-body {
-    grid-template-columns: minmax(9rem, 1fr) minmax(0, 3fr);
-    column-gap: var(--menu-pad);
-  }
-  .depot-wallet { grid-column: 1 / -1; }
-  .depot-tabs { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .depot-tab { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 8px; }
-  .depot-pool { margin-top: 0; }
 }
 @media (min-width: 720px) {
   .settings-screen-v2 {
@@ -187,11 +136,10 @@
 @media (max-width: 380px) {
   .daily-quest-card, .achievement-card { gap: 6px; padding: 8px; }
   .daily-quest-card-icon, .achievement-card-icon { width: 26px; height: 26px; }
-  .depot-rolls button { flex-wrap: wrap; justify-content: center; }
 }
 @media (max-height: 480px) {
-  .menu-header, .help-head, .depot-head { padding-block: 4px; margin-bottom: 8px; }
-  .depot-head { margin-bottom: 0; }
+  .menu-header, .help-head { padding-block: 4px; margin-bottom: 8px; }
+
   .zombie-panel { display: block; overflow: auto; }
   .zombie-panel-header {
     position: sticky;

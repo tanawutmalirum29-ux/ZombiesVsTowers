@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({ page }) => {
+  test.slow();
   await page.locator("#deployBtn").click();
   await expect(page.locator("#startWaveBtn")).toBeDisabled();
   await expect(page.locator("#slotPicker, #slotButtons, #quickBuildBtn")).toHaveCount(0);
@@ -144,25 +145,23 @@ test("the lobby profile is a page and its child dialogs return to it after rotat
   await expect(opener).toBeFocused();
 });
 
-test("roll, inspect odds, collect the daily reward and open auxiliary screens", async ({ page }) => {
+test("inspect tower blueprints, collect the daily reward and open auxiliary screens", async ({ page }) => {
   // Allow the complete multi-dialog journey on slower WebKit runners.
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
   const money = page.locator("#money");
-  await page.locator("#gachaBtn").click();
-  await page.locator(".gacha-info-btn").click();
-  await expect(page.locator(".gacha-info-grid")).toBeVisible();
+  await page.locator("#workshopBtn").click();
+  await page.locator("[data-inspect=normal]").click();
+  await expect(page.locator("#blueprintDetail")).toContainText("38%");
   await page.keyboard.press("Escape");
-  await page.locator('[data-pool=money_basic][data-amount="1"]').click();
-  await expect(page.locator(".gacha-result-card")).toHaveCount(1);
-  await page.locator("#gachaResultCloseBtn").click();
-  await page.locator("#closeGachaBtn").click();
-  await expect(money).toHaveText("75");
+  await expect(page.locator("[data-craft=normal]")).toBeDisabled();
+  await page.locator("#closeWorkshop").click();
+  await expect(money).toHaveText("100");
   await page.locator("#dailyGift").click();
   await page.locator("#dailyRewardClaimBtn").click();
   await expect(page.locator("#dailyRewardClaimBtn")).toBeDisabled();
   await page.locator("#dailyRewardCloseBtn").click();
-  await expect(money).not.toHaveText("75");
+  await expect(money).not.toHaveText("100");
   await page.locator("[data-action=quests]").click();
   await expect(page.locator("#dailyQuestList")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -179,6 +178,7 @@ test("roll, inspect odds, collect the daily reward and open auxiliary screens", 
   await page.locator("#editNameBtn").click();
   await page.locator("#playerNameInput").fill("Night Watch");
   await page.locator("#saveProfileBtn").click();
+  await expect(page.locator("#profileNameDisplay")).toHaveText("Night Watch");
   await page.reload();
   await page.locator(".base-footer [data-action=profile]").click();
   await expect(page.locator("#profileNameDisplay")).toHaveText("Night Watch");
@@ -271,7 +271,15 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await recipe.getByRole("radio", { name: "ช่อง 4 · Lv.3" }).check();
   await expect(recipe.locator(".evolve-progress-text")).toContainText("เลเวล 3");
   await recipe.getByRole("button", { name: "อีโวป้อมหลัก" }).click();
+  // A click starts an asynchronous, origin-wide save transaction. Reload
+  // only after the chosen tower is actually evolved and the UI is refreshed.
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player"))
+    .placed_towers.find(t => t.slotIndex === 3))).toMatchObject({
+      type: "normal_evo1", level: 3, totalInvest: 20,
+    });
+  await expect(recipe.locator(".evolve-btn-main")).not.toHaveText("กำลังอีโว...");
   await page.keyboard.press("Escape");
+  await expect(page.locator("#evolvePage")).toBeHidden();
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 3);
@@ -282,26 +290,18 @@ test("a returning full board can deploy air support and evolve a chosen field to
   await expect(page.locator("#sellConfirmPopup")).toContainText("ได้รับค่าอัปคืนเต็มจำนวน 20 เหรียญ");
 });
 
-test("diamond relays can be drawn, deployed and inspected after reload", async ({ page }) => {
+test("diamond relays can be crafted, deployed and inspected after reload", async ({ page }) => {
   // This journey spans the depot, two placements, a reload, an upgrade and wave start.
   test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    best_wave: 61, diamonds: 400, money: 8000,
+    best_wave: 61, diamonds: 15, money: 8000, blueprints: {pulse_relay:4,barrier_relay:4},
   })));
   await page.reload();
-  await page.locator("#gachaBtn").click();
-  await page.locator("[data-select-pool=diamond]").click();
-  await page.evaluate(() => {
-    let ticket = 0;
-    Math.random = () => (++ticket % 2 ? .70 : .95);
-  });
-  await page.locator('[data-pool=diamond][data-amount="10"]').click();
-  for (const name of ["Pulse Relay", "Barrier Relay"]) {
-    await expect(page.locator(".gacha-result-card").filter({ hasText: name })).toContainText("×5");
-  }
-  await page.locator("#gachaResultCloseBtn").click();
-  await page.locator("#closeGachaBtn").click();
+  await page.locator("#workshopBtn").click();
+  for (const type of ["pulse_relay","barrier_relay"]) await page.locator(`[data-craft=${type}]`).click();
+  await expect(page.locator(".forge-wallet .currency-value")).toHaveText("0");
+  await page.locator("#closeWorkshop").click();
   await page.locator("#deployBtn").click();
   for (const [slot, name] of [[0, "Pulse Relay"], [1, "Barrier Relay"]]) {
     await selectSlot(page, slot);
@@ -310,91 +310,98 @@ test("diamond relays can be drawn, deployed and inspected after reload", async (
   await page.reload();
   await page.locator("#deployBtn").click();
   await selectSlot(page, 0);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.1");
   await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 30%");
+  // Deterministically reproduce a save that is still pending when the player
+  // closes Pulse Relay's inspector and opens Barrier Relay. The real upgrade
+  // API runs after the gate; no currency or game rules are mocked.
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    const upgrade = api.upgradeTower;
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    window.relayUpgradeGate = { release, started: false };
+    api.upgradeTower = async (...args) => {
+      window.relayUpgradeGate.started = true;
+      await gate;
+      return upgrade(...args);
+    };
+  });
   await page.locator("#popupUpgradeBtn").click();
-  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 35%");
+  await expect.poll(() => page.evaluate(() => window.relayUpgradeGate.started)).toBe(true);
   await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await selectSlot(page, 1);
+  await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
+  await page.evaluate(() => window.relayUpgradeGate.release());
+  // Wait for the actual committed upgrade to be reconciled into the game,
+  // rather than accidentally matching an upgrade preview.
+  await expect.poll(() => page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    return state.towers.find(t => t.slot.index === 0)?.level;
+  })).toBe(2);
+  await expect(page.locator("#inspectTitle")).toContainText("Barrier Relay");
   await expect(page.locator("#inspectStats")).toContainText("สูงสุด 40 ต่อป้อม");
   await expect(page.locator("#inspectStats [data-mode]")).toHaveCount(0);
+  await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
+  await selectSlot(page, 0);
+  await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
+  await expect(page.locator("#inspectStats")).toContainText("ชะลอการเดิน 35%");
   await page.locator("#popupCloseBtn").click();
   await page.locator("#startWaveBtn").click();
   await expect(page.locator("#waveThreat")).toBeVisible();
 });
 
-test("diamond draws have no first-result swap, point exchange or ten-pull guarantee", async ({ page }) => {
-  // Allow the complete multi-dialog journey on slower WebKit runners.
-  test.slow();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    balance_version: 2, best_wave: 61, diamonds: 440,
-    first_diamond_used: false, supply_points: { diamond: 8 },
+test("two tabs compete for one recipe and a live encounter keeps its own kill ledger", async ({ page, context }) => {
+  await page.evaluate(() => localStorage.setItem("tvz_local_player",JSON.stringify({
+    balance_version:3,gacha_rules_version:1,wave:1,best_wave:1,money:100,diamonds:1,blueprints:{normal:12},tower_inventory:{normal:3},
   })));
   await page.reload();
   await expect(page.locator("#deployBtn")).toBeEnabled();
-  const beforeHealers = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).tower_inventory.healer || 0);
-  await page.locator("#gachaBtn").click();
-  await page.locator("[data-select-pool=diamond]").click();
-  await expect(page.locator("#swapFirstHealer, #exchangeTarget, [data-exchange], .depot-exchange")).toHaveCount(0);
-  await expect(page.locator(".depot-rules, .depot-recruits, [data-recruit], .depot-wallet > span")).toHaveCount(0);
-  await page.locator(".gacha-info-btn").click();
-  await expect(page.locator(".gacha-info-box")).not.toContainText("สุ่มอิสระทุกครั้ง");
-  await expect(page.locator(".gacha-info-card").filter({ hasText: "ผู้เยียวยา" })).toContainText("20.00%");
-  await expect(page.locator(".gacha-info-card").filter({ hasText: "Pulse Relay" })).toContainText("15.00%");
-  await expect(page.locator(".gacha-info-card").filter({ hasText: "Barrier Relay" })).toContainText("10.00%");
-  await expect(page.locator(".gacha-info-card").filter({ hasText: "Barrier Relay" })).toContainText("เพดานโล่ 40");
-  await page.keyboard.press("Escape");
-  await page.evaluate(() => { Math.random = () => 0.35; });
-  await page.locator('[data-pool=diamond][data-amount="1"]').click();
-  await expect(page.locator(".gacha-result-name")).toHaveText("ผู้เยียวยา");
-  await page.locator("#gachaResultCloseBtn").click();
-  await page.locator('[data-pool=diamond][data-amount="10"]').click();
-  await expect(page.locator(".gacha-result-card")).toHaveCount(1);
-  await expect(page.locator(".gacha-result-name")).toHaveText("ผู้เยียวยา");
-  await expect(page.locator(".gacha-result-count")).toHaveText("×10");
-  await page.locator("#gachaResultCloseBtn").click();
-  await page.reload();
-  const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
-  expect(row.diamonds).toBe(0);
-  expect(row.tower_inventory.healer).toBe(beforeHealers + 11);
-  expect(row.tower_inventory.pomegranate_storm || 0).toBe(0);
-  expect(row.tower_inventory.diamond_cannon || 0).toBe(0);
-  expect(Object.hasOwn(row, "supply_points")).toBe(false);
-  expect(row.retired_gacha.supplyPoints.diamond).toBe(8);
+  const other=await context.newPage();
+  await other.goto("/");
+  await expect(other.locator("#deployBtn")).toBeEnabled();
+  const craft = p => p.evaluate(async()=> {
+    const {api}=await import("/scr/systems/api.js");
+    try {await api.craftTower("normal");return true;} catch {return false;}
+  });
+  expect((await Promise.all([craft(page),craft(other)])).filter(Boolean)).toHaveLength(1);
+  const id = await page.evaluate(async()=>{
+    const {api}=await import("/scr/systems/api.js");
+    await api.placeTower("normal",0);
+    return (await api.startWave()).encounterId;
+  });
+  await other.reload();
+  await expect(other.locator("#deployBtn")).toBeEnabled();
+  const kill = p=>p.evaluate(async id=>(await (await import("/scr/systems/api.js")).api.killZombie(0,0,id)).rewardMoney, id);
+  const rewards=await Promise.all([kill(page),kill(other)]);
+  expect(rewards.filter(n=>n>0)).toHaveLength(1);
+  const row=await page.evaluate(()=>JSON.parse(localStorage.getItem("tvz_local_player")));
+  expect([row.diamonds,row.total_zombies_killed,row.blueprints.normal||0,row.tower_inventory.normal]).toEqual([0,1,row.active_wave.earned.blueprints.normal||0,3]);
+  await other.close();
 });
 
-test("coin ten-pull prices and affordability match the 10 percent discount; gacha stays compact", async ({ page }) => {
-  // Allow the complete multi-dialog journey on slower WebKit runners.
-  test.slow();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 225, diamonds: 400,
-  })));
+test("farm picker previews the selected old stage and drops before issuing it", async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.setItem("tvz_local_player", JSON.stringify({
+      wave: 95, best_wave: 95, money: 100, diamonds: 8,
+      placed_towers: [{type: "normal", slotIndex: 0, level: 1}],
+    }));
+    localStorage.setItem("tvz_mechanic_tip_armor", "1");
+    localStorage.setItem("tvz_mechanic_tip_air", "1");
+  });
   await page.reload();
-  await expect(page.locator("#deployBtn")).toBeEnabled();
-  await page.locator("#gachaBtn").click();
-  for (const [key, price, single] of [["money_basic", "225", "25"], ["money_mid", "2,700", "300"],
-    ["money_high", "23,400", "2,600"], ["frontier", "18,000", "2,000"], ["diamond", "400", "40"]]) {
-    await page.locator(`[data-select-pool=${key}]`).click();
-    const ten = page.locator(`[data-pool=${key}][data-amount="10"]`);
-    const one = page.locator(`[data-pool=${key}][data-amount="1"]`);
-    await expect(ten.locator(".currency-value")).toHaveText(price);
-    await expect(one.locator(".currency-value")).toHaveText(single);
-    await expect(ten.locator(".depot-discount")).toHaveCount(key === "diamond" ? 0 : 1);
-    await expect(page.locator(".depot-rules, .depot-recruits, [data-recruit], .depot-wallet > span")).toHaveCount(0);
-    await expect(page.locator(".depot-pool")).not.toContainText("ป้อมกลางเกม");
-    if (key === "money_basic" || key === "diamond") await expect(ten).toBeEnabled();
-    else await expect(ten).toBeDisabled();
-  }
-  await page.locator("[data-select-pool=money_basic]").click();
-  await page.locator('[data-pool=money_basic][data-amount="10"]').click();
-  await expect(page.locator(".gacha-result-top")).toContainText("10");
-  await page.locator("#gachaResultCloseBtn").click();
-  await expect(page.locator("#gachaMoney")).toHaveText("0");
-  await expect(page.locator('[data-pool=money_basic][data-amount="10"]')).toBeDisabled();
-  const row = await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")));
-  expect(row.money).toBe(0);
-  expect(row.diamonds).toBe(400);
+  await page.locator("#deployBtn").click();
+  await page.locator("#practiceWaveBtn").click();
+  await page.locator("#practiceStage").fill("8");
+  await expect(page.locator(".practice-intel")).toContainText("ซอมบี้หุ้มเกราะ ×1");
+  await page.locator(".preview-types button").filter({hasText:"ซอมบี้หุ้มเกราะ"}).click();
+  await expect(page.locator("#waveEnemyDetails")).toContainText("33%");
+  await expect(page.locator('[data-enemy-stat="hp"]')).toHaveText("68");
+  await page.locator("#closeWaveEnemyDetails").click();
+  await page.locator("#startPractice").click();
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem("tvz_local_player")).active_wave?.wave)).toBe(8);
 });
 
 test("wave rewards and the anti-air preparation fit the responsive battlefield", async ({ page, isMobile }) => {

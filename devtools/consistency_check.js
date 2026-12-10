@@ -2,16 +2,22 @@
 import { existsSync } from "node:fs";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
 import { TOWER_HEADS } from "../scr/data/towerWeapons.js";
-import { GACHA_POOLS } from "../scr/data/gachaPools.js";
+import { BLUEPRINTS, blueprintDrops } from "../scr/data/blueprints.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { SKIN_DATABASE, TOWER_DRAW_REGISTRY } from "../scr/render/towerSkins/index.js";
 
 let problems = 0;
 function check(cond, msg) { if (!cond) { console.log("  ✗ " + msg); problems++; } }
 
-console.log("1) ทุกป้อมใน GACHA_POOLS ต้องมีอยู่ใน TOWER_TYPES จริง");
-for (const [poolKey, pool] of Object.entries(GACHA_POOLS)) {
-  for (const t of pool.towers) check(!!TOWER_TYPES[t], `${poolKey} อ้างถึง "${t}" ที่ไม่มีใน TOWER_TYPES`);
+console.log("1) ตรวจสูตร ภาพ และแหล่งพิมพ์เขียวทุกป้อม");
+for (const type of Object.keys(TOWER_TYPES).filter(t => !t.includes("_evo"))) {
+  const recipe = BLUEPRINTS[type];
+  check(recipe?.sources.length && recipe.sheets > 0 && recipe.diamonds > 0, type);
+  check(existsSync(new URL(`../assets/art/blueprints/${type}.webp`, import.meta.url)), type + " art");
+}
+for (const enemy of Object.keys(ENEMY_BASE)) {
+  const drops = blueprintDrops(enemy, Number.MAX_SAFE_INTEGER);
+  check(drops.length && drops.reduce((sum,d) => sum + d.percent, 0) <= 100, enemy);
 }
 
 console.log("2) ทุกป้อมต้องวาดได้และมีภาพตอนเสียหายครบทุกสกิน");

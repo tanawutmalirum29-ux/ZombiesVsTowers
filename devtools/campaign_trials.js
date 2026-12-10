@@ -1,5 +1,5 @@
 // node devtools/campaign_trials.js [firstSeed=1] [seedCount=8] [lastWave=35] [maxAttempts=3]
-//   [--diamond-healer-only] [--output=devtools/coin_bundle_relay_campaign_results.json]
+//   [--output=path/to/results.json]
 // Sequential S2 accounts, one documented spending policy. Every acquisition,
 // upgrade, reward and retry uses the local API; no grants or max-level shortcuts.
 import fs from "node:fs";
@@ -9,10 +9,10 @@ import { api } from "../scr/systems/api.js";
 import { state } from "../scr/core/state.js";
 import { ACHIEVEMENTS } from "../scr/data/achievements.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
-import { GACHA_POOLS, poolRollCost, availablePool, poolDistribution } from "../scr/data/gachaPools.js";
+import { BLUEPRINTS } from "../scr/data/blueprints.js";
 import { MODULES, MODULE_COST, moduleFits } from "../scr/data/modules.js";
 import { EVOLVE_TREE } from "../scr/data/evolveTree.js";
-import { upgradePrice } from "../scr/data/towerUpgrades.js";
+import { upgradePrice, researchCost, researchLimit } from "../scr/data/towerUpgrades.js";
 import { setVFXEnabled } from "../scr/systems/vfxSystem.js";
 
 const storage = new Map();
@@ -30,66 +30,27 @@ setVFXEnabled(false);
 // Keep two air specialists and at most two healers. Fill remaining slots by role.
 const order = ["pomegranate_storm", "sharpshooter2_evo1", "diamond_cannon_evo1", "prism_cannon", "breacher",
   "storm", "executioner", "vanguard", "crusher", "healer", "sharpshooter2", "diamond_cannon", "barrier_relay", "pulse_relay", "artillery",
-  "seismic", "flak", "lightning", "sharpshooter1", "gunner", "cryo", "coil", "sentinel", "soldier", "rapid", "normal"];
+  "seismic", "sharpshooter1", "flak", "lightning", "gunner", "cryo", "coil", "sentinel", "soldier", "rapid", "normal"];
 function rosterScore(type) {
   const exact = order.indexOf(type);
   if (exact >= 0) return order.length - exact;
   return rosterScore(type.replace(/_evo1$/, "")) + 1.5;
 }
 
-async function rollForTrial(poolKey, bestWave, amount = 1) {
-  const seededRandom = Math.random;
-  const override = diamondHealerOnly && poolKey === "diamond";
-  try {
-    // Consume the original ticket so all other RNG advances normally. This
-    // stress case changes only diamond outcomes, never combat or gold rolls.
-    if (override) {
-      const { entries, total } = poolDistribution(availablePool(poolKey, bestWave));
-      const i = entries.findIndex(entry => entry.type === "healer");
-      if (i < 0 || entries[i].weight <= 0) throw new Error("Healer is not an eligible diamond outcome");
-      const lower = entries.slice(0, i).reduce((sum, entry) => sum + entry.weight, 0);
-      const ticket = (lower + entries[i].weight / 2) / total;
-      Math.random = () => { seededRandom(); return ticket; };
-    }
-    const result = await api.rollGacha(poolKey, amount);
-    if (override && result.results.some(type => type !== "healer")) {
-      throw new Error("The diamond-only stress ticket no longer selects Healer");
-    }
-    return result;
-  } finally { Math.random = seededRandom; }
-}
-
 async function plan(row) {
   const wave = row.wave;
-  const preparationDraws = [];
-  const draw = async (poolKey, amount = 1) => {
-    const result = await rollForTrial(poolKey, row.playerData.bestWave, amount);
-    preparationDraws.push({ pool: poolKey, results: result.results });
-    return result.state;
-  };
-  while (row.diamonds >= 40 && row.playerData.bestWave > 20) row = await draw("diamond");
-  // Choose a banner containing a missing role; acquisition remains independent random draws.
-  const wants = [[7, "money_basic", "soldier", 2], [12, "money_mid", "sharpshooter1", 1],
-    [16, "money_mid", "gunner", 2], [23, "money_mid", "lightning", 1], [30, "money_mid", "sharpshooter2", 1], [34, "money_high", "artillery", 1], [36, "money_high", "crusher", 1],
-    [45, "money_high", "breacher", 1], [55, "money_high", "executioner", 1]];
-  let pool = wave < 10 ? "money_basic" : wave < 36 ? "money_mid" : "money_high";
-  for (const [after, banner, type, count] of wants) {
-    const owned = (row.towerInventory[type] || 0) + (row.towerInventory[type + "_evo1"] || 0) + row.placedTowers.filter(t => t.type.replace(/_evo1$/, "") === type).length;
-    if (wave < after || owned >= count) continue;
-    if (GACHA_POOLS[banner].towers.includes(type)) pool = banner;
-    break;
-  }
-  const price = GACHA_POOLS[pool].cost;
-  const bundleCost = poolRollCost(GACHA_POOLS[pool], 10);
-  const draws = wave === 1 ? 4 : 1;
-  // Use a bundle only after the board is filled and sufficient upgrade funds remain.
-  if (row.placedTowers.length === 10 && row.money >= bundleCost + price * 2 && wave >= 10) {
-    row = await draw(pool, 10);
-  } else {
-    for (let n = 0; n < draws && row.money >= price; n++) row = await draw(pool);
+  const crafted = [];
+  for (const type of Object.keys(BLUEPRINTS).sort((a,b) => rosterScore(b) - rosterScore(a))) {
+    const r = BLUEPRINTS[type];
+    const cap = EVOLVE_TREE[type] ? 4 * EVOLVE_TREE[type].need : 4;
+    const owned = () => (row.towerInventory[type] || 0) + row.placedTowers.filter(t => t.type === type).length;
+    while (owned() < cap && row.diamonds >= r.diamonds && row.playerData.blueprints[type] >= r.sheets) {
+      row = (await api.craftTower(type)).state;
+      crafted.push(type);
+    }
   }
   for (const t of row.placedTowers) {
-    if (row.towerInventory[t.type] >= EVOLVE_TREE[t.type]?.need - 1) row = (await api.evolve(t.type, t.slotIndex)).state;
+    if (row.placedTowers.length >= 7 && row.towerInventory[t.type] >= EVOLVE_TREE[t.type]?.need - 1) row = (await api.evolve(t.type, t.slotIndex)).state;
   }
   const slots = [2, 1, 3, 6, 8, 0, 4, 7, 5, 9];
   for (const type of Object.keys(row.towerInventory).sort((a,b) => rosterScore(b) - rosterScore(a))) {
@@ -110,15 +71,21 @@ async function plan(row) {
       row = (await api.placeTower(type, slot)).state;
     }
   }
-  // Keep a reserve for the next banner. Give affordable upgrades to the strongest roles first.
-  const reserve = wave < 9 || wave >= 70 ? 0 : price;
+  // Give affordable upgrades to the strongest owned roles first.
   for (const t of [...row.placedTowers].sort((a,b) => rosterScore(b.type) - rosterScore(a.type))) {
     const max = TOWER_TYPES[t.type].maxLevel || 15;
-    for (let level = t.level; level < max && row.money - reserve >= upgradePrice(t.type, level); level++) {
+    for (let level = t.level; level < max && row.money >= upgradePrice(t.type, level); level++) {
       row = (await api.upgradeTower(t.slotIndex)).state;
     }
     if (["crusher", "prism_cannon"].includes(t.type)) await api.setTowerTarget(t.slotIndex, "targetMode", "maxHpHigh");
     if (TOWER_TYPES[t.type].executeBonus) await api.setTowerTarget(t.slotIndex, "targetMode", "bossFirst");
+  }
+  const deployed = [...new Set(row.placedTowers.map(t => t.type.replace(/_evo1$/, "")))];
+  for (const type of deployed) {
+    const rank = row.playerData.towerResearch[type] || 0;
+    if (rank < researchLimit(row.playerData.bestWave) && row.money >= researchCost(rank) + 12000) {
+      row = (await api.researchTower(type)).state;
+    }
   }
   const preferred = ["plating", "payload", "loader", "hunter", "optics"];
   for (const offer of row.playerData.modules.offers) {
@@ -138,46 +105,46 @@ async function plan(row) {
   }
   applyFullGameData(await api.getState());
   // Ranged enemies stop short of the front line. Put ground-capable guns where they can reach.
-  if (wave >= 30) {
+  if (formation === "guided" && wave >= 30) {
     const front = state.towers.filter(t => t.targetType === "both" || t.targetType === "ground")
       .sort((a,b) => (b.damage / b.cooldownMax * b.range) - (a.damage / a.cooldownMax * a.range)).slice(0, 3);
     for (const [i, slot] of [2, 1, 3].entries()) {
       if (front[i] && front[i].slot.index !== slot) await moveTower(front[i].slot.index, slot);
     }
   }
+  // Ranged flyers stop beyond the reach of back-row Flak. Keep a long-range
+  // sky specialist on the front line alongside the two leading ground guns.
+  if (formation === "guided" && wave >= 45) {
+    const sniper = state.towers.filter(t => t.targetType === "air" && t.range >= 225).sort((a,b) => b.damage - a.damage)[0];
+    if (sniper && sniper.slot.index !== 3) await moveTower(sniper.slot.index, 3);
+  }
   // Put recovery support behind the central firing positions. These are normal
   // between-wave moves, preserving paid levels rather than creating new copies.
-  const healers = state.towers.filter(t => t.isHealer);
+  const healers = formation === "guided" ? state.towers.filter(t => t.isHealer) : [];
   for (const [i, slot] of [6, 8].entries()) {
     if (healers[i] && healers[i].slot.index !== slot) await moveTower(healers[i].slot.index, slot);
   }
-  return preparationDraws;
+  return crafted;
 }
 
 console.log("seed,wave,attempt,status,seconds,tower_deaths,gold,diamonds,placed,healer_grants,roster");
 const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-  "diamond-healer-only": { type: "boolean", default: false },
-  output: { type: "string" },
+  output: { type: "string" }, formation: { type: "string", default: "guided" },
 } });
 if (positionals.length > 4) throw new Error("Expected at most four positional arguments");
 const [firstSeed, seedCount, lastWave, maxAttempts] = [1, 8, 35, 3].map((fallback, index) => Number(positionals[index] ?? fallback));
 if (![firstSeed, seedCount, lastWave, maxAttempts].every(value => Number.isSafeInteger(value) && value > 0)) {
   throw new Error("Seed, count, wave and attempt arguments must be positive integers");
 }
-const diamondHealerOnly = values["diamond-healer-only"];
-const outputPath = values.output || new URL(diamondHealerOnly
-  ? "./coin_bundle_relay_healer_stress_results.json"
-  : "./coin_bundle_relay_campaign_results.json", import.meta.url);
+const formation = values.formation;
+if (!["guided","fixed"].includes(formation)) throw new Error("Choose guided or fixed formation");
+const outputPath = values.output || "blueprint-campaign-results.json";
 const originalRandom = Math.random;
 const report = {
-  kind: "continuous_fresh_account_S2_campaign", firstSeed, seedCount, lastWave, maxAttempts,
-  gachaRulesVersion: 1,
-  diamondScenario: diamondHealerOnly ? "healer_only_stress" : "seeded_independent_draws",
-  diamondOverride: diamondHealerOnly ? "Each diamond ticket uses the midpoint of Healer's currently unlocked interval after consuming the seeded ticket. Gold and combat use the original generator." : null,
+  kind: "continuous_blueprint_campaign", formation, firstSeed, seedCount, lastWave, maxAttempts,
   simulationStepSeconds: 1/60, observationCutoffSeconds: 300,
-  rules: "Actual production S2, all-down loss, fixed-step combat; 300s is censored. Full repair in preparation after each outcome, as in the client.",
-  economy: "Fresh 3 Normal copies and 100 gold; actual API random draws/evolutions/upgrades/modules, finite first-clear gems, free Healers after15/35. Every gacha draw is independent, with no exchanges, direct recruits or first-result swaps. No achievements, daily rewards, external gifts, unowned towers or free levels.",
-  policy: "Four basic draws on wave1, then choose banners by missing roles; buy ten coin draws when a full board and reserve allow, otherwise one; no direct recruits; keep at most2 air specialists and2 healers; spend available surplus on stronger owned roles; retain kill gold on a real defeat and retry the same wave up to the configured count.",
+  economy: "Fresh account. Actual combat, local API, craft prices, evolution, upgrades, drops, first clears and module offers.",
+  policy: "Craft affordable owned designs in role order. Prioritize upgrades, take no optional daily or achievement rewards.",
   accounts: [], rows: [],
 };
 try {
@@ -196,7 +163,8 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
     applyFullGameData(row);
     resetWave();
     const beforePlan = { gold: row.money, diamonds: row.diamonds };
-    const gachaDraws = await plan(row);
+    const priorResearch = row.playerData.towerResearch;
+    const crafts = await plan(row);
     const planned = await api.getState();
     const wave = row.wave;
     await api.startWave();
@@ -208,7 +176,7 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
       row = completed.state;
     } else {
       for (const [group, kills] of result.kills) {
-        for (let i = 0; i < kills; i++) await api.killZombie(group);
+        for (let i = 0; i < kills; i++) await api.killZombie(group, i);
       }
       // A measurement cutoff cannot invent an in-game defeat or pay clear rewards.
       if (result.status === "censored") {
@@ -220,10 +188,12 @@ for (let seed = firstSeed; seed < firstSeed + seedCount; seed++) {
     elapsedCombatSeconds += duration;
     const record = { seed, wave, attempt, status: result.status, duration, elapsedCombatSeconds,
       towerDeaths: result.towerDeaths, healerGrants,
-      gachaDraws,
+      crafts,
       beforePlan, afterPlan: { gold: planned.money, diamonds: planned.diamonds },
       afterFight: { gold: row.money, diamonds: row.diamonds },
       netPrepGoldSpent: beforePlan.gold - planned.money,
+      researchSpend: Object.entries(planned.playerData.towerResearch).reduce((sum,[type,rank]) => sum +
+        (rank > (priorResearch[type] || 0) ? researchCost(rank-1) : 0),0),
       roster: planned.placedTowers, inventory: planned.towerInventory,
       healerSupplyClaims: row.playerData.healerSupplyClaims,
       bossAt60: result.atDeadline?.bossFraction ?? null,

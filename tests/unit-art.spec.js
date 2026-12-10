@@ -215,7 +215,7 @@ test("kill rewards use the coin wallet art, and target choices have distinct sym
     const random = Math.random;
     try { Math.random = () => .96; resolveZombieDeaths(); }
     finally { Math.random = random; }
-    await Promise.resolve();
+    await (await import("/scr/systems/api.js")).api.getState();
     const popup = document.querySelector(".field-pickup-values");
     const appearance = i => [getComputedStyle(i).backgroundImage, getComputedStyle(i).backgroundPositionX];
     return {
@@ -269,12 +269,9 @@ test("unaffordable upgrades and rewards retain the currency colours shown in the
   await expect(page.locator("#popupUpgradeBtn .currency-amount")).toHaveCount(0);
   await page.locator("#popupCloseBtn").click();
   await page.locator("#battleView [data-action=base]").click();
-  await page.locator("#gachaBtn").click();
-  await page.locator('[data-select-pool="diamond"]').click();
-  for (const [index, type] of ["credit", "crystals"].entries()) {
-    await verifyAmounts(page.locator("#gachaContainer"), type, colours[index]);
-  }
-  await page.locator("#closeGachaBtn").click();
+  await page.locator("#workshopBtn").click();
+  await verifyAmounts(page.locator(".forge-wallet"), "crystals", colours[1]);
+  await page.locator("#closeWorkshop").click();
   await page.locator("#baseView [data-action=daily]").click();
   for (const [index, type] of ["credit", "crystals"].entries()) {
     await verifyAmounts(page.locator("#dailyRewardGrid"), type, colours[index]);

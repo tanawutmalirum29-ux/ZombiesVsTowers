@@ -101,8 +101,7 @@ export async function createProductionLab() {
         ticks++;
         while (spawned < queue.length && queue[spawned].at <= ticks / 60 + 1e-9) {
           const event = queue[spawned], g = event.enemy;
-          const reward = n.scaling.calcRewardByWave(wave, !!g.isBoss);
-          state.zombies.push(new n.zombie.Zombie(g.type, g.hp, g.speed, g.damage, reward, !!g.isBoss,
+          state.zombies.push(new n.zombie.Zombie(g.type, g.hp, g.speed, g.damage, 0, !!g.isBoss,
             g.attackMode || "melee", g.armor || 0, event.groupIndex, g.regenPercent || 0, g.key));
           spawned++; state.zombiesPendingSpawn--;
         }

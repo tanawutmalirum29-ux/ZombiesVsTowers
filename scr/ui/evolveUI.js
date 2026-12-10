@@ -87,8 +87,8 @@ export function openEvolvePage() {
     const deployed = state.towers.filter(tower => tower.type === type).sort((a, b) => b.level - a.level);
     const sources = deployed.map(t => ({ value: t.slot.index, text: `ช่อง ${t.slot.index + 1} · Lv.${t.level}` }));
     sources.push({ value: "inventory", text: "ป้อมจากคลัง · Lv.1" });
-    const beforeTier = getRarityTier(before.rarity);
-    const afterTier = getRarityTier(after.rarity);
+    const beforeTier = getRarityTier(type);
+    const afterTier = getRarityTier(data.next);
 
     const card = document.createElement("div");
     card.className = "evolve-card";
@@ -139,7 +139,9 @@ export function openEvolvePage() {
       const result = await evolveTower(type, selectedSource() === "inventory" ? null : Number(selectedSource()));
       if (result.ok) {
         showToast(`อีโวเป็น${towerName(result.next)}สำเร็จ`, afterTier.color, null, "rank");
-        openEvolvePage();
+        // The save can finish after the user dismisses the dialog.
+        // Refresh an open dialog, but do not reopen a dismissed one.
+        if (page.style.display !== "none") openEvolvePage();
       } else {
         showToast(result.message, "#ff3b45");
         btn.disabled = false;

@@ -124,15 +124,7 @@ export const ENEMY_BASE = {
   },
 };
 
-// เงินรางวัลต่อการฆ่า 1 ตัว ไต่ขึ้นแบบเข้าใกล้เพดาน (asymptotic) ไม่ใช่ exponential ไม่มีเพดาน
-// เพราะจำนวนเงินที่ต้องมีสูงสุดคือค่าป้อมแพงสุด (~9,500) ถ้ารางวัลโตไม่หยุดตัวเลขจะพังความหมายเร็วมาก
-// reward(wave) = rewardMax - (rewardMax - baseReward) * e^(-sharpness * wave)
 export const REWARD_CONFIG = {
-  baseReward: 6,
-  rewardMax: 50,
-  sharpness: 0.012,
-  rewardVariance: 0.25, // ±25% ต่อตัว กันรู้สึกจำเจ
-  bossMultiplier: 3,
   expRatio: 0.35,
   milestoneDiamonds: 4,
   bossDiamonds: 20,

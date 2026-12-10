@@ -18,7 +18,7 @@ let claimingId = null; // กันกดเคลมซ้ำระหว่า
 const TYPE_ICON = {
   kill: "skull",
   wave: "rank",
-  gacha: "gift",
+  craft: "turret",
   money: "coin",
   boss: "heavy",
 };

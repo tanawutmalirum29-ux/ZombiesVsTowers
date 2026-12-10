@@ -12,6 +12,6 @@ export function flushPlayTime() {
   const seconds = field.unrecordedPlayTime;
   if (seconds <= 0) return;
   field.unrecordedPlayTime = 0;
-  // The local API writes synchronously, including on pagehide.
+  // Queue the final delta with other writes, including wave settlement.
   api.heartbeat(seconds).catch(() => { field.unrecordedPlayTime += seconds; });
 }

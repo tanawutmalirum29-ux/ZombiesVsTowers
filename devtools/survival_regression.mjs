@@ -14,10 +14,10 @@ const teams = {
 const lab = await createProductionLab();
 const rows = [];
 for (const [name, team] of Object.entries(teams)) {
-  for (const wave of [140, 300]) {
+  for (const wave of [140, 300, 1010]) {
     for (const seed of [401, 402]) {
       const result = lab.simulate(team, wave, { seed: wave * 10000 + seed, envelope: true, maxTime: 600 });
-      assert.equal(result.status, wave === 140 ? "clear" : "all_down", `${name} wave${wave} seed${seed}`);
+      assert.equal(result.status, "clear", `${name} wave${wave} seed${seed}`);
       assert.ok(result.towers.every(t => t.assistUsed <= .5 + 1e-12), "per-collapse assistance budget");
       rows.push({ name, wave, seed, status: result.status, time: result.time, deaths: result.deaths, minActive: result.minActive });
     }

@@ -14,7 +14,7 @@ const {applyFullGameData}=await import("../scr/systems/saveSystem.js");
 const {resetWave}=await import("../scr/systems/waveController.js");
 setVFXEnabled(false);
 const out={kind:"affordable_one_tower_first_level",seeds:16,
-  notes:"Fresh campaign starter3Normal+100gold. Normal path uses an owned starter; Soldier path attempts up to four independent basic rolls using the initial100gold; if no Soldier is drawn the seed is reported unavailable. Each arena starts with its actual100gold, used only for affordable upgrades. Actual API challenge enemy groups, canonical strict all-down combat, 180s censoring horizon; no equipment or gifts.",rows:[]};
+  notes:"Fresh campaign starter3Normal+100gold. Normal path uses an owned starter; Soldier path plays the seven opening campaign waves with the three starters until the armor supply arrives. Each arena starts with its actual100gold, used only for affordable upgrades. Actual API challenge enemy groups, canonical strict all-down combat, 180s censoring horizon; no equipment or gifts.",rows:[]};
 const random=Math.random;
 try{
   for(const type of ["normal","soldier"])for(let seed=1;seed<=16;seed++){
@@ -22,7 +22,15 @@ try{
     storage.clear();storage.set("tvz_ach_notified",JSON.stringify(ACHIEVEMENTS.map(a=>a.id)));
     resetState();let campaign=await api.getState({restartWave:true});
     if(type==="soldier"){
-      while(!campaign.towerInventory.soldier && campaign.money>=25) campaign=(await api.rollGacha("money_basic",1)).state;
+      for (const slot of [1,2,3]) campaign = (await api.placeTower("normal",slot)).state;
+      while (!campaign.towerInventory.soldier && campaign.wave < 8) {
+        applyFullGameData(campaign);
+        resetWave();
+        const issued = await api.startWave();
+        const battle = simulateField(issued.wave,{enemies:issued.enemies,maxTime:180});
+        if (!battle.cleared) { await api.failWave(); break; }
+        campaign = (await api.completeWave()).state;
+      }
       if(!campaign.towerInventory.soldier){
         out.rows.push({type,seed,campaignGold:campaign.money,status:"unavailable"});
         continue;
@@ -44,7 +52,7 @@ try{
     await api.exitChallenge();
   }
 }finally{Math.random=random;}
-fs.writeFileSync(new URL("./coin_bundle_one_tower_results.json",import.meta.url),JSON.stringify(out,null,2));
+fs.writeFileSync(new URL("./blueprint_one_tower_results.json",import.meta.url),JSON.stringify(out,null,2));
 for(const type of ["normal","soldier"]){
   const all=out.rows.filter(r=>r.type===type);
   const rows=all.filter(r=>r.status!=="unavailable");
