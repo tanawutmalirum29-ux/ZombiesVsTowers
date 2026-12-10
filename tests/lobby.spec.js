@@ -236,7 +236,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   const bank = await page.evaluate(async () => {
     const { getChallengeDefinition } = await import("/scr/data/challenges.js");
     const row = JSON.parse(localStorage.getItem("tvz_local_player"));
-    let money = 100, diamonds = 0;
+    let money = 100, diamonds = 3;
     for (let n = 1; n <= 12; n++) {
       const definition = getChallengeDefinition("speedrun", n);
       money += definition.rewardMoney;
@@ -248,7 +248,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   const summary = chooser.locator(".mission-result");
   await expect(summary).toContainText("ผ่านรอบนี้ 12 เลเวล");
   await expect(summary.locator(".credit .currency-value")).toHaveText((bank.expected[0] - 100).toLocaleString("en-US"));
-  await expect(summary.locator(".crystals .currency-value")).toHaveText(String(bank.expected[1]));
+  await expect(summary.locator(".crystals .currency-value")).toHaveText(String(bank.expected[1] - 3));
   await page.reload();
   await page.locator("#openChallengeBtn").click();
   await expect(chooser.locator(".mission-record").last()).toContainText("เลเวล 12");

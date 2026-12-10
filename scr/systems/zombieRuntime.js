@@ -19,7 +19,7 @@ async function creditRealKill(z) {
   const run = field.waveRunId;
   let result;
   try {
-    result = await api.killZombie(z.groupIndex);
+    result = await api.killZombie(z.groupIndex, z.rewardOrdinal, z.encounterId);
   } catch (err) {
     console.error("[kill] ขอเครดิตเงินไม่สำเร็จ:", err.message);
     // ไม่ต้องกังวลว่าเงินจะหาย — /wave/complete จะเก็บตกให้ตอนจบเวฟ (ดูหมายเหตุใน backend/routes/wave.js)
@@ -32,6 +32,7 @@ async function creditRealKill(z) {
   state.diamonds = result.state.diamonds;
   state.confirmedDiamonds = result.state.diamonds;
   if (!state.challengeSession) {
+    playerData.blueprints = result.state.playerData.blueprints;
     playerData.level = result.state.playerData.level;
     playerData.exp = result.state.playerData.exp;
     playerData.totalMoneyEarned = result.state.playerData.totalMoneyEarned;
@@ -40,7 +41,7 @@ async function creditRealKill(z) {
     savePlayerData();
   }
 
-  showFieldLoot(z.x, z.y, result.rewardMoney, result.rewardDiamonds);
+  showFieldLoot(z.x, z.y, result.rewardMoney, result.rewardDiamonds, result.blueprint);
   if (result.rewardExp) spawnDamage(z.x, z.y - (result.rewardDiamonds ? 43 : 22), `+${result.rewardExp} EXP`, "exp");
 
   updateUI();

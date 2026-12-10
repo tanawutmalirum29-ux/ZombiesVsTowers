@@ -59,9 +59,9 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
   });
   const initial = await expectBoardFits(page);
   const practice = page.locator("#practiceWaveBtn");
-  await expect(practice).toHaveText("ฝึกเวฟ 90");
-  await expect(practice).toHaveAccessibleName("ฝึกเวฟ 90 เพื่อเก็บเสบียง");
-  for (const selector of ["#practiceWaveBtn", ".field-actions [data-action=gacha]"]) {
+  await expect(practice).toHaveText("เลือกด่านฟาร์ม");
+  await expect(practice).toHaveAccessibleName("เลือกด่านที่เคยผ่านเพื่อฟาร์มพิมพ์เขียว");
+  for (const selector of ["#practiceWaveBtn", ".field-actions [data-action=workshop]"]) {
     const box = await page.locator(selector).boundingBox();
     expect(box.height).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeLessThanOrEqual(52);
@@ -110,44 +110,23 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
   await expect(page.locator("#popupCloseBtn")).toBeInViewport({ ratio: 0.99 });
 });
 
-test("supply details scroll inside the dialog while the close button stays reachable after rotation", async ({ page }) => {
-  // Five rotations and nested dialogs need the full slow-test budget on WebKit.
+test("blueprint artwork and details stay readable across rotations", async ({page}) => {
   test.slow();
-  await page.locator("#gachaBtn").click();
-  for (const [width, height] of [[1180, 682], [820, 1024], [390, 844], [320, 568], [568, 320]]) {
-    await page.setViewportSize({ width, height });
-    await page.locator("[data-select-pool=money_mid]").click();
-    await expect(page.locator(".depot-recruits, .depot-rules, [data-recruit]")).toHaveCount(0);
-    const head = page.locator(".depot-head");
-    const headBefore = await head.boundingBox();
-    const body = page.locator(".depot-body");
-    await expect(body).toHaveCSS("overflow-y", /auto|scroll/);
-    const lastRoll = page.locator('[data-pool=money_mid][data-amount="10"]');
-    await lastRoll.scrollIntoViewIfNeeded();
-    await expect(lastRoll).toBeInViewport({ ratio: 0.99 });
-    await expect(page.locator("#closeGachaBtn")).toBeInViewport({ ratio: 0.99 });
-    expect((await head.boundingBox()).y).toBeCloseTo(headBefore.y, 1);
-    expect(await page.locator("#gachaContainer").evaluate(el => el.scrollTop)).toBe(0);
-    const scrolling = await body.evaluate(el => ({
-      horizontal: el.scrollWidth - el.clientWidth,
-      maximum: el.scrollHeight - el.clientHeight, current: el.scrollTop,
-    }));
-    expect(scrolling.horizontal).toBeLessThanOrEqual(1);
-    if (scrolling.maximum > 5) expect(scrolling.current).toBeGreaterThan(0);
-    await expectPageFits(page, { width, height });
-
-    await page.locator("[data-select-pool=diamond]").click();
-    await page.locator(".gacha-info-btn").click();
-    await page.locator(".gacha-info-card").last().scrollIntoViewIfNeeded();
-    await expect(page.locator("#gachaInfoCloseBtn")).toBeInViewport({ ratio: 0.99 });
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#closeGachaBtn")).toBeInViewport({ ratio: 0.99 });
-    await expectPageFits(page, { width, height });
+  await page.locator("#workshopBtn").click();
+  await expect(page.locator(".forge-card")).toHaveCount(24);
+  for (const [width,height] of [[1180,682],[820,1024],[390,844],[320,568],[568,320]]) {
+    await page.setViewportSize({width,height});
+    const last=page.locator(".forge-inspect").last();
+    await last.scrollIntoViewIfNeeded();
+    await expect(page.locator("#closeWorkshop")).toBeInViewport({ratio:.98});
+    await last.click();
+    await expect(page.locator(".print-plate")).toBeVisible();
+    await expect.poll(() => page.locator(".print-plate").evaluate(img => img.complete && img.naturalWidth === 512)).toBe(true);
+    await page.locator("#closeBlueprintDetail").click();
+    await expectPageFits(page,{width,height});
   }
-  await page.locator("#closeGachaBtn").click();
-  await expect(page.locator("#gachaPage")).toBeHidden();
+  await page.locator("#closeWorkshop").click();
 });
-
 
 test("phone board and loot layer never move when tapping map towers or cycling planning, combat and reward briefings", async ({ page }) => {
   test.slow();

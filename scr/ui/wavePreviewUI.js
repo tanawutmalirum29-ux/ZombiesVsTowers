@@ -1,3 +1,10 @@
+import { blueprintDrops, blueprintArt } from "../data/blueprints.js";
+import { blueprintPickup } from "./blueprintPickup.js";
+import { towerName } from "./towerLabels.js";
+import { coinReward } from "../systems/lootEconomy.js";
+import { waveRoster, previewRoster } from "../systems/waveGenerator.js";
+import { practiceWave } from "../data/waveConfig.js";
+import { CHALLENGES } from "../data/challenges.js";
 import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
 // scr/ui/wavePreviewUI.js
 // Preparation intel uses the issued roster generator on first entry, reload,
@@ -50,6 +57,9 @@ function openWaveEnemyDetails(group, wave, challenge) {
     ["cooldown", "คูลดาวน์โจมตี", attack.cooldown, " วิ"],
     ["count", "จำนวนในด่าน", group.count, " ตัว"],
   ];
+  const multiplier = challenge ? CHALLENGES[challenge].rewardMultiplier : (playerData.prestigeBonus?.moneyMultiplier || 1);
+  const range = [0,1].map(ticket => coinReward(group, wave, multiplier, ticket, Boolean(challenge)));
+  const drops = challenge ? [] : blueprintDrops(group.key, wave);
   dialog.body.innerHTML = `
     <div class="wave-enemy-identity">
       <canvas width="112" height="112" aria-hidden="true"></canvas>
@@ -60,7 +70,9 @@ function openWaveEnemyDetails(group, wave, challenge) {
     </div>
     <dl class="wave-enemy-stats">${stats.map(([key, label, value, unit]) => `
       <div><dt>${label}</dt><dd data-enemy-stat="${key}">${statNumber(value)}${Number.isFinite(value) ? unit : ""}</dd></div>`).join("")}</dl>
-    <small class="wave-enemy-note">ค่าต่อศัตรู 1 ตัวในด่านนี้ ก่อนคริติคอลและผลของป้อม · คูลดาวน์เป็นค่าที่ตั้งไว้ ระยะเวลาท่าโจมตีอาจนานกว่า</small>`;
+    <small class="wave-enemy-note">ค่าต่อศัตรู 1 ตัวในด่านนี้ ก่อนคริติคอลและผลของป้อม · คูลดาวน์เป็นค่าที่ตั้งไว้ ระยะเวลาท่าโจมตีอาจนานกว่า</small>
+    <h3>รางวัลต่อตัว</h3><span>${icon("coin")} ${range.join("–")} ${challenge ? "เหรียญท้าทาย" : "เหรียญ"}</span>
+    ${drops.length ? `<ul class="print-sources">${drops.map(d=>`<li><span><img src="${blueprintArt(d.type)}" alt="" width="26" height="26">${towerName(d.type)}</span><b>${d.percent}%</b></li>`).join("")}</ul><small>ดรอปได้สูงสุด 1 แผ่นต่อตัว</small>` : ""}`;
   animateZombiePreview(dialog.body.querySelector("canvas"), playerData.zombieSkin.equipped[group.key], group.key);
 }
 
@@ -146,13 +158,8 @@ export function renderWavePreview(preview) {
   listEl.replaceChildren(...roster.map(group => buildItem(group, wave, challenge)));
 }
 
-export function showWaveRewards(summary) {
-  const { wave, loot, bonus, challengeClear, moduleParts, firstClearGold } = summary;
-  state.lastWaveRewards = summary;
-  if (!rewardsEl) return;
-  rewardsEl.hidden = false;
-  rewardsEl.classList.add("wave-reward-gains");
-  rewardsEl.dataset.rewardWave = String(wave);
+function waveGainMarkup(summary) {
+  const { loot, bonus, challengeClear, moduleParts, firstClearGold } = summary;
   const challenge = Boolean(challengeClear);
   // First-clear rewards share campaign currency with combat loot. Preserve
   // distinct challenge and campaign currencies when a reward is banked at base.
@@ -163,12 +170,23 @@ export function showWaveRewards(summary) {
   if (money > 0) gains.push(currencyAmount("money", money, false, challenge));
   if (exp > 0) gains.push(`<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`);
   if (diamonds > 0) gains.push(currencyAmount("diamond", diamonds, false, challenge));
+  for (const [type, count] of Object.entries(loot.blueprints || {})) gains.push(blueprintPickup(type, count));
+  for (const type of summary.supplies || []) gains.push(`<span>${icon("turret")} ${towerName(type)} +1</span>`);
   if (challenge) gains.push(rewardAmounts(challengeClear.rewardMoney, challengeClear.rewardDiamonds));
   if (moduleParts) {
     const partsArt = new URL("../../assets/art/modules/parts.webp", import.meta.url);
     gains.push(`<span class="wave-parts" aria-label="ชิ้นส่วน +${Number(moduleParts)}"><img src="${partsArt}" alt="" width="20" height="20">+${Number(moduleParts).toLocaleString("en-US")}</span>`);
   }
-  rewardsEl.innerHTML = gains.join("");
+  return gains.join("");
+}
+
+export function showWaveRewards(summary) {
+  state.lastWaveRewards = summary;
+  if (!rewardsEl) return;
+  rewardsEl.hidden = false;
+  rewardsEl.classList.add("wave-reward-gains");
+  rewardsEl.dataset.rewardWave = String(summary.wave);
+  rewardsEl.innerHTML = waveGainMarkup(summary);
 }
 
 export function showWaveDefeat(summary) {
@@ -181,7 +199,9 @@ export function showWaveDefeat(summary) {
   const bossHealth = boss == null ? "" : ` · บอสเหลือ ${Math.max(0, Math.ceil(boss.hp)).toLocaleString("en-US")} HP (${Math.max(0, Math.ceil(100 * boss.hp / boss.maxHp))}%)`;
   const tip = rangedLeft ? "ลองใช้ป้อมถึกรับหน้าและฮีลช่วยฟื้น" : "จัดทีมแล้วลองเวฟเดิมอีกครั้ง";
   const outcome = reason === "retreated" ? "ถอนกำลังจากเวฟ" : reason === "timeout" ? "หมดเวลาภารกิจ" : "ป้อมแตกครบ · แพ้เวฟ";
+  const saved = summary.loot ? waveGainMarkup(summary) : "";
   rewardsEl.textContent = `${outcome} ${wave} · ป้อมพัง ${deaths} ครั้ง${bossHealth} · ${tip}`;
+  if (saved) rewardsEl.insertAdjacentHTML("beforeend", `<span class="banked-loot">เก็บได้ ${saved}</span>`);
 }
 
 export function showWavePreview() {
@@ -212,4 +232,36 @@ export function hideWavePreview(keepRewards = false) {
   panelEl.style.display = "none";
   panelEl.dataset.autoplay = "false";
   panelEl.closest("#battleView")?.classList.remove("auto-preparing");
+}
+
+export function openPracticePicker(start) {
+  const max = playerData.bestWave - 1;
+  if (max < 1 || state.challengeSession) return;
+  const dialog = openMenuDialog("practicePicker", "เลือกด่านฟาร์ม", "practice-picker");
+  if (!dialog) return;
+  dialog.body.innerHTML = `<div class="stage-controls"><label for="practiceStage">ด่านที่ผ่านแล้ว</label>
+    <button class="stage-step" data-step="-1" aria-label="ด่านก่อนหน้า">−</button><input id="practiceStage" type="number" inputmode="numeric" min="1" max="${max}" value="${practiceWave(playerData.bestWave)}">
+    <button class="stage-step" data-step="1" aria-label="ด่านถัดไป">+</button><small>/ ${max}</small></div>
+    <div class="practice-intel"></div><button class="primary-action" id="startPractice">เริ่มด่านฟาร์ม</button>`;
+  const input = dialog.body.querySelector("input"), intel = dialog.body.querySelector(".practice-intel"), go = dialog.body.querySelector("#startPractice");
+  let groups;
+  function preview() {
+    const wave = input.valueAsNumber;
+    go.disabled = !Number.isSafeInteger(wave) || wave < 1 || wave > max;
+    groups = go.disabled ? [] : previewRoster(waveRoster(wave));
+    if (go.disabled) { intel.textContent = `เลือกด่าน 1–${max}`; return; }
+    const types = new Set(groups.flatMap(g => blueprintDrops(g.key, wave).map(d => d.type)));
+    intel.innerHTML = `<h3>ศัตรูในด่าน ${wave}</h3><div class="preview-types">${groups.map((g,i)=>`<button data-enemy-index="${i}">${ENEMY_BASE[g.key].name} ×${g.count}</button>`).join("")}</div>
+      <h3>พิมพ์เขียวที่พบ</h3><div class="practice-prints">${[...types].map(t=>`<span><img width="26" height="26" src="${blueprintArt(t)}" alt=""> ${towerName(t)}</span>`).join("")}</div>
+      ${wave % 10 === 0 ? "<small>ผ่านบอสซ้ำได้รับ 2 เพชร และชิ้นส่วนโมดูล 2 ชิ้น</small>" : ""}`;
+  }
+  input.oninput = preview;
+  dialog.body.onclick = e => {
+    const btn = e.target.closest("button");
+    if (!btn) return;
+    if (btn.dataset.step) { input.value = Math.max(1, Math.min(max, (input.valueAsNumber || 1) + Number(btn.dataset.step))); preview(); }
+    if (btn.dataset.enemyIndex != null) openWaveEnemyDetails(groups[Number(btn.dataset.enemyIndex)], input.valueAsNumber, null);
+    if (btn === go && !go.disabled) { const wave = input.valueAsNumber; dialog.close(); start(wave); }
+  };
+  preview();
 }

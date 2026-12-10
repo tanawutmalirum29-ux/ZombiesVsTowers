@@ -67,7 +67,7 @@ export function renderTowerPopup() {
   if (!list.childElementCount) {
     const message = document.createElement("p");
     message.className = "empty-inventory";
-    message.textContent = state.challengeSession ? "วางป้อมจากคลังครบแล้ว" : "คลังป้อมว่าง เปิดคลังเสบียงเพื่อสุ่มกำลังเสริม";
+    message.textContent = state.challengeSession ? "วางป้อมจากคลังครบแล้ว" : "คลังป้อมว่าง สร้างป้อมจากพิมพ์เขียวในโรงสร้างป้อม";
     list.append(message);
   }
 }

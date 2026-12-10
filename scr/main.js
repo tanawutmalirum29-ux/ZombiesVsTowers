@@ -8,14 +8,14 @@ import { getMapTheme, loadBattlefield } from "./render/mapThemes.js";
 import { flushPlayTime } from "./core/playTime.js";
 import { initInputHandler } from "./ui/inputHandler.js";
 import { initHud, setFieldWalletMode, updateUI } from "./ui/hud.js";
-import { initWavePreviewUI, hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "./ui/wavePreviewUI.js";
+import { initWavePreviewUI, openPracticePicker, hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "./ui/wavePreviewUI.js";
 import { ensurePlayerDataShape, loadPlayerData, playerData, getBattleSpeed, setBattleSpeed } from "./systems/playerData.js";
 import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
 import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
 import { api } from "./systems/api.js";
 import { openBossRewards, openModuleWorkshop } from "./ui/moduleUI.js";
-import { initGachaUI, openGachaPage } from "./ui/gachaUI.js";
+import { openWorkshop } from "./ui/workshopUI.js";
 import { closeProfilePage, createProfilePage, openProfilePage, refreshProfileUI } from "./ui/profileUI.js";
 import { openEvolvePage } from "./ui/evolveUI.js";
 import { openDailyRewardPage } from "./ui/dailyRewardUI.js";
@@ -54,7 +54,6 @@ export async function init({ signal } = {}) {
   syncVolumes();
   createProfilePage();
   createSettingsPage();
-  initGachaUI();
   initHud();
   initWavePreviewUI();
   initInputHandler(canvas);
@@ -249,7 +248,7 @@ function initControls() {
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
     profile: openProfilePage,
     settings: openSettings,
-    gacha: openGachaPage,
+    workshop: openWorkshop,
     quests: openDailyQuestPage,
     evolve: openEvolvePage,
     modules: () => openModuleWorkshop(),
@@ -265,7 +264,7 @@ function initControls() {
   document.getElementById("towerPopupCloseBtn").onclick = closeTowerPopup;
   document.getElementById("targetQuickClear").onclick = () => { state.focusedZombie = null; updateUI(); };
   document.getElementById("practiceWaveBtn").onclick = () => {
-    if (state.planning && state.towers.length) spawnWave({ practice: true });
+    if (state.planning && state.towers.length) openPracticePicker(stage => spawnWave({ practice: true, practiceStage: stage }));
   };
   document.getElementById("retreatWaveBtn").onclick = () => requestFieldExit({ stay: true });
   document.getElementById("retryResultBtn").onclick = retryWaveResult;

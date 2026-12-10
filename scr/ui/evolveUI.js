@@ -87,8 +87,8 @@ export function openEvolvePage() {
     const deployed = state.towers.filter(tower => tower.type === type).sort((a, b) => b.level - a.level);
     const sources = deployed.map(t => ({ value: t.slot.index, text: `ช่อง ${t.slot.index + 1} · Lv.${t.level}` }));
     sources.push({ value: "inventory", text: "ป้อมจากคลัง · Lv.1" });
-    const beforeTier = getRarityTier(before.rarity);
-    const afterTier = getRarityTier(after.rarity);
+    const beforeTier = getRarityTier(type);
+    const afterTier = getRarityTier(data.next);
 
     const card = document.createElement("div");
     card.className = "evolve-card";

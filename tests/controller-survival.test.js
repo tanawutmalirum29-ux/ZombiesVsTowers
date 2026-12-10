@@ -176,7 +176,10 @@ for (const [kind, outcome, method] of [
     // Inventory actions remain available outside the frozen field. The primary
     // wave already ended, so the local API also permits its next preparation's
     // upgrades. Retrying must not reapply the older cached wallet/roster snapshot.
-    applyFullGameData((await api.rollGacha("money_basic", 1)).state);
+    const wallet = savedRow();
+    wallet.blueprints.normal = 12;
+    localStorage.setItem("tvz_local_player", JSON.stringify(wallet));
+    applyFullGameData((await api.craftTower("normal")).state);
     const changed = (await api.upgradeTower(0)).state;
     applyFullGameData(changed);
     const money = changed.money;

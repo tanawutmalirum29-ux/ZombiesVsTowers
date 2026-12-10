@@ -3,7 +3,8 @@ import { beforeEach, test } from "node:test";
 import { api } from "../scr/systems/api.js";
 import { state, buildSlotLayout } from "../scr/core/state.js";
 import { challengeLevelFor, getChallengeDefinition, generateChallengeWave } from "../scr/data/challenges.js";
-import { GACHA_POOLS, poolRollCost } from "../scr/data/gachaPools.js";
+import { BLUEPRINTS, blueprintDrops, rollBlueprint } from "../scr/data/blueprints.js";
+import { coinReward } from "../scr/systems/lootEconomy.js";
 import { TOWER_TYPES } from "../scr/data/towerTypes.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { getPlayerRank, getPlayerRankCatalog } from "../scr/data/playerRanks.js";
@@ -47,46 +48,34 @@ test("placing and upgrading a second tower preserves the first tower's live stat
   assert.equal((await api.getState()).towerInventory.normal, 1);
 });
 
-test("gacha debits once and rejects an unaffordable ten-roll without changing the save", async () => {
-  const draw = await api.rollGacha("money_basic", 1);
-  assert.equal(draw.results.length, 1);
-  assert.equal(draw.state.money, 100 - GACHA_POOLS.money_basic.cost);
-  assert.equal(Object.values(draw.state.towerInventory).reduce((a,b) => a+b), 4);
-  const before = saved.get("tvz_local_player");
-  await assert.rejects(api.rollGacha("money_basic", 10));
-  assert.equal(saved.get("tvz_local_player"), before);
+test("every recipe charges only its own prints and exact diamonds; copies can evolve", async () => {
+  for (const [type, r] of Object.entries(BLUEPRINTS)) {
+    seedRow({ balance_version: 3, best_wave: 151, money: 41, diamonds: r.diamonds * 2, blueprints: { [type]: r.sheets * 2 }, tower_inventory: {} });
+    const results = await Promise.all([api.craftTower(type), api.craftTower(type)]);
+    const after = results[1].state;
+    assert.deepEqual([after.money, after.diamonds, after.playerData.blueprints[type], after.towerInventory[type]], [41,0,0,2]);
+    const savedBefore = saved.get("tvz_local_player");
+    await assert.rejects(api.craftTower(type));
+    assert.equal(saved.get("tvz_local_player"), savedBefore);
+    if (type === "diamond_cannon") assert.equal((await api.evolve(type)).state.towerInventory.diamond_cannon_evo1, 1);
+  }
+  for (const fields of [{ diamonds: 0 }, { blueprints: { rapid: 1000 } }, { blueprints: { normal: -1 } }]) {
+    seedRow({ balance_version: 3, gacha_rules_version: 1, diamonds: 5, blueprints: { normal: 20 }, ...fields });
+    const original = saved.get("tvz_local_player");
+    await assert.rejects(api.craftTower("normal"));
+    assert.equal(saved.get("tvz_local_player"), original);
+  }
+  await assert.rejects(api.craftTower("normal_evo1"));
+  await assert.rejects(api.craftTower("__proto__"));
 });
 
-test("every coin ten-pull costs exactly nine singles; diamond ten-pulls stay full price", async t => {
-  const rng = t.mock.method(Math, "random", () => 0.5);
-  const prices = { money_basic: 225, money_mid: 2700, money_high: 23400, frontier: 18000, diamond: 400 };
-  for (const [key, cost] of Object.entries(prices)) {
-    const pool = GACHA_POOLS[key];
-    const wallet = pool.currency === "money" ? "money" : "diamonds";
-    assert.equal(poolRollCost(pool, 1), pool.cost);
-    assert.equal(poolRollCost(pool, 10), cost);
-    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000, [wallet]: cost - 1 });
-    const before = new Map(saved);
-    const calls = rng.mock.callCount();
-    await assert.rejects(api.rollGacha(key, 10), /ไม่พอ/);
-    assert.deepEqual(saved, before);
-    assert.equal(rng.mock.callCount(), calls);
-    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000, [wallet]: cost });
-    const batch = await api.rollGacha(key, 10);
-    assert.equal(batch.results.length, 10);
-    assert.equal(batch.state[wallet], 0);
-    assert.equal(rng.mock.callCount(), calls + 10);
-    assert.equal(batch.state[wallet === "money" ? "diamonds" : "money"], 100000);
-    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, money: 100000, diamonds: 100000 });
-    const singles = [];
-    let last;
-    for (let i = 0; i < 10; i++) {
-      last = await api.rollGacha(key, 1);
-      singles.push(...last.results);
-    }
-    assert.deepEqual(singles, batch.results);
-    assert.equal(last.state[wallet], 100000 - pool.cost * 10);
+test("retired draws reject every currency and bundle without touching a legacy wallet", async () => {
+  seedRow({ diamonds: 3000, money: 70000, tower_inventory: { normal_evo1: 1000 } });
+  const before = new Map(saved);
+  for (const pool of ["money_basic","money_mid","money_high","frontier","diamond"]) {
+    for (const count of [1,10]) await assert.rejects(api.rollGacha(pool, count));
   }
+  assert.deepEqual(saved, before);
 });
 
 test("a new player can equip every catalog cosmetic before playing a wave", async () => {
@@ -172,7 +161,7 @@ test("daily rewards, commander names and play time survive reloading", async () 
 test("restarting an interrupted wave keeps credited kills and clears unfinished spawns", async () => {
   await api.placeTower("normal", 0);
   await api.startWave();
-  const kill = await api.killZombie(0);
+  const kill = await api.killZombie(0, 0);
   const resume = await api.getState({ restartWave: true });
   assert.equal(resume.wave, 1);
   assert.equal(resume.money, kill.state.money);
@@ -457,7 +446,7 @@ test("boss rewards and the wave recap survive partial credits and pay the bonus 
   seedRow({ wave: 10, best_wave: 10, diamonds: 0 });
   await deployStarter();
   const { enemies } = await api.startWave();
-  const firstKill = await api.killZombie(0);
+  const firstKill = await api.killZombie(0, 0);
   const result = await api.completeWave();
   assert.equal(result.firstClearDiamonds, 20);
   assert.equal(result.waveLoot.diamonds, 0);
@@ -487,7 +476,7 @@ test("a defeat retries the same wave and retains credited loot", async () => {
     seedRow({ wave, best_wave: 30, challenge_session: { id: "one_tower", wavesCompleted: 1 } });
     await deployStarter();
     await api.startWave();
-    const kill = await api.killZombie(0);
+    const kill = await api.killZombie(0, 0);
     const defeat = await api.failWave();
     assert.equal(defeat.state.wave, wave);
     assert.equal(defeat.state.money, kill.state.money);
@@ -522,131 +511,64 @@ test("air supply checks both rosters, migrates once and can replace one full-boa
   assert.equal((await api.placeTower("rapid", 0)).state.playerData.airSupplySwap, false);
 });
 
-test("first and tenth gacha draws are independent, including stale first-result options", async t => {
-  const { poolChance } = await import("../scr/data/gachaPools.js");
-  const rng = t.mock.method(Math, "random", () => 0.35);
-  const pool = GACHA_POOLS.frontier;
-  const heavy = ["artillery", "seismic", "breacher"].reduce((sum, type) => sum + poolChance(pool, type), 0);
-  assert.ok(heavy > 42 && heavy < 43);
-  seedRow({ best_wave: 61, diamonds: 2000, money: 5200,
-    first_diamond_used: false, supply_points: { diamond: 999, money_high: 999 } });
-  const draw = await api.rollGacha("diamond", 10, { swapFirstHealer: true });
-  assert.deepEqual(draw.results, Array(10).fill("healer"));
-  assert.equal(draw.state.diamonds, 1600);
-  assert.deepEqual(draw.state.playerData.supplyPoints, {});
-  assert.deepEqual(draw.state.playerData.retiredGacha, {
-    supplyPoints: { diamond: 999, money_high: 999 }, firstDiamondUsed: false,
-  });
-  const again = await api.rollGacha("diamond", 1, { swapFirstHealer: true });
-  assert.deepEqual(again.results, ["healer"]);
-  assert.deepEqual(again.state.playerData.retiredGacha, draw.state.playerData.retiredGacha);
-  assert.deepEqual((await api.rollGacha("money_high", 1)).state.playerData.supplyPoints, {});
-  for (const firstUsed of [false, true]) {
-    seedRow({ best_wave: 61, diamonds: 40, first_diamond_used: firstUsed,
-      tower_inventory: { diamond_cannon_evo1: 1 } });
-    assert.deepEqual((await api.rollGacha("diamond", 1, { swapFirstHealer: true })).results, ["healer"]);
+test("every printed percentage occupies exactly its displayed interval at all source gates", async () => {
+  const { generateWave } = await import("../scr/systems/waveGenerator.js");
+  const types = Object.keys(TOWER_TYPES).filter(t => !t.includes("_evo"));
+  assert.deepEqual(Object.keys(BLUEPRINTS).sort(), types.sort());
+  for (const [type,r] of Object.entries(BLUEPRINTS)) for (const src of r.sources) {
+    assert.ok(generateWave(src.from).enemies.some(g => g.key === src.enemy), type);
+    assert.ok(!blueprintDrops(src.enemy, src.from-1).some(d => d.type === type));
   }
-  rng.mock.mockImplementation(() => 0.6);
-  seedRow({ money: 2000 });
-  assert.deepEqual((await api.rollGacha("frontier", 1)).results, ["artillery"]);
-});
-
-test("displayed pool probabilities select the same weighted intervals regardless of history", async t => {
-  const { availablePool, poolChance, poolWeight } = await import("../scr/data/gachaPools.js");
-  const rng = t.mock.method(Math, "random", () => 0);
-  for (const [key, bestWave] of [
-    ["money_basic", 1], ["money_mid", 1], ["money_high", 1], ["frontier", 1],
-    ["diamond", 21], ["diamond", 41], ["diamond", 61],
-  ]) {
-    const pool = availablePool(key, bestWave);
-    const total = pool.towers.reduce((sum, type) => sum + poolWeight(pool, type), 0);
-    assert.equal(Object.hasOwn(pool, "exchangeCost"), false);
-    let lower = 0;
-    for (const type of pool.towers) {
-      const weight = poolWeight(pool, type);
-      assert.ok(Math.abs(poolChance(pool, type) - 100 * weight / total) < 1e-12);
-      rng.mock.mockImplementation(() => (lower + weight / 2) / total);
-      for (const history of [{}, { supply_points: { [key]: 10000 }, first_diamond_used: true }]) {
-        seedRow({ best_wave: bestWave, money: 100000, diamonds: 100000, ...history });
-        const draw = await api.rollGacha(key, 10, { swapFirstHealer: true });
-        assert.deepEqual(draw.results, Array(10).fill(type), `${key}/${type}`);
-      }
-      lower += weight;
+  for (const wave of [1,5,8,12,30,70,95,150,1001]) for (const enemy of Object.keys(ENEMY_BASE)) {
+    const drops = blueprintDrops(enemy, wave), counts = {};
+    for (let i=0; i<100; i++) {
+      const type = rollBlueprint(drops, () => (i+.5)/100);
+      if (type) counts[type] = (counts[type] || 0) + 1;
     }
+    assert.deepEqual(counts, Object.fromEntries(drops.map(d=>[d.type,d.percent])));
   }
 });
 
-test("invalid gacha weights reject before random consumption, payment or inventory changes", async t => {
-  const { poolChance } = await import("../scr/data/gachaPools.js");
-  const original = GACHA_POOLS.diamond;
-  t.after(() => { GACHA_POOLS.diamond = original; });
-  const rng = t.mock.method(Math, "random", () => 0.25);
-  const invalidPools = [
-    { weights: Object.fromEntries(original.towers.map(type => [type, 0])) },
-    { weights: { ...original.weights, healer: -1 } },
-    { weights: { ...original.weights, healer: NaN } },
-    { weights: { ...original.weights, healer: Infinity } },
-    { weights: { ...original.weights, healer: Number.MAX_VALUE, diamond_cannon: Number.MAX_VALUE } },
-    { towers: [...original.towers, "unknown_tower"] },
-    { towers: [...original.towers, "healer"] },
-    { towers: [] },
-  ];
-  for (const invalid of invalidPools) {
-    GACHA_POOLS.diamond = { ...original, ...invalid };
-    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61,
-      money: 97733, diamonds: 1461, tower_inventory: { normal: 3, diamond_cannon: 2 } });
-    const before = new Map(saved);
-    assert.throws(() => poolChance(GACHA_POOLS.diamond, "diamond_cannon"), /ข้อมูลอัตราสุ่ม/);
-    for (const amount of [1, 10]) {
-      await assert.rejects(api.rollGacha("diamond", amount), /ข้อมูลอัตราสุ่ม/);
-      assert.deepEqual(saved, before);
-      assert.equal(rng.mock.callCount(), 0);
-    }
-  }
+test("credited enemy IDs survive restart, reject old attempts, and a clear pays each missing spawn exactly once", async t => {
+  t.mock.method(Math, "random", () => 0);
+  await deployStarter();
+  const a = await api.startWave();
+  const first = await api.killZombie(0,0,a.encounterId);
+  assert.equal(first.blueprint,"normal");
+  assert.equal((await api.killZombie(0,0,a.encounterId)).rewardMoney,0);
+  await api.getState({restartWave:true});
+  t.mock.method(Math, "random", () => .99);
+  const b = await api.startWave();
+  await assert.rejects(api.killZombie(0,1,a.encounterId));
+  await assert.rejects(api.completeWave(a.encounterId));
+  assert.equal((await api.killZombie(0,0,b.encounterId)).blueprint,null);
+  const clear = await api.completeWave(b.encounterId);
+  assert.equal(clear.waveLoot.blueprints.normal,3);
+  assert.equal(clear.state.playerData.blueprints.normal,3);
+  assert.equal(clear.state.totalZombiesKilled,3);
+  await assert.rejects(api.completeWave(b.encounterId));
 });
 
-test("valid zero gacha weights remain zero and never receive a random result", async t => {
-  const { availablePool, poolChance } = await import("../scr/data/gachaPools.js");
-  const original = GACHA_POOLS.diamond;
-  t.after(() => { GACHA_POOLS.diamond = original; });
-  GACHA_POOLS.diamond = { ...original,
-    weights: Object.fromEntries(original.towers.map(type => [type, type === "healer" ? 5 : 0])) };
-  const pool = availablePool("diamond", 61);
-  assert.equal(poolChance(pool, "healer"), 100);
-  for (const type of pool.towers.filter(type => type !== "healer")) assert.equal(poolChance(pool, type), 0);
-  const rng = t.mock.method(Math, "random", () => 0);
-  for (const ticket of [0, Number.EPSILON, 0.5, 1 - Number.EPSILON]) {
-    rng.mock.mockImplementation(() => ticket);
-    seedRow({ balance_version: 2, gacha_rules_version: 1, best_wave: 61, diamonds: 400 });
-    const draw = await api.rollGacha("diamond", 10);
-    assert.deepEqual(draw.results, Array(10).fill("healer"));
-    assert.equal(draw.state.diamonds, 0);
-  }
-});
-
-test("ten rolls consume the same random sequence and budget as ten separate rolls", async t => {
-  const tickets = [0.1, 0.5, 0.7, 0.9, 0.3, 0.64, 0.8, 0.99, 0.35, 0.5];
-  let index = 0;
-  t.mock.method(Math, "random", () => tickets[index++]);
-  const seed = { balance_version: 2, best_wave: 61, money: 321, diamonds: 800,
-    tower_inventory: { normal: 3 }, supply_points: { diamond: 8 }, first_diamond_used: false };
-  seedRow(seed);
-  const batch = await api.rollGacha("diamond", 10, { swapFirstHealer: true });
-  assert.equal(index, 10);
-  index = 0;
-  seedRow(seed);
-  const results = [];
-  let last;
-  for (let i = 0; i < 10; i++) {
-    last = await api.rollGacha("diamond", 1, { swapFirstHealer: true });
-    results.push(...last.results);
-  }
-  assert.equal(index, 10);
-  assert.deepEqual(results, batch.results);
-  assert.deepEqual(last.state.towerInventory, batch.state.towerInventory);
-  assert.equal(last.state.diamonds, batch.state.diamonds);
-  assert.equal(last.state.money, 321);
-  assert.deepEqual(last.state.playerData.retiredGacha, batch.state.playerData.retiredGacha);
+test("replay uses the selected cleared roster after prestige; arena kills cannot mint campaign prints", async t => {
+  t.mock.method(Math,"random",()=>.01);
+  seedRow({ balance_version:3, best_wave:101,run_best_wave:101,wave:101, diamonds:5,
+    blueprints:{normal:8}, tower_inventory:{normal:3}, claimed_first_clears:{10:true} });
+  await api.prestige();
+  await deployStarter();
+  await assert.rejects(api.startWave({practice:true,practiceStage:101}));
+  for (const n of [0,-1,1.5,Infinity]) await assert.rejects(api.startWave({practice:true,practiceStage:n}));
+  const issued = await api.startWave({practice:true,practiceStage:10});
+  assert.equal(issued.wave,10);
+  const replay=await api.completeWave();
+  assert.deepEqual([replay.state.wave,replay.firstClearDiamonds,replay.repeatDiamonds,replay.moduleParts],[1,0,2,2]);
+  const bank = replay.state.playerData.blueprints;
+  await api.startChallenge("one_tower");
+  await assert.rejects(api.craftTower("normal"));
+  await api.placeTower("normal",0);
+  await api.startWave();
+  assert.equal((await api.killZombie(0,0)).blueprint,null);
+  assert.deepEqual((await api.completeWave()).waveLoot.blueprints,{});
+  assert.deepEqual((await api.exitChallenge()).state.playerData.blueprints,bank);
 });
 
 test("retired exchanges reject without reading or mutating a legacy save", async () => {
@@ -671,6 +593,7 @@ test("legacy gacha history is archived once and survives primary and mirror reco
     placed_towers: placed, tower_inventory: inventory });
   const original = saved.get("tvz_local_player");
   const first = await api.getState();
+  assert.equal(api.getBlueprintBackup(), original);
   const archived = { supplyPoints: { diamond: 8, money_high: 40 }, firstDiamondUsed: true };
   assert.deepEqual(first.playerData.retiredGacha, archived);
   assert.deepEqual(first.playerData.supplyPoints, {});
@@ -908,7 +831,7 @@ test("legacy saves keep their true EXP across repeated loads and earn stars thro
     seedRow(legacyExp(stage.requiredExp - 1));
     await deployStarter();
     await api.startWave();
-    const result = await api.killZombie(0);
+    const result = await api.killZombie(0, 0);
     const rank = getPlayerRank((await api.getState()).playerData);
     assert.equal(rank.label, stage.label);
     assert.equal(rank.totalExp, stage.requiredExp - 1 + result.rewardExp);
@@ -926,7 +849,7 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
       await api.placeTower("normal", 0);
     } else await deployStarter();
     await api.startWave();
-    assert.equal((await api.killZombie(0)).rewardMoney, gold);
+    assert.equal((await api.killZombie(0, 0)).rewardMoney, gold);
     const result = await api.completeWave();
     assert.equal(result.rewardMoney, gold * 2);
     assert.equal(result.state.money - 100, gold * 3);
@@ -963,7 +886,7 @@ test("the arena requires a settled campaign and borrows owned forms at level one
   await api.placeTower("rapid_evo1", 3);
   await api.upgradeTower(3);
   await api.startWave();
-  await api.killZombie(0);
+  await api.killZombie(0, 0);
   await api.heartbeat(8);
   assert.equal((await api.completeWave()).state.wave, 2);
   await assert.rejects(api.placeTower("rapid_evo1", 0), /1 ป้อม/);
@@ -985,7 +908,7 @@ test("the arena requires a settled campaign and borrows owned forms at level one
   assert.equal((await api.failWave()).challengeFailed.success, false);
   await api.exitChallenge();
   assert.deepEqual(JSON.parse(saved.get("tvz_local_player")), progressOnly);
-  await assert.rejects(api.killZombie(0), /ไม่มีเวฟ/);
+  await assert.rejects(api.killZombie(0, 0), /ไม่มีเวฟ/);
   assert.equal((await api.getState()).wave, 65);
   const catalog = await api.getChallenges();
   assert.equal(catalog.challenges.find(c => c.id === "speedrun").legacyBest.score, 1234);
@@ -1030,7 +953,7 @@ test("endless challenges resume the next checkpoint, bank each level once and re
     await assert.rejects(api.completeWave());
   }
   await api.startWave();
-  await api.killZombie(0);
+  await api.killZombie(0, 0);
   const { state: restored, summary } = await api.exitChallenge();
   assert.equal(summary.wavesCompleted, 16);
   assert.equal(summary.reason, "จบการท้าทายด้วยตนเอง");
@@ -1135,48 +1058,20 @@ test("walkers animate on entering and wandering, planted feet stop and flyers ke
   assert.ok(flyer.animTime > hover);
 });
 
-test("wave unlocks retain advertised odds and six independent rolls from first-clear gems", async t => {
-  t.mock.method(Math, "random", () => 0);
-  const { availablePool, poolChance } = await import("../scr/data/gachaPools.js");
-  seedRow({ wave: 20, best_wave: 20, diamonds: 40, supply_points: { diamond: 5 } });
-  await assert.rejects(api.rollGacha("diamond", 1));
-  await assert.rejects(api.exchangeTower("diamond", "diamond_cannon"));
-  const early = { diamond_cannon: 25, healer: 20 };
-  const mid = { ...early, prism_cannon: 18, pulse_relay: 15 };
-  const full = { ...mid, pomegranate_storm: 12, barrier_relay: 10 };
-  for (const [wave, weights] of [[21, early], [40, early], [41, mid], [60, mid], [61, full]]) {
-    const pool = availablePool("diamond", wave);
-    assert.deepEqual(pool.towers, Object.keys(weights));
-    const total = Object.values(weights).reduce((a, b) => a + b, 0);
-    for (const type of pool.towers) assert.ok(Math.abs(poolChance(pool, type) - 100 * weights[type] / total) < 1e-12);
-  }
-  seedRow({ wave: 1, best_wave: 21, supply_points: { diamond: 5 } });
-  await assert.rejects(api.exchangeTower("diamond", "prism_cannon"));
-  await assert.rejects(api.exchangeTower("diamond", "healer"), /ยกเลิกการแลกแต้มกาชา/);
-  saved.clear();
-  await deployStarter();
-  const drawAt = [];
-  for (let wave = 1; wave <= 100; wave++) {
-    await api.startWave();
-    const result = await api.completeWave();
-    if (result.state.diamonds >= 40) {
-      drawAt.push(wave);
-      await api.rollGacha("diamond", 1);
-    }
-  }
-  assert.deepEqual(drawAt, [20, 40, 50, 70, 90, 100]);
-  const afterDraws = await api.getState();
-  assert.equal(afterDraws.towerInventory.diamond_cannon, 6);
-  assert.equal(afterDraws.towerInventory.pomegranate_storm, undefined);
-  assert.deepEqual(afterDraws.playerData.supplyPoints, {});
-  await api.prestige();
-  await deployStarter();
-  for (let wave = 1; wave <= 20; wave++) {
-    await api.startWave();
-    const result = await api.completeWave();
-    assert.equal(result.firstClearDiamonds, 0);
-    assert.equal(result.state.diamonds, 0);
-  }
+test("late research debits gold once, applies to base and evo, and persists through rebirth", async () => {
+  seedRow({ balance_version:3, best_wave:101,run_best_wave:101,wave:101, diamonds:17,money:12000,
+    blueprints:{normal:5},tower_inventory:{normal:3},placed_towers:[{slotIndex:0,type:"normal_evo1",level:12}] });
+  applyFullGameData(await api.getState());
+  const baseHp = state.towers[0].maxHp;
+  const result = await api.researchTower("normal");
+  assert.deepEqual([result.state.money,result.state.diamonds,result.state.playerData.towerResearch.normal],[0,17,1]);
+  applyFullGameData(result.state);
+  assert.ok(state.towers[0].maxHp > baseHp);
+  applyFullGameData(await api.getState());
+  await assert.rejects(api.researchTower("normal"));
+  const reborn = (await api.prestige()).state;
+  assert.equal(reborn.playerData.towerResearch.normal,1);
+  assert.equal(reborn.playerData.blueprints.normal,5);
 });
 
 test("old diamond levels transfer as upgrade credit and gold refunds retain their source", async () => {
@@ -1247,7 +1142,6 @@ test("retired direct recruits reject without charging; daily diamonds and arena 
   for (const [key, type] of [["money_basic", "soldier"], ["money_mid", "gunner"], ["money_high", "artillery"], ["diamond", "pomegranate_storm"]]) {
     await assert.rejects(api.recruitTower(key, type), /ยกเลิกการซื้อป้อมโดยตรง/);
     assert.deepEqual(saved, before);
-    assert.equal(Object.hasOwn(GACHA_POOLS[key], "recruits"), false);
   }
 });
 
@@ -1379,7 +1273,7 @@ test("campaign combat remains active beyond 60 seconds without a challenge deadl
   assert.equal(started.challengeSession, null);
   await api.heartbeat(61);
   assert.ok(JSON.parse(saved.get("tvz_local_player")).active_wave);
-  assert.ok((await api.killZombie(0)).rewardMoney > 0);
+  assert.ok((await api.killZombie(0, 0)).rewardMoney > 0);
 });
 
 test("an empty campaign cannot start and active combat cannot replace or upgrade deployed towers", async () => {
@@ -1512,7 +1406,7 @@ test("Prestige and client mirror recovery preserve daily quest claims and one-ti
   const { saveGame } = await import("../scr/systems/saveSystem.js");
   const { selectDailyQuests } = await import("../scr/data/dailyQuests.js");
   const today = new Date().toISOString().slice(0, 10);
-  const counts = { kill: 100, wave: 10, gacha: 10, money: 3000, boss: 2 };
+  const counts = { kill: 100, wave: 10, craft: 10, money: 3000, boss: 2 };
   const firstQuest = selectDailyQuests(1, today)[0];
   seedRow({ balance_version: 2, gacha_rules_version: 1,
     wave: 100, best_wave: 100, run_best_wave: 100, diamonds: 17,
@@ -1561,7 +1455,7 @@ test("Prestige and client mirror recovery preserve daily quest claims and one-ti
       assert.equal(result.state.towerInventory.rapid || 0, 0);
     }
     await assert.rejects(api.claimDailyQuest(firstQuest.id), /รับรางวัลเควสนี้ไปแล้ว/);
-    assert.equal((await api.getState()).diamonds, 18);
+    assert.equal((await api.getState()).diamonds, 20, "one repeat boss paid two farmable diamonds");
   }
 
   // Recovery must not turn a daily claim into a permanent lock on later days.
@@ -1652,5 +1546,40 @@ test("preparation preview matches actual issued roster without starting a battle
     assert.equal(result.summary.reason, "จบการท้าทายด้วยตนเอง");
     assert.deepEqual(result.summary.rewards, { money: 0, diamonds: 0 });
     assert.equal(JSON.parse(saved.get("tvz_local_player")).active_wave, null);
+  }
+});
+
+
+test("three successive prestiges keep prints, research, towers, currency and lifetime reward history", async () => {
+  seedRow({balance_version:3, money:100, diamonds:8, blueprints:{prism_cannon:2}, tower_inventory:{normal:3, normal_evo1:2000},
+    tower_research:{normal:1}, challenge_progress:{one_tower:7}, modules:{parts:12,stock:{},offers:[]}});
+  for (let cycle=1;cycle<=3;cycle++) {
+    await deployStarter();
+    for (let wave=1;wave<100;wave++) {
+      await api.startWave();
+      const clear=await api.completeWave();
+      if (cycle>1) assert.equal(clear.firstClearDiamonds,0);
+    }
+    const before=await api.getState();
+    const {state:reborn}=await api.prestige();
+    assert.equal(reborn.playerData.prestigeBonus.moneyMultiplier,1+.05*cycle);
+    assert.deepEqual(reborn.playerData.blueprints,before.playerData.blueprints);
+    assert.deepEqual(reborn.playerData.claimedFirstClears,before.playerData.claimedFirstClears);
+    assert.deepEqual(reborn.playerData.towerResearch,{normal:1});
+    assert.deepEqual(reborn.playerData.challengeProgress,{one_tower:7});
+    assert.equal(reborn.diamonds,before.diamonds);
+    assert.equal(reborn.towerInventory.normal_evo1,2000);
+    assert.equal(reborn.money,100);
+  }
+});
+
+test("wave 40 supplies a missing long-range air counter once, including after replay", async () => {
+  for (const owns of [false,true]) {
+    seedRow({balance_version:3,wave:40,best_wave:40,tower_inventory:owns ? {sharpshooter2:1}: {},
+      placed_towers:[{type:"normal",slotIndex:0,level:1}]});
+    await api.startWave();
+    assert.equal((await api.completeWave()).supplyTower,owns ? null : "sharpshooter1");
+    await api.startWave({practice:true,practiceStage:40});
+    assert.equal((await api.completeWave()).supplyTower,null);
   }
 });

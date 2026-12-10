@@ -3,7 +3,7 @@ import { flushPlayTime } from "../core/playTime.js";
 import { api } from "./api.js";
 import { applyFullGameData, saveGame } from "./saveSystem.js";
 import { buildSpawnSchedule, LAST_SPAWN_TIME, waveRoster, previewRoster } from "./waveGenerator.js";
-import { calcRewardByWave } from "./waveScaling.js";
+
 import { Zombie } from "../entities/Zombie.js";
 import { updateUI } from "../ui/hud.js";
 import { hideWavePreview, showWavePreview, showWaveRewards, showWaveDefeat } from "../ui/wavePreviewUI.js";
@@ -82,10 +82,11 @@ export async function failWave(onDone, { reason = "all_down", finalCollapse } = 
   try {
     const settlement = pending.result
       ? { ...pending.result, state: await api.getState() }
-      : api.failWave();
+      : api.failWave(field.encounterId);
     const [result] = await Promise.all([settlement, finalCollapse]);
     if (state !== field || currentRun !== runId) return;
     pending.result = result;
+    pending.summary.loot = result.waveLoot;
     if (result.challengeFailed) {
       cancelAutoPlay();
       await onChallengeEnd(result.challengeFailed);
@@ -183,7 +184,7 @@ export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {
   updateUI();
 }
 
-export async function spawnWave({ practice = false } = {}) {
+export async function spawnWave({ practice = false, practiceStage } = {}) {
   if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
   state.effects.zombieDeaths.length = 0;
   if (practice) cancelAutoPlay();
@@ -209,8 +210,9 @@ export async function spawnWave({ practice = false } = {}) {
   state.waveTimeLeft = state.challengeSession?.timeLimitSeconds ?? null;
   try {
     flushPlayTime();
-    const data = await api.startWave({ practice });
+    const data = await api.startWave({ practice, practiceStage });
     if (field !== state || currentRun !== runId) return;
+    state.encounterId = data.encounterId;
     state.wave = data.wave;
     state.currentWavePreview = previewRoster(data.enemies);
     state.challengeSession = data.challengeSession || null;
@@ -242,10 +244,11 @@ export function advanceSpawns(dt) {
   // The roster cursor is the only source of consumption. A UI pending-count
   // update can never move the cursor backwards and replay a released batch.
   while (state.spawnCursor < queue.length && queue[state.spawnCursor].at <= state.spawnElapsed + 1e-9) {
-    const { enemy, groupIndex } = queue[state.spawnCursor];
-    const reward = calcRewardByWave(enemy.rewardWave ?? state.wave, enemy.rewardIsBoss ?? false);
-    const zombie = new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, reward, !!enemy.isBoss,
+    const { enemy, groupIndex, ordinal } = queue[state.spawnCursor];
+    const zombie = new Zombie(enemy.type, enemy.hp, enemy.speed, enemy.damage, 0, !!enemy.isBoss,
       enemy.attackMode || "melee", enemy.armor || 0, groupIndex, enemy.regenPercent || 0, enemy.key || null);
+    zombie.rewardOrdinal = ordinal;
+    zombie.encounterId = state.encounterId;
     state.zombies.push(zombie);
     state.spawnCursor++;
     state.zombiesPendingSpawn = queue.length - state.spawnCursor;
@@ -272,7 +275,7 @@ export async function completeWaveOnServer(onDone) {
     flushPlayTime();
     const result = pending.result
       ? { ...pending.result, state: await api.getState() }
-      : await api.completeWave();
+      : await api.completeWave(field.encounterId);
     if (state !== field || currentRun !== runId || state.waveOutcome !== "clear") return;
     pending.result = result;
     if (result.challengeCompleted) {
@@ -289,7 +292,8 @@ export async function completeWaveOnServer(onDone) {
     state.nextWavePreview = result.nextWavePreview || [];
     prepareAutoPlay();
     showWaveRewards({
-      wave: result.completedWave, loot: result.waveLoot, bonus: result.firstClearDiamonds,
+      wave: result.completedWave, loot: result.waveLoot, bonus: result.firstClearDiamonds + result.repeatDiamonds,
+      supplies: [result.supplyTower, result.armorSupplyGranted && "soldier", result.airSupplyGranted && "rapid", ...Array(result.healerSupplyGranted || 0).fill("healer")].filter(Boolean),
       challengeClear: result.challengeCleared, moduleParts: result.moduleParts, firstClearGold: result.firstClearGold,
     });
     if (result.armorSupplyGranted) showToast("ได้รับป้อมทหาร 1 ตัว วางรับมือซอมบี้เกราะในเวฟ 8");

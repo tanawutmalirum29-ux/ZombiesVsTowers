@@ -1,8 +1,12 @@
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "./towerTypes.js";
 import { moduleBonuses } from "./modules.js";
 
-// Rebuild from base stats whenever level or equipment changes. Preserve current health proportion.
-export function setTowerStats(tower, level, modules = {}) {
+export const researchLimit = bestWave => Math.max(0, Math.floor((bestWave - 101) / 25) + 1);
+export const researchCost = rank => 12000 + 1800 * rank;
+export const researchFactor = rank => 1 + .5 * rank / (rank + 18);
+
+// Rebuild from base stats and preserve the current health fraction.
+export function setTowerStats(tower, level, modules = {}, research = tower.research || 0) {
   const cfg = TOWER_TYPES[tower.type];
   const healthFraction = tower.hp / tower.maxHp;
   const bonus = moduleBonuses(modules);
@@ -30,11 +34,12 @@ export function setTowerStats(tower, level, modules = {}) {
   if (cfg.pulse) tower.pulseSlow = cfg.pulse.slow + cfg.pulse.slowPerLevel * (level - 1);
   if (cfg.shield) tower.shieldCap = cfg.shield.cap + cfg.shield.capPerLevel * (level - 1);
   tower.modules = { ...modules };
-  tower.damage = damage * bonus.damage;
+  tower.research = research;
+  tower.damage = damage * bonus.damage * researchFactor(research);
   tower.bossDamageFactor = bonus.bossDamage / bonus.damage;
   tower.range = range * bonus.range;
   tower.aimRange = tower.range * 1.25;
-  tower.maxHp = hp * bonus.hp;
+  tower.maxHp = hp * bonus.hp * researchFactor(research);
   tower.hp = tower.maxHp * healthFraction;
   tower.cooldownMax = cooldown / bonus.speed;
   tower.rebuildTimeFactor = bonus.rebuild;

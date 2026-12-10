@@ -123,11 +123,11 @@ export function updateUI() {
   ui.retryResultBtn.hidden = !state.settlementError;
   ui.retryResultBtn.disabled = state.waveCompleting || state.isGameOver;
   for (const action of document.querySelectorAll(".field-actions [data-action]")) action.hidden = !state.planning;
-  const practice = practiceWave(state.wave);
+  const practice = practiceWave(playerData.bestWave);
   ui.practiceWaveBtn.hidden = !state.planning || Boolean(session) || !practice;
   ui.practiceWaveBtn.disabled = !state.towers.length;
-  write(ui.practiceWaveBtn, `ฝึกเวฟ ${practice}`);
-  const practiceDescription = `ฝึกเวฟ ${practice} เพื่อเก็บเสบียง`;
+  write(ui.practiceWaveBtn, "เลือกด่านฟาร์ม");
+  const practiceDescription = "เลือกด่านที่เคยผ่านเพื่อฟาร์มพิมพ์เขียว";
   if (ui.practiceWaveBtn.title !== practiceDescription) {
     ui.practiceWaveBtn.title = practiceDescription;
     ui.practiceWaveBtn.setAttribute("aria-label", practiceDescription);

@@ -6,7 +6,8 @@ import { ARMOR_SCOUT_WAVE, ENEMY_BASE } from "../data/waveConfig.js";
 export const ROW_KEY = "tvz_local_player";
 export const BACKUP_KEY = "tvz_before_econ_b";
 export const SURVIVAL_BACKUP_KEY = "tvz_before_survival_s2";
-export const BALANCE_VERSION = 2;
+export const BLUEPRINT_BACKUP_KEY = "tvz_before_blueprints_v3";
+export const BALANCE_VERSION = 3;
 
 function parseObject(raw) {
   try {
@@ -25,7 +26,8 @@ function rowFromMirror(data) {
   const reached = Math.max(Number(p.bestWave) || 1, Number(data.wave) || 1);
   const fields = {
     balance_version: data.balanceVersion, name: p.name, money: data.money, diamonds: data.diamonds,
-    wave: data.wave, best_wave: p.bestWave, level: p.level, exp: p.exp, total_money_earned: p.totalMoneyEarned,
+    blueprints: p.blueprints, tower_research: p.towerResearch, interrupted_waves: p.interruptedWaves,
+    wave: p.campaignWave ?? data.wave, best_wave: p.bestWave, level: p.level, exp: p.exp, total_money_earned: p.totalMoneyEarned,
     tower_inventory: data.towerInventory, placed_towers: data.placedTowers,
     total_play_time: data.totalPlayTime, total_zombies_killed: data.totalZombiesKilled,
     prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, run_best_wave: p.runBestWave, supply_points: p.supplyPoints,
@@ -60,6 +62,7 @@ export function readSavedRow() {
 
 export function migrateBalance(row, raw) {
   const previousVersion = Number(row.balance_version) || 0;
+  if (previousVersion < 3 && localStorage.getItem(BLUEPRINT_BACKUP_KEY) === null) localStorage.setItem(BLUEPRINT_BACKUP_KEY, raw);
   if (localStorage.getItem(BACKUP_KEY) === null) localStorage.setItem(BACKUP_KEY, raw);
   if (previousVersion < 1) for (const tower of row.placed_towers) {
     const cfg = TOWER_TYPES[tower?.type];
@@ -101,6 +104,13 @@ export function migrateBalance(row, raw) {
       for (const id of Object.keys(MODULES)) if (choices.length < 3 && !choices.includes(id)) choices.push(id);
       return { ...offer, choices };
     });
+  }
+  if (previousVersion < 3) {
+    // Preserve a daily reward already collected under the retired objective.
+    const claims = row.daily_quest_progress?.claimed;
+    if (Array.isArray(claims)) for (const [oldId, newId] of [["gacha_3", "craft_1"], ["gacha_8", "craft_3"]]) {
+      if (claims.includes(oldId) && !claims.includes(newId)) claims.push(newId);
+    }
   }
   row.balance_version = BALANCE_VERSION;
 }

@@ -8,19 +8,21 @@
 // เกือบทั้งหมด (คงเงื่อนไข/สูตรคำนวณไว้เหมือนเดิมทุกจุด ตัดออกแค่ส่วนที่เกี่ยวกับ SQL/session/anti-cheat
 // pacing check ที่ไม่มีความหมายอีกต่อไปเมื่อไม่มี network)
 import { TOWER_TYPES, MAX_TOWER_LEVEL, canAttackAir } from "../data/towerTypes.js";
-import { availablePool, poolDistribution, poolRollCost } from "../data/gachaPools.js";
+import { BLUEPRINTS } from "../data/blueprints.js";
+import { killLoot, milestoneLoot } from "./lootEconomy.js";
+import { campaignTransaction } from "./campaignTransaction.js";
 import { CHALLENGES, challengeLevelFor, getChallengeDefinition, getTowerLimit } from "../data/challenges.js";
-import { ENEMY_BASE, REWARD_CONFIG, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
+import { ENEMY_BASE, ARMOR_SCOUT_WAVE, HEALER_SUPPLY_MILESTONES, practiceWave } from "../data/waveConfig.js";
 import { MODULES, MODULE_COST, rollModuleOffer, hasSpareModule, moduleFits } from "../data/modules.js";
 import { EVOLVE_TREE } from "../data/evolveTree.js";
 import { ACHIEVEMENTS, evaluateAchievement } from "../data/achievements.js";
 import { DAILY_LOGIN_REWARDS, getDailyReward, getCycleDay } from "../data/dailyRewards.js";
 import { selectDailyQuests, evaluateDailyQuest, emptyQuestProgress } from "../data/dailyQuests.js";
 import { waveRoster, previewRoster } from "./waveGenerator.js";
-import { calcRewardByWave, calcExpFromReward, expToNextLevel } from "./waveScaling.js";
-import { BALANCE_VERSION, ROW_KEY, BACKUP_KEY, SURVIVAL_BACKUP_KEY, readSavedRow, migrateBalance } from "./balanceSave.js";
+import { expToNextLevel } from "./waveScaling.js";
+import { BALANCE_VERSION, ROW_KEY, BACKUP_KEY, SURVIVAL_BACKUP_KEY, BLUEPRINT_BACKUP_KEY, readSavedRow, migrateBalance } from "./balanceSave.js";
 import { GACHA_RULES_VERSION, migrateIndependentGacha } from "./gachaSave.js";
-import { upgradePrice } from "../data/towerUpgrades.js";
+import { upgradePrice, researchCost, researchLimit } from "../data/towerUpgrades.js";
 import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
 import { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../render/zombieSkins/index.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
@@ -35,6 +37,9 @@ function createDefaultRow() {
   return {
     id: PLAYER_ID,
     balance_version: BALANCE_VERSION,
+    blueprints: {},
+    tower_research: {},
+    interrupted_waves: {},
     upgrade_credit: 0,
     modules: { parts: 0, stock: {}, offers: [] },
     claimed_first_clears: {},
@@ -42,7 +47,7 @@ function createDefaultRow() {
     healer_supply_claims: {},
     name: "Player",
     money: 100,
-    diamonds: 0,
+    diamonds: 3,
     wave: 1,
     best_wave: 1,
     run_best_wave: 1,
@@ -87,8 +92,14 @@ function loadCampaignRow() {
   }
   const { saved, raw } = existing;
   const row = { ...createDefaultRow(), ...saved };
+  // Some older snapshots serialized their wallets as decimal strings.
+  row.diamonds = Number(saved.diamonds ?? 0);
+  row.money = Number(row.money);
   const prestige = Number(row.prestige_level);
   row.prestige_level = Number.isSafeInteger(prestige) && prestige >= 0 ? prestige : 0;
+  row.blueprints ??= {};
+  row.tower_research ??= {};
+  row.interrupted_waves ??= {};
   row.tower_inventory ??= {};
   row.placed_towers ??= [];
   row.claimed_first_clears ??= {};
@@ -229,20 +240,6 @@ function refundInvestment(row, tower) {
   row.money = Number(row.money) + (Number(tower.totalInvest) || 0) - credit;
 }
 
-// ----- สูตรกาชา (ย้ายมาจาก backend/data/gachaFormulas.js) -----
-function rollTower({ entries, total }) {
-  let ticket = Math.random() * total;
-  let lastPositive;
-  for (const { type, weight } of entries) {
-    if (weight <= 0) continue;
-    lastPositive = type;
-    ticket -= weight;
-    if (ticket < 0) return type;
-  }
-  // Rounding at the upper boundary must never select a zero-weight entry.
-  return lastPositive;
-}
-
 function issueArmorSupply(row) {
   if (row.armor_supply_checked || row.wave < ARMOR_SCOUT_WAVE) return false;
   row.armor_supply_checked = true;
@@ -346,20 +343,89 @@ function legacyChallengeRecord(row, id) {
   return row.challenge_best[id] ?? null;
 }
 
-function killIncome(row, group, wave) {
-  const boss = Boolean(group.rewardIsBoss);
-  const base = calcRewardByWave(group.rewardWave ?? wave, boss);
-  const challenge = CHALLENGES[row.challenge_session?.id]?.rewardMultiplier ?? 1;
-  const money = Math.max(1, Math.floor(base * getPrestigeMoneyMultiplier(row) * challenge));
-  return { money, diamonds: 0, exp: row.challenge_session ? 0 : calcExpFromReward(money, boss) };
+// A spawn is identified by its encounter, group and ordinal. Draw the loot once
+// when issuing the roster and commit its claimed bit with the wallet changes.
+let encounterId = null;
+const pageId = globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+let sequence = 0;
+let pageLockReady;
+async function registerPage() {
+  if (typeof window === "undefined" || !globalThis.navigator?.locks) return;
+  if (!pageLockReady) pageLockReady = new Promise(resolve => {
+    navigator.locks.request("tvz-page-" + pageId, () => {
+      resolve();
+      return new Promise(release => window.addEventListener("pagehide", () => { pageLockReady = null; release(); }, { once: true }));
+    });
+  });
+  await pageLockReady;
 }
 
+function freshLedger() {
+  return { money: 0, diamonds: 0, exp: 0, blueprints: {} };
+}
+
+function prepareLoot(row, active) {
+  const challenge = Boolean(row.challenge_session);
+  const multiplier = getPrestigeMoneyMultiplier(row) * (CHALLENGES[row.challenge_session?.id]?.rewardMultiplier ?? 1);
+  for (const group of active.enemies) {
+    group.loot ??= Array.from({ length: group.count }, (_, index) => ({
+      ...killLoot(group, active.wave, { multiplier, challenge }), claimed: index < (group.killed || 0),
+    }));
+  }
+  active.earned ??= freshLedger();
+  active.earned.blueprints ??= {};
+}
+
+function applyKill(row, active, group, index) {
+  const drop = group.loot[index];
+  if (drop.claimed) return null;
+  drop.claimed = true;
+  group.killed = (group.killed || 0) + 1;
+  const earned = active.earned;
+  earned.money += drop.money;
+  earned.exp += drop.exp;
+  row.money = Math.min(Number.MAX_SAFE_INTEGER, Number(row.money) + drop.money);
+  row.total_money_earned = Math.min(Number.MAX_SAFE_INTEGER, Number(row.total_money_earned) + drop.money);
+  row.total_zombies_killed = Math.min(Number.MAX_SAFE_INTEGER, Number(row.total_zombies_killed) + 1);
+  if (drop.blueprint) {
+    const type = drop.blueprint;
+    row.blueprints[type] = Math.min(Number.MAX_SAFE_INTEGER, (row.blueprints[type] || 0) + 1);
+    earned.blueprints[type] = (earned.blueprints[type] || 0) + 1;
+  }
+  addExpAndLevel(row, drop.exp);
+  const today = getTodayDateStr();
+  let progress = bumpQuestCount(normalizeDailyQuestProgress(row, today), "kill", 1);
+  progress = bumpQuestCount(progress, "money", drop.money);
+  if (group.isBoss) progress = bumpQuestCount(progress, "boss", 1);
+  row.daily_quest_date = today;
+  row.daily_quest_progress = progress;
+  return drop;
+}
+
+function currentEncounter(row, id) {
+  if (!row.active_wave || !id || row.active_wave.id !== id) throw apiError("ไม่มีเวฟที่กำลังเล่นในแท็บนี้");
+  return row.active_wave;
+}
+
+async function ownerIsLive(active) {
+  if (!active?.owner || typeof window === "undefined" || !globalThis.navigator?.locks) return false;
+  const { held } = await navigator.locks.query();
+  return held.some(lock => lock.name === "tvz-page-" + active.owner);
+}
+
+function suspendEncounter(row) {
+  const active = row.active_wave;
+  if (!active) return;
+  prepareLoot(row, active);
+  row.interrupted_waves[(active.practice ? "practice-" : "wave-") + active.wave] = active;
+  row.active_wave = null;
+}
 // ----- แปลง row เป็นรูปแบบที่ applyFullGameData() ฝั่ง client ใช้ (ย้ายมาจาก backend/playerState.js) -----
 function toClientState(row) {
   return {
     money: Number(row.money),
     diamonds: Number(row.diamonds),
-    wave: row.active_wave?.wave ?? row.wave,
+    wave: row.active_wave && row.active_wave.id === encounterId ? row.active_wave.wave : row.wave,
     totalPlayTime: row.total_play_time,
     totalZombiesKilled: Number(row.total_zombies_killed),
     towerInventory: row.tower_inventory,
@@ -372,6 +438,10 @@ function toClientState(row) {
       bestWave: row.best_wave,
       upgradeCredit: row.upgrade_credit,
       modules: row.modules,
+      blueprints: row.blueprints,
+      towerResearch: row.tower_research,
+      campaignWave: row.wave,
+      interruptedWaves: row.interrupted_waves,
       claimedFirstClears: row.claimed_first_clears,
       firstClearLegacyThrough: row.first_clear_legacy_through,
       healerSupplyClaims: row.healer_supply_claims,
@@ -408,7 +478,8 @@ function toClientState(row) {
   };
 }
 
-export const api = {
+const actions = {
+  getBlueprintBackup: () => localStorage.getItem(BLUEPRINT_BACKUP_KEY),
   getSurvivalBackup: () => localStorage.getItem(SURVIVAL_BACKUP_KEY),
   restoreSurvivalBackup: () => {
     const raw = localStorage.getItem(SURVIVAL_BACKUP_KEY);
@@ -427,7 +498,9 @@ export const api = {
     if (restartWave) challengeRun = null;
     const row = loadRow();
     if (row.challenge_session) return toClientState(row);
-    if (restartWave) row.active_wave = null;
+    if (restartWave && row.active_wave) {
+      if (row.active_wave.owner === pageId || !(await ownerIsLive(row.active_wave))) suspendEncounter(row);
+    }
     issueArmorSupply(row);
     issueAirSupply(row);
     issueHealerSupply(row);
@@ -453,11 +526,16 @@ export const api = {
     return { ok: true };
   },
 
-  startWave: async ({ practice = false } = {}) => {
+  startWave: async ({ practice = false, practiceStage } = {}) => {
     const row = loadRow();
-    const waveNumber = practice ? practiceWave(row.wave) : row.wave;
-    if (practice && (row.challenge_session || !waveNumber)) throw apiError("ยังไม่มีเวฟที่กลับไปฝึกได้");
-    if (row.active_wave) throw apiError("เวฟนี้เริ่มแล้ว");
+    const waveNumber = practice ? (practiceStage ?? practiceWave(row.best_wave)) : row.wave;
+    if (practice && (row.challenge_session || !Number.isSafeInteger(waveNumber) || waveNumber < 1 || waveNumber >= row.best_wave)) throw apiError("ยังไม่มีเวฟที่กลับไปฝึกได้");
+    if (row.active_wave) {
+      if (row.active_wave.owner === pageId || !globalThis.navigator?.locks || await ownerIsLive(row.active_wave)) {
+        throw apiError("เวฟนี้เริ่มแล้ว");
+      }
+      suspendEncounter(row);
+    }
     if (!row.placed_towers.length) throw apiError("วางป้อมก่อนเริ่มเวฟ");
     if (row.challenge_session) {
       if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
@@ -467,94 +545,72 @@ export const api = {
       session.timeLimitSeconds = mission.timeLimitSeconds;
       session.waveDeadline = mission.timeLimitSeconds ? row.total_play_time + mission.timeLimitSeconds : null;
     }
-    const enemies = battleEnemies(row, waveNumber);
-    row.active_wave = { wave: waveNumber, practice, enemies, issuedAt: Date.now(), earned: { money: 0, diamonds: 0, exp: 0 } };
+    const key = (practice ? "practice-" : "wave-") + waveNumber;
+    if (practice) for (const previous of Object.keys(row.interrupted_waves)) {
+      if (previous.startsWith("practice-") && previous !== key) delete row.interrupted_waves[previous];
+    }
+    const active = row.interrupted_waves[key] ?? { wave: waveNumber, practice, enemies: battleEnemies(row, waveNumber) };
+    delete row.interrupted_waves[key];
+    prepareLoot(row, active);
+    active.id = pageId + "-" + ++sequence;
+    active.owner = pageId;
+    row.active_wave = active;
     saveRow(row);
-    return { wave: waveNumber, enemies, challengeSession: row.challenge_session };
+    encounterId = active.id;
+    const enemies = active.enemies.map(({ loot, killed, ...group }) => group);
+    return { wave: waveNumber, encounterId, enemies, challengeSession: row.challenge_session };
   },
 
-  // เดิมไม่มีเมธอดนี้ใน api object เลย (บั๊กเดิม: scr/systems/zombieRuntime.js เรียก api.killZombie()
-  // อยู่แล้วแต่ไฟล์นี้ไม่เคย export ให้) เพิ่มให้ตรงตามที่ backend/routes/wave.js (/wave/kill) เคยทำ
-  killZombie: async (groupIndex) => {
+  killZombie: async (groupIndex, index, id = encounterId) => {
     const row = loadRow();
-    if (!row.active_wave) throw apiError("ไม่มีเวฟที่กำลังเล่นอยู่ กรุณาเริ่มเวฟใหม่");
-    const activeWave = row.active_wave;
-    const group = Number.isInteger(groupIndex) ? activeWave.enemies[groupIndex] : null;
-    if (!group) throw apiError("groupIndex ไม่ถูกต้อง");
-    if ((group.killed || 0) >= group.count) throw apiError("ซอมบี้กลุ่มนี้ถูกฆ่าครบจำนวนไปแล้ว");
-
-    const { money: rewardMoney, diamonds: rewardDiamonds, exp: rewardExp } = killIncome(row, group, activeWave.wave);
-
-    group.killed = (group.killed || 0) + 1;
-    const earned = activeWave.earned ??= { money: 0, diamonds: 0, exp: 0 };
-    earned.money += rewardMoney;
-    earned.diamonds += rewardDiamonds;
-    earned.exp += rewardExp;
-
-    row.money = Number(row.money) + rewardMoney;
-    row.diamonds = Number(row.diamonds) + rewardDiamonds;
-    row.total_money_earned = Number(row.total_money_earned) + rewardMoney;
-    row.total_zombies_killed = Number(row.total_zombies_killed) + 1;
-    addExpAndLevel(row, rewardExp);
-
-    const today = getTodayDateStr();
-    let questProgress = normalizeDailyQuestProgress(row, today);
-    questProgress = bumpQuestCount(questProgress, "kill", 1);
-    questProgress = bumpQuestCount(questProgress, "money", rewardMoney);
-    if (group.rewardIsBoss) questProgress = bumpQuestCount(questProgress, "boss", 1);
-    row.daily_quest_progress = questProgress;
-    row.daily_quest_date = today;
-
-    saveRow(row);
-    return { rewardMoney, rewardDiamonds, rewardExp, state: toClientState(row) };
+    const active = currentEncounter(row, id);
+    const group = Number.isInteger(groupIndex) && active.enemies[groupIndex];
+    if (!group || !Number.isInteger(index) || index < 0 || index >= group.count) throw apiError("ไม่พบซอมบี้ตัวนี้ในเวฟ");
+    const drop = applyKill(row, active, group, index);
+    if (drop) saveRow(row);
+    return { rewardMoney: drop?.money || 0, rewardDiamonds: 0, rewardExp: drop?.exp || 0,
+      blueprint: drop?.blueprint || null, state: toClientState(row) };
   },
 
-  completeWave: async () => {
+  completeWave: async (id = encounterId) => {
     const row = loadRow();
-    if (!row.active_wave) throw apiError("ไม่มีเวฟที่กำลังเล่นอยู่ กรุณาเริ่มเวฟใหม่");
-    const activeWave = row.active_wave;
+    const activeWave = currentEncounter(row, id);
     const session = row.challenge_session;
     if (session?.waveDeadline != null && row.total_play_time >= session.waveDeadline) {
       const challengeCompleted = settleChallengeWave(row, "หมดเวลาภารกิจ");
       return { challengeCompleted, nextWavePreview: [], state: toClientState(row) };
     }
 
-    let leftoverMoney = 0, leftoverDiamonds = 0, leftoverKilled = 0, leftoverExp = 0, leftoverBosses = 0;
-    for (const e of activeWave.enemies) {
-      const remaining = e.count - (e.killed || 0);
-      for (let i = 0; i < remaining; i++) {
-        const reward = killIncome(row, e, activeWave.wave);
-        leftoverMoney += reward.money;
-        leftoverDiamonds += reward.diamonds;
-        leftoverExp += reward.exp;
-        if (e.isBoss) leftoverBosses++;
-        leftoverKilled++;
-      }
-      e.killed = e.count;
+    const before = { ...activeWave.earned };
+    for (const group of activeWave.enemies) {
+      for (let index = 0; index < group.count; index++) applyKill(row, activeWave, group, index);
     }
-
     const newWave = activeWave.practice ? row.wave : activeWave.wave + 1;
-
-    const waveLoot = {
-      money: (activeWave.earned?.money || 0) + leftoverMoney,
-      diamonds: (activeWave.earned?.diamonds || 0) + leftoverDiamonds,
-      exp: (activeWave.earned?.exp || 0) + leftoverExp,
-    };
+    const waveLoot = activeWave.earned;
     let challengeCleared = null;
-    let firstClearDiamonds = 0;
-    let firstClearGold = 0;
+    let firstClearDiamonds = 0, firstClearGold = 0, repeatDiamonds = 0, supplyTower = null;
     if (session) {
       challengeCleared = settleChallengeWave(row);
       if (!challengeCleared.success) {
         return { challengeCompleted: challengeCleared, nextWavePreview: [], state: toClientState(row) };
       }
-    } else if (!activeWave.practice && activeWave.wave % 5 === 0 &&
-        activeWave.wave > row.first_clear_legacy_through && !row.claimed_first_clears[activeWave.wave]) {
-      row.claimed_first_clears[activeWave.wave] = true;
-      firstClearDiamonds = activeWave.wave % 10 === 0 ? REWARD_CONFIG.bossDiamonds : REWARD_CONFIG.milestoneDiamonds;
-      leftoverDiamonds += firstClearDiamonds;
-      firstClearGold = REWARD_CONFIG.trainingGold[activeWave.wave] || 0;
-      leftoverMoney += firstClearGold;
+    } else if (activeWave.wave % 5 === 0) {
+      const first = !activeWave.practice && activeWave.wave > row.first_clear_legacy_through && !row.claimed_first_clears[activeWave.wave];
+      if (first) row.claimed_first_clears[activeWave.wave] = true;
+      const bonus = milestoneLoot(activeWave.wave, first);
+      firstClearDiamonds = bonus.firstDiamonds;
+      firstClearGold = bonus.gold;
+      repeatDiamonds = bonus.repeatDiamonds;
+      supplyTower = bonus.tower;
+      if (supplyTower === "sharpshooter1") {
+        const longAir = type => canAttackAir(type) && TOWER_TYPES[type].range >= TOWER_TYPES.sharpshooter1.range;
+        if (row.placed_towers.some(t => longAir(t.type)) ||
+            Object.entries(row.tower_inventory).some(([type,count]) => count > 0 && longAir(type))) supplyTower = null;
+      }
+      if (supplyTower) row.tower_inventory[supplyTower] = (row.tower_inventory[supplyTower] || 0) + 1;
+      row.diamonds = Math.min(Number.MAX_SAFE_INTEGER, Number(row.diamonds) + firstClearDiamonds + repeatDiamonds);
+      row.money = Math.min(Number.MAX_SAFE_INTEGER, row.money + firstClearGold);
+      row.total_money_earned = Math.min(Number.MAX_SAFE_INTEGER, row.total_money_earned + firstClearGold);
     }
 
     let moduleParts = 0;
@@ -565,25 +621,19 @@ export const api = {
     }
     const nextWavePreview = previewRoster(battleEnemies(row, newWave));
 
-    row.money = Number(row.money) + leftoverMoney;
-    row.diamonds = Number(row.diamonds) + leftoverDiamonds;
-    row.total_money_earned = Number(row.total_money_earned) + leftoverMoney;
-    row.total_zombies_killed = Number(row.total_zombies_killed) + leftoverKilled;
     row.wave = newWave;
     row.best_wave = Math.max(row.best_wave, newWave);
     row.run_best_wave = Math.max(row.run_best_wave, newWave);
     const armorSupplyGranted = !session && issueArmorSupply(row);
     const airSupplyGranted = !session && issueAirSupply(row);
     const healerSupplyGranted = !session ? issueHealerSupply(row) : 0;
-    addExpAndLevel(row, leftoverExp);
+
     row.active_wave = null;
 
     const today = getTodayDateStr();
     let questProgress = normalizeDailyQuestProgress(row, today);
     questProgress = bumpQuestCount(questProgress, "wave", 1);
-    if (leftoverKilled) questProgress = bumpQuestCount(questProgress, "kill", leftoverKilled);
-    if (leftoverBosses) questProgress = bumpQuestCount(questProgress, "boss", leftoverBosses);
-    if (leftoverMoney > 0) questProgress = bumpQuestCount(questProgress, "money", leftoverMoney);
+    if (firstClearGold) questProgress = bumpQuestCount(questProgress, "money", firstClearGold);
     row.daily_quest_progress = questProgress;
     row.daily_quest_date = today;
 
@@ -591,14 +641,16 @@ export const api = {
 
     return {
       completedWave: activeWave.wave, practice: Boolean(activeWave.practice), nextWavePreview, waveLoot,
-      rewardMoney: leftoverMoney, rewardDiamonds: leftoverDiamonds, rewardExp: leftoverExp,
+      rewardMoney: waveLoot.money - before.money + firstClearGold, rewardDiamonds: firstClearDiamonds + repeatDiamonds, rewardExp: waveLoot.exp - before.exp,
+      repeatDiamonds, supplyTower,
       challengeCompleted: null, challengeCleared, firstClearDiamonds, firstClearGold, moduleParts,
       armorSupplyGranted, airSupplyGranted, healerSupplyGranted, state: toClientState(row),
     };
   },
 
-  failWave: async () => {
+  failWave: async (id = encounterId) => {
     const row = loadRow();
+    const active = currentEncounter(row, id);
     if (row.challenge_session) {
       if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
       const deadline = row.challenge_session.waveDeadline;
@@ -609,7 +661,7 @@ export const api = {
     row.active_wave = null;
     row.challenge_session = null;
     saveRow(row);
-    return { state: toClientState(row), challengeFailed: null };
+    return { state: toClientState(row), challengeFailed: null, waveLoot: active.earned };
   },
 
   placeTower: async (type, slotIndex) => {
@@ -718,35 +770,44 @@ export const api = {
     return { state: toClientState(row) };
   },
 
-  rollGacha: async (poolKey, amount) => {
+  craftTower: async type => {
     const row = campaignInventoryRow();
-    const pool_ = availablePool(poolKey, row.best_wave);
-    if (!pool_) throw apiError("ไม่พบตู้กาชานี้");
-    if (!pool_.towers.length) throw apiError("ผ่านเวฟ 20 เพื่อเปิดตู้เพชร");
-    const distribution = poolDistribution(pool_);
-    const rollAmount = Number(amount);
-    if (![1, 10].includes(rollAmount)) throw apiError("สุ่มได้แค่ 1 หรือ 10 ครั้งเท่านั้น");
-    const totalCost = poolRollCost(pool_, rollAmount);
-    if (pool_.currency === "money" && row.money < totalCost) throw apiError("เงินไม่พอ");
-    if (pool_.currency === "diamond" && row.diamonds < totalCost) throw apiError("เพชรไม่พอ");
-
-    const results = Array.from({ length: rollAmount }, () => rollTower(distribution));
-    const inventory = row.tower_inventory || {};
-    results.forEach(type => { inventory[type] = (inventory[type] || 0) + 1; });
-
-    if (pool_.currency === "money") row.money -= totalCost; else row.diamonds -= totalCost;
-    row.tower_inventory = inventory;
-
+    requirePlanning(row);
+    if (!Object.hasOwn(BLUEPRINTS, type)) throw apiError("ไม่พบพิมพ์เขียวป้อมนี้");
+    const recipe = BLUEPRINTS[type];
+    const sheets = row.blueprints[type] || 0;
+    const owned = row.tower_inventory[type] || 0;
+    if (row.best_wave < recipe.firstWave) throw apiError("ยังไม่ปลดล็อกป้อมนี้");
+    if (!Number.isSafeInteger(sheets) || sheets < recipe.sheets) throw apiError("พิมพ์เขียวไม่พอ");
+    if (!Number.isSafeInteger(row.diamonds) || row.diamonds < recipe.diamonds) throw apiError("เพชรไม่พอ");
+    if (!Number.isSafeInteger(owned) || owned >= Number.MAX_SAFE_INTEGER) throw apiError("คลังป้อมเต็ม");
+    row.blueprints[type] -= recipe.sheets;
+    row.diamonds -= recipe.diamonds;
+    row.tower_inventory[type] = owned + 1;
     const today = getTodayDateStr();
-    let questProgress = normalizeDailyQuestProgress(row, today);
-    questProgress = bumpQuestCount(questProgress, "gacha", rollAmount);
-    row.daily_quest_progress = questProgress;
+    row.daily_quest_progress = bumpQuestCount(normalizeDailyQuestProgress(row, today), "craft", 1);
     row.daily_quest_date = today;
-
     saveRow(row);
-    return { results, state: toClientState(row) };
+    return { type, state: toClientState(row) };
   },
 
+  researchTower: async type => {
+    const row = campaignInventoryRow();
+    requirePlanning(row);
+    if (!Object.hasOwn(BLUEPRINTS, type)) throw apiError("ไม่พบป้อมนี้");
+    const forms = [type, type + "_evo1"];
+    if (!forms.some(t => row.tower_inventory[t] > 0) && !row.placed_towers.some(t => forms.includes(t.type))) throw apiError("ต้องมีป้อมชนิดนี้ก่อนวิจัย");
+    const rank = row.tower_research[type] || 0;
+    if (!Number.isSafeInteger(rank) || rank < 0 || rank >= researchLimit(row.best_wave)) throw apiError("ยังไม่ถึงด่านที่ปลดล็อกขั้นถัดไป");
+    const cost = researchCost(rank);
+    if (row.money < cost) throw apiError("เหรียญไม่พอ");
+    row.money -= cost;
+    row.tower_research[type] = rank + 1;
+    saveRow(row);
+    return { state: toClientState(row) };
+  },
+
+  rollGacha: async () => { throw apiError("ปิดการสุ่มป้อมแล้ว"); },
   recruitTower: async () => {
     // Retired direct purchases cannot charge money or grant inventory, including stale callers.
     throw apiError("ยกเลิกการซื้อป้อมโดยตรงแล้ว");
@@ -755,7 +816,7 @@ export const api = {
   exchangeTower: async () => {
     // Keep a rejecting endpoint for stale callers. Do not load, migrate or save
     // anything here: retired points can never turn into a selected tower.
-    throw apiError("ยกเลิกการแลกแต้มกาชาแล้ว ทุกครั้งสุ่มอิสระตามอัตราที่แสดง");
+    throw apiError("ยกเลิกการแลกแต้มกาชาแล้ว");
   },
 
   claimBossModule: async (wave, id) => {
@@ -966,6 +1027,7 @@ export const api = {
       returnModules(row, tower);
       row.upgrade_credit += tower.creditInvest || 0;
     }
+    row.interrupted_waves = {};
     row.run_best_wave = 1;
     row.challenge_session = null;
     row.money = PRESTIGE_START_MONEY;
@@ -1007,7 +1069,7 @@ export const api = {
     }
     challengeRun = { ...createDefaultRow(), wave: level, best_wave: level, run_best_wave: level,
       skins: campaign.skins, zombie_skin: campaign.zombie_skin, map_theme: campaign.map_theme,
-      money: mission.startingMoney, tower_inventory: inventory, challenge_session: session };
+      money: mission.startingMoney, diamonds: 0, tower_inventory: inventory, challenge_session: session };
     return { state: toClientState(challengeRun) };
   },
 
@@ -1036,3 +1098,14 @@ export const api = {
     return { challengeId: id, rank: best ? 1 : null, best: best ?? null };
   },
 };
+
+// The read, eligibility checks and write belong to the same transaction across tabs.
+export const api = Object.fromEntries(Object.entries(actions).map(([name, action]) => {
+  if (["getBalanceBackup", "getSurvivalBackup", "getBlueprintBackup"].includes(name)) return [name, action];
+  return [name, (...args) => {
+    if (name === "startWave" && typeof window !== "undefined" && globalThis.navigator?.locks) {
+      return registerPage().then(() => campaignTransaction(() => action(...args)));
+    }
+    return campaignTransaction(() => action(...args));
+  }];
+}));
