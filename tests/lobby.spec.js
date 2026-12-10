@@ -201,9 +201,18 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
   await page.evaluate(async () => {
-    const { clearWaveInstantFull, spawnWave } = await import("/scr/systems/waveController.js");
+    const { state } = await import("/scr/core/state.js");
+    const { completeWaveOnServer, spawnWave, cancelAutoPlay } = await import("/scr/systems/waveController.js");
+    // Isolate a completed combat outcome in the test, then exercise the real
+    // settlement, reward bank, next-wave and checkpoint logic. No debug mode.
+    cancelAutoPlay();
     for (let n = 0; n < 12; n++) {
-      await clearWaveInstantFull();
+      if (state.waveOutcome !== "active") throw new Error("Expected an active challenge wave");
+      state.waveOutcome = "clear";
+      await completeWaveOnServer();
+      if (state.wave !== n + 2 || !state.planning || state.settlementError) {
+        throw new Error("Challenge settlement did not advance to level " + (n + 2));
+      }
       if (n < 11) await spawnWave();
     }
   });
@@ -396,7 +405,10 @@ test("Prestige unlocks the compact 1x/2x field control in campaign and challenge
   const speed = page.locator("#battleSpeedBtn");
   await expect(speed).toBeHidden();
   await page.locator("#fieldReturn").click();
-  await page.locator(".topnav [data-action=profile]").click();
+  await expect(page.locator("#baseView")).toBeVisible();
+  // The compact layout exposes the profile in the footer instead of the
+  // desktop top navigation. Use whichever real control is visible.
+  await page.locator('.topnav [data-action=profile]:visible, .base-footer [data-action=profile]:visible').first().click();
   await page.locator("#openPrestigeBtn").click();
   await expect(page.locator("#confirmPrestigeBtn")).toBeEnabled();
   await expect(page.locator("#prestigeConfirmPage")).toContainText("×2");
