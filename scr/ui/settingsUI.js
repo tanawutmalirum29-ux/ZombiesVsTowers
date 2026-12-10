@@ -1,10 +1,8 @@
 // scr/ui/settingsUI.js
-import { api } from "../systems/api.js";
-import { dialogHeader, confirmGameAction } from "./dialogs.js";
-import { showToast } from "./toast.js";
+import { dialogHeader } from "./dialogs.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { resetMechanicTipFlags } from "./mechanicTipUI.js";
-import { syncVolumes, startMusic, stopMusic, playSFX } from "../systems/soundSystem.js";
+import { syncVolumes, unlockAudio, stopMusic, playSFX, testSound } from "../systems/soundSystem.js";
 
 export function createSettingsPage() {
   if (document.getElementById("settingsPage")) return;
@@ -25,73 +23,31 @@ export function createSettingsPage() {
         <label class="setting-range"><span>เสียงรวม</span><input type="range" id="settingMasterVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เอฟเฟกต์</span><input type="range" id="settingSfxVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เพลง</span><input type="range" id="settingMusicVolume" min="0" max="1" step="0.01"></label>
+        <button type="button" class="settings-action" id="testSoundBtn">ทดสอบเสียง</button>
+        <small id="testSoundStatus" role="status" hidden></small>
       </section>
 
-      ${api.getBlueprintBackup() ? `<section class="settings-section">
-        <h3>เซฟก่อนระบบพิมพ์เขียว</h3>
-        <button class="settings-action" id="exportBlueprintBackup">ดาวน์โหลดสำเนาก่อนย้ายระบบ</button>
-      </section>` : ""}
-      ${api.getBalanceBackup() ? `<section class="settings-section">
-        <h3>เซฟก่อนปรับบาลานซ์</h3>
-        <p>ป้อมเดิมคงเลเวลไว้ คืนป้อมช่วงพักเพื่อย้ายค่าอัปได้ เครดิตจากเพชรเดิมใช้กับการอัปป้อมทุกชนิด</p>
-        <button class="settings-action" id="exportBalanceBackup">ดาวน์โหลดสำเนาเซฟเดิม</button>
-        <button class="settings-action" id="restoreBalanceBackup">กลับไปเล่นจากสำเนานี้</button>
-      </section>` : ""}
-      ${api.getSurvivalBackup() ? `<section class="settings-section">
-        <h3>เซฟก่อนกติกาเอาชีวิตรอด</h3>
-        <p>สำเนาก่อนปรับ S2 เก็บเลเวล คลังป้อม และความคืบหน้าเดิมไว้</p>
-        <button class="settings-action" id="exportSurvivalBackup">ดาวน์โหลดสำเนาก่อน S2</button>
-        <button class="settings-action" id="restoreSurvivalBackup">เริ่มจากสำเนาก่อน S2</button>
-      </section>` : ""}
       <button class="settings-action" id="replayTutorialBtn"><i class="ico i-book"></i><b>ดูบทเรียนอีกครั้ง</b><i class="ico i-arrow"></i></button>
     </div>
   `;
   document.body.appendChild(overlay);
 
-  document.getElementById("exportBlueprintBackup")?.addEventListener("click", () => {
-    const url = URL.createObjectURL(new Blob([api.getBlueprintBackup()], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ZombiesVsTowers-before-blueprints.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  document.getElementById("exportBalanceBackup")?.addEventListener("click", () => {
-    const url = URL.createObjectURL(new Blob([api.getBalanceBackup()], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ZombiesVsTowers-before-ECON-B.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  document.getElementById("restoreBalanceBackup")?.addEventListener("click", async () => {
-    if (!await confirmGameAction({
-      title: "กู้คืนสำเนาเซฟ?", description: "แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อนปรับบาลานซ์ แล้วเล่นต่อด้วยกติกาปัจจุบัน",
-      confirmLabel: "ยืนยันกู้คืนเซฟ",
-    })) return;
+  document.getElementById("testSoundBtn").onclick = async () => {
+    const button = document.getElementById("testSoundBtn");
+    const status = document.getElementById("testSoundStatus");
+    button.disabled = true;
     try {
-      await api.restoreBalanceBackup();
-      window.location.reload();
-    } catch (error) { showToast(error.message); }
-  });
-  document.getElementById("exportSurvivalBackup")?.addEventListener("click", () => {
-    const url = URL.createObjectURL(new Blob([api.getSurvivalBackup()], { type: "application/json" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "ZombiesVsTowers-before-S2.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  document.getElementById("restoreSurvivalBackup")?.addEventListener("click", async () => {
-    if (!await confirmGameAction({
-      title: "กู้คืนสำเนาเซฟ?", description: "แทนที่ความคืบหน้าปัจจุบันด้วยสำเนาก่อน S2 แล้วเล่นต่อด้วยกติกาปัจจุบัน",
-      confirmLabel: "ยืนยันกู้คืนเซฟ",
-    })) return;
-    try {
-      await api.restoreSurvivalBackup();
-      window.location.reload();
-    } catch (error) { showToast(error.message); }
-  });
+      const result = await testSound();
+      status.textContent = result === "playing" ? "เล่นเสียงทดสอบแล้ว"
+        : result === "muted" ? "เปิดเสียงและเพิ่มระดับเสียงก่อนทดสอบ"
+        : "เบราว์เซอร์ยังไม่พร้อมเล่นเสียง แตะทดสอบอีกครั้ง";
+    } catch {
+      status.textContent = "อุปกรณ์ไม่สามารถเล่นเสียงได้ในขณะนี้";
+    } finally {
+      status.hidden = false;
+      button.disabled = false;
+    }
+  };
   document.getElementById("closeSettingsBtn").onclick = closeSettings;
   document.getElementById("replayTutorialBtn").onclick = () => {
     resetMechanicTipFlags();
@@ -99,18 +55,21 @@ export function createSettingsPage() {
   };
   document.getElementById("settingSound").onchange = e => {
     playerData.settings.sound = e.target.checked;
-    savePlayerData(); syncVolumes(); playSFX("button");
+    savePlayerData(); syncVolumes();
+    if (e.target.checked) void unlockAudio().then(ready => { if (ready) playSFX("button"); });
   };
   document.getElementById("settingMusic").onchange = e => {
     playerData.settings.music = e.target.checked;
     savePlayerData(); syncVolumes();
-    if (e.target.checked) startMusic(); else stopMusic();
+    if (e.target.checked) void unlockAudio();
+    else stopMusic();
     playSFX("button");
   };
   for (const [id, key] of [["settingMasterVolume","masterVolume"],["settingSfxVolume","sfxVolume"],["settingMusicVolume","musicVolume"]]) {
     document.getElementById(id).oninput = e => {
       playerData.settings[key] = Number(e.target.value);
       savePlayerData(); syncVolumes();
+      void unlockAudio();
     };
   }
 }
@@ -124,6 +83,7 @@ export function openSettings() {
   document.getElementById("settingMasterVolume").value = playerData.settings.masterVolume ?? 0.8;
   document.getElementById("settingSfxVolume").value = playerData.settings.sfxVolume ?? 0.65;
   document.getElementById("settingMusicVolume").value = playerData.settings.musicVolume ?? 0.22;
+  document.getElementById("testSoundStatus").hidden = true;
   document.getElementById("settingsPage").style.display = "block";
 }
 

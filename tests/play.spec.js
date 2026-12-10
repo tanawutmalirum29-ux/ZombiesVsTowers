@@ -104,6 +104,47 @@ test("navigation animates into the profile and battlefield and back to base", as
   await expect(page.locator("#battleView")).toHaveCSS("animation-name", "none");
 });
 
+test("all lobby return controls close the profile and keep the same campaign", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const navProfile = page.locator(".topnav [data-action=profile]");
+  const baseNav = page.locator("#baseNav");
+  const footerProfile = page.locator(".base-footer [data-action=profile]");
+  const base = page.locator("#baseView"), profile = page.locator("#profilePage");
+  const progress = () => page.evaluate(() => {
+    const row = JSON.parse(localStorage.getItem("tvz_local_player"));
+    return [row.wave, row.money, row.diamonds, row.active_wave];
+  });
+  const before = await progress();
+  // Exercise all three return controls on the wide layout, including the
+  // actual navigation button that was broken. On phones the topnav is
+  // intentionally hidden: use the real footer entry and visible return controls.
+  for (const wide of [true, false]) {
+    await page.setViewportSize(wide ? { width: 1280, height: 740 } : { width: 390, height: 844 });
+    const opener = wide ? navProfile : footerProfile;
+    await expect(opener).toBeVisible();
+    if (wide) await expect(baseNav).toBeVisible();
+    else await expect(baseNav).toBeHidden();
+    for (const control of wide ? ["#baseNav", ".wordmark", "#closeProfileBtn"] : [".wordmark", "#closeProfileBtn"]) {
+      await opener.click();
+      await expect(profile).toBeVisible();
+      await expect(base).toBeHidden();
+      await expect(navProfile).toHaveAttribute("aria-current", "page");
+      await expect(page.locator(control)).toBeVisible();
+      await page.locator(control).click();
+      await expect(base).toBeVisible();
+      await expect(profile).toBeHidden();
+      await expect(baseNav).toHaveAttribute("aria-current", "page");
+      await expect(navProfile).not.toHaveAttribute("aria-current", "page");
+      await expect(page.locator("#fieldExitConfirm")).toHaveCount(0);
+      expect(await page.evaluate(() => document.body.dataset.view)).toBe("base");
+    }
+    await opener.click();
+    await page.keyboard.press("Escape");
+    await expect(base).toBeVisible();
+    expect(await progress()).toEqual(before);
+  }
+});
+
 test("the lobby profile is a page and its child dialogs return to it after rotation", async ({ page, isMobile }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const opener = page.locator(".base-footer [data-action=profile]");

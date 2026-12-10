@@ -242,7 +242,12 @@ function requestFieldExit({ stay = false } = {}) {
 
 function initControls() {
   const actions = {
-    base: () => requestFieldExit(),
+    base: () => {
+      // Lobby navigation must close the profile even though there is no
+      // active battlefield to leave. In battle, retain the retreat/exit guard.
+      if (!state.inBattle) return closeProfilePage();
+      return requestFieldExit();
+    },
     battle: () => switchView(true),
     challenge: () => openChallengePage(enterChallenge),
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
