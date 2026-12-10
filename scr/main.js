@@ -14,7 +14,7 @@ import { createSettingsPage, openSettings } from "./ui/settingsUI.js";
 import { initSoundSystem, syncVolumes } from "./systems/soundSystem.js";
 import { applyFullGameData, saveGame } from "./systems/saveSystem.js";
 import { api } from "./systems/api.js";
-import { openModuleWorkshop } from "./ui/moduleUI.js";
+import { openBossRewards, openModuleWorkshop } from "./ui/moduleUI.js";
 import { initGachaUI, openGachaPage } from "./ui/gachaUI.js";
 import { closeProfilePage, createProfilePage, openProfilePage, refreshProfileUI } from "./ui/profileUI.js";
 import { openEvolvePage } from "./ui/evolveUI.js";
@@ -253,6 +253,7 @@ function initControls() {
     quests: openDailyQuestPage,
     evolve: openEvolvePage,
     modules: () => openModuleWorkshop(),
+    bossRewards: () => openBossRewards(),
     daily: openDailyRewardPage,
   };
   for (const button of document.querySelectorAll("[data-action]")) {

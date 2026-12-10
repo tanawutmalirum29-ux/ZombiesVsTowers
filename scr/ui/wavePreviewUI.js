@@ -1,4 +1,4 @@
-import { icon, currencyAmount } from "./gameIcons.js";
+import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
 // scr/ui/wavePreviewUI.js
 // Preparation intel uses the issued roster generator on first entry, reload,
 // and every settlement. The automatic three-second briefing reuses the same panel.
@@ -8,7 +8,6 @@ import { icon, currencyAmount } from "./gameIcons.js";
 import { state } from "../core/state.js";
 import { playerData } from "../systems/playerData.js";
 import { ENEMY_BASE } from "../data/waveConfig.js";
-import { openModuleWorkshop } from "./moduleUI.js";
 import { animateZombiePreview } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 
@@ -108,30 +107,19 @@ export function showWaveRewards(summary) {
   const challenge = Boolean(challengeClear);
   // First-clear rewards share campaign currency with combat loot. Preserve
   // distinct challenge and campaign currencies when a reward is banked at base.
-  const amounts = [
-    ["money", Number(loot.money || 0) + (challenge ? 0 : Number(firstClearGold || 0)), challenge],
-    ["diamond", Number(loot.diamonds || 0) + (challenge ? 0 : Number(bonus || 0)), challenge],
-    ...(challenge ? [
-      ["money", Number(challengeClear.rewardMoney || 0), false],
-      ["diamond", Number(challengeClear.rewardDiamonds || 0), false],
-    ] : []),
-  ];
+  const money = Number(loot.money || 0) + (challenge ? 0 : Number(firstClearGold || 0));
   const exp = Number(loot.exp || 0);
-  const gains = amounts.filter(([, value]) => value > 0)
-    .map(([type, value, isChallenge]) => currencyAmount(type, value, false, isChallenge));
-  if (exp) gains.push(`<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`);
+  const diamonds = Number(loot.diamonds || 0) + (challenge ? 0 : Number(bonus || 0));
+  const gains = [];
+  if (money > 0) gains.push(currencyAmount("money", money, false, challenge));
+  if (exp > 0) gains.push(`<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`);
+  if (diamonds > 0) gains.push(currencyAmount("diamond", diamonds, false, challenge));
+  if (challenge) gains.push(rewardAmounts(challengeClear.rewardMoney, challengeClear.rewardDiamonds));
   if (moduleParts) {
     const partsArt = new URL("../../assets/art/modules/parts.webp", import.meta.url);
     gains.push(`<span class="wave-parts" aria-label="ชิ้นส่วน +${Number(moduleParts)}"><img src="${partsArt}" alt="" width="20" height="20">+${Number(moduleParts).toLocaleString("en-US")}</span>`);
   }
   rewardsEl.innerHTML = gains.join("");
-  if (moduleParts && playerData.modules.offers.length) {
-    const button = document.createElement("button");
-    button.className = "reward-choice";
-    button.textContent = "เลือกโมดูล";
-    button.onclick = () => openModuleWorkshop(() => showWaveRewards(summary));
-    rewardsEl.append(button);
-  }
 }
 
 export function showWaveDefeat(summary) {

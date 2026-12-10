@@ -61,6 +61,7 @@ async function awaitBattle(page, wave) {
 test("Start continues through two real three-second briefings until Cancel", async ({ page }) => {
   test.slow();
   await prepareWave(page);
+  await expect(page.locator("#startWaveBtn")).toHaveText("เริ่มเวฟ");
   await page.locator("#startWaveBtn").click();
   await awaitBattle(page, 9);
   const cancel = page.locator("#autoPlayBtn");
@@ -86,7 +87,7 @@ test("Start continues through two real three-second briefings until Cancel", asy
   }
 
   await cancel.click();
-  await expect(cancel).toHaveText("เล่นต่อเนื่อง");
+  await expect(cancel).toHaveText("เปิดอัตโนมัติ");
   expect(await page.evaluate(() => window.autoTest.state.waveOutcome)).toBe("active");
   await clearWave(page);
   await expect(page.locator("#startWaveBtn")).toBeVisible();

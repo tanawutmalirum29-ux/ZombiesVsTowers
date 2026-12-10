@@ -75,14 +75,19 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
     const { updateUI } = await import("/scr/ui/hud.js");
     const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
     state.money = state.diamonds = Number.MAX_SAFE_INTEGER;
+    state.wave = 1234;
     updateUI();
-    showWaveDefeat({ wave: 95, deaths: 13, rangedLeft: 2, boss: { hp: 999999999, maxHp: 1000000000 } });
+    showWaveDefeat({ wave: state.wave, deaths: 13, rangedLeft: 2, boss: { hp: 999999999, maxHp: 1000000000 } });
   });
   await expect(page.locator("#fieldMoney")).toHaveAttribute("title", "9,007,199,254,740,991");
   expect((await expectBoardFits(page)).height).toBeCloseTo(initial.height, 1);
 
   for (const [width, height] of [[820, 1024], [390, 844], [320, 568], [280, 320], [844, 390], [1180, 682]]) {
     await page.setViewportSize({ width, height });
+    const wave = page.locator("#wave");
+    await expect(wave).toHaveText("1234");
+    await expect(wave).toBeInViewport({ ratio: .99 });
+    expect(await wave.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await expectBoardFits(page);
     await expectPageFits(page, { width, height });
     // A short screen may scroll its controls, but every action remains reachable.
@@ -191,7 +196,7 @@ test("phone board and loot layer never move when tapping map towers or cycling p
     await page.locator("#startWaveBtn").click();
     await expect(page.locator("#waveThreat")).toBeVisible();
     await expect(page.locator("#fieldStatus")).toBeHidden();
-    await expect(page.locator("#towerSurvival")).toBeHidden();
+    await expect(page.locator("#towerSurvival")).toHaveCount(0);
     const enemy = await page.locator("#waveThreat").boundingBox();
     const board = await page.locator("#game").boundingBox();
     expect(enemy.x + enemy.width).toBeCloseTo(board.x + board.width - 7, 0);

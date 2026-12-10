@@ -118,17 +118,15 @@
     <div class="field-layout">
       <aside class="field-intel" aria-label="สถานะการรบ">
         <div class="wave-heading">
-          <h2 title="เลเวล"><b id="wave">01</b></h2>
-          <span class="field-status" id="fieldStatus" role="status" hidden>เตรียมการ</span>
+          <div class="wave-marker"><h2 title="ด่าน"><b id="wave">01</b></h2>
+            <button type="button" class="boss-chest field-chest" id="fieldBossChest" data-action="bossRewards" aria-haspopup="dialog" hidden></button>
+          </div>
+          <span class="field-status" id="fieldStatus" role="status" hidden>รอบันทึกผล</span>
         </div>
         <div class="field-readouts">
           <div class="field-live-stats">
           <div id="waveClock" class="field-metric" hidden>
             <span><i class="ico i-timer"></i><span id="timeLabel">เวลาภารกิจ</span></span><b><span id="time">0</span> <small>วิ</small></b>
-          </div>
-          <div id="towerSurvival" class="field-metric" hidden title="แพ้ทันทีเมื่อไม่มีป้อมที่ทำงานอยู่ ป้อมที่กำลังฟื้นยังไม่นับ">
-            <span><i class="ico i-turret"></i>พร้อมรบ <b id="operationalTowers">0</b></span>
-            <span>กำลังฟื้น <b id="rebuildingTowers">0</b></span>
           </div>
           <p id="mode" role="img"></p>
           </div>
@@ -162,8 +160,8 @@
 
       <aside class="field-controls" aria-label="จัดแนวป้อม">
         <div class="field-actions">
-          <button id="startWaveBtn" class="primary-action" disabled><i class="ico i-play" aria-hidden="true"></i>เริ่มเล่นต่อเนื่อง</button>
-          <button id="autoPlayBtn" class="ghost-action" aria-pressed="false" hidden>เล่นต่อเนื่อง</button>
+          <button id="startWaveBtn" class="primary-action" title="เริ่มเวฟนี้และเริ่มเวฟถัดไปอัตโนมัติ" disabled><i class="ico i-play" aria-hidden="true"></i>เริ่มเวฟ</button>
+          <button id="autoPlayBtn" class="ghost-action" aria-pressed="false" hidden>เปิดอัตโนมัติ</button>
           <button id="starterSquadBtn" class="ghost-action" title="วางป้อมเริ่มต้นที่มีให้ครบ 3 ช่อง" aria-label="วางป้อมเริ่มต้นที่มีให้ครบ 3 ช่อง" hidden>จัดชุด 3 ป้อม</button>
           <button id="practiceWaveBtn" class="ghost-action" hidden>ฝึกเวฟที่ผ่านมา</button>
           <button id="retreatWaveBtn" class="ghost-action" title="ถอนกำลังกลับไปจัดทีมและลองเวฟเดิม" aria-label="ถอนกำลังกลับไปจัดทีมและลองเวฟเดิม" hidden>ถอนกำลัง</button>
@@ -207,7 +205,7 @@
       <li><strong>สร้างแนวป้องกันให้ครบ</strong><p>ผู้เล่นใหม่มีป้อมพื้นฐาน 3 ป้อม วางให้ครบก่อนเริ่มเวฟ ป้อมที่ยังอยู่ในคลังไม่ช่วยรักษาทีมไว้</p></li>
       <li><strong>อยู่รอดด้วยป้อมที่พร้อมรบ</strong><p>แคมเปญไม่มีเวลาจำกัด แพ้ทันทีเมื่อป้อมที่วางอยู่แตกหมดพร้อมกัน แม้บางป้อมกำลังเติมหลอดฟื้น ป้อมฮีลที่ยังทำงานอยู่ก็นับเป็นผู้รอด ป้อมจะแตกและฟื้นต่อได้ตราบใดที่ยังมีเพื่อนพร้อมรบอย่างน้อยหนึ่งป้อม</p></li>
       <li><strong>ใช้ฮีลรักษาและเร่งฟื้น</strong><p>ป้อมฮีลช่วยได้รวมครั้งละ 2 เป้าหมาย รักษาป้อมเลือดต่ำก่อน แล้วช่วยเติมหลอดฟื้น ป้อมหนึ่งรับการเร่งจากฮีลได้รวมไม่เกินครึ่งหลอดต่อการแตกหนึ่งครั้ง ผ่านเวฟ 15 และ 35 ได้ป้อมฮีลอย่างละ 1 ตัว</p></li>
-      <li><strong>เล่นต่อเนื่องและหยุดจัดทีมได้</strong><p>กดเริ่มเล่นต่อเนื่องครั้งเดียว ทุกเวฟจบจะซ่อมป้อมเต็ม แสดงศัตรู 3 วินาที แล้วเริ่มเวฟถัดไปเอง แพ้แล้วลองเวฟเดิม กดยกเลิกอัตโนมัติเพื่อหยุดเริ่มเวฟต่อไป หรือถอนกำลังเพื่อหยุดการรบทันที ช่วงเตรียมใช้เหรียญอัปป้อม ย้ายพร้อมเลเวลและโมดูล หรือคืนคลังเพื่อรับค่าอัปคืนได้</p></li>
+      <li><strong>เริ่มเวฟและหยุดจัดทีม</strong><p>กดเริ่มเวฟครั้งเดียว ทุกเวฟจบจะซ่อมป้อมเต็ม แสดงศัตรู 3 วินาที แล้วเริ่มเวฟถัดไปเอง แพ้แล้วลองเวฟเดิม กดยกเลิกอัตโนมัติเพื่อหยุดเริ่มเวฟต่อไป หรือถอนกำลังเพื่อหยุดการรบทันที ช่วงเตรียมใช้เหรียญอัปป้อม ย้ายพร้อมเลเวลและโมดูล หรือคืนคลังเพื่อรับค่าอัปคืนได้</p></li>
     </ol>
     <ol class="guide-steps challenge-only">
       <li><strong>เลือกป้อมของคุณ</strong><p>ใช้ได้ทั้งป้อมในคลังและป้อมที่วางไว้ในสนามหลัก รวมถึงร่าง Evo ป้อมเริ่มที่เลเวล 1 ในแต่ละรอบ ใช้เหรียญท้าทายเมื่ออัปเกรด</p></li>
