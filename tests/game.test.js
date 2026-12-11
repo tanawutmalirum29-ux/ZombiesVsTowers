@@ -495,7 +495,8 @@ test("air supply checks both rosters, migrates once and can replace one full-boa
   assert.equal(result.airSupplyGranted, true);
   assert.equal((await api.getState()).towerInventory.rapid, 1);
   const swapped = (await api.deployAirSupply(4)).state;
-  assert.deepEqual(swapped.placedTowers[4], { slotIndex: 4, type: "rapid", level: 1, totalInvest: 0 });
+  assert.ok(swapped.placedTowers[4].id);
+  assert.deepEqual(swapped.placedTowers[4], { id: swapped.placedTowers[4].id, slotIndex: 4, type: "rapid", level: 1, totalInvest: 0 });
   assert.equal(swapped.placedTowers.length, 10);
   assert.equal(swapped.money, result.state.money + 20);
   assert.equal(swapped.towerInventory.normal, 1);
@@ -599,7 +600,7 @@ test("legacy gacha history is archived once and survives primary and mirror reco
   assert.deepEqual(first.playerData.supplyPoints, {});
   assert.equal(Object.hasOwn(first.playerData, "firstDiamondUsed"), false);
   assert.equal(first.playerData.gachaRulesVersion, 1);
-  assert.deepEqual([first.money, first.diamonds, first.placedTowers, first.towerInventory], [97733, 1461, placed, inventory]);
+  assert.deepEqual([first.money, first.diamonds, first.placedTowers, first.towerInventory], [97733, 1461, [{ ...placed[0], id: "legacy-1-0" }], inventory]);
   assert.equal(saved.get(GACHA_BACKUP_KEY), original);
   const persisted = saved.get("tvz_local_player");
   assert.equal(Object.hasOwn(JSON.parse(persisted), "supply_points"), false);
@@ -610,7 +611,7 @@ test("legacy gacha history is archived once and survives primary and mirror reco
   // Serialize the actual full-save shape without invoking unrelated HUD/toast UI.
   setPlayerData(first.playerData);
   Object.assign(state, { money: first.money, diamonds: first.diamonds, wave: first.wave,
-    towerInventory: first.towerInventory, totalPlayTime: first.totalPlayTime,
+    savedTeams: first.savedTeams, towerInventory: first.towerInventory, totalPlayTime: first.totalPlayTime,
     totalZombiesKilled: first.totalZombiesKilled, challengeSession: null,
     towers: first.placedTowers.map(tower => ({ ...tower, slot: { index: tower.slotIndex } })) });
   saveGame();
@@ -857,10 +858,10 @@ test("challenge multipliers cover immediate and outstanding kills and level one 
   }
 });
 
-test("the arena requires a settled campaign and borrows owned forms at level one", async () => {
+test("the arena requires a settled campaign and borrows only unreserved forms at level one", async () => {
   seedRow({
     wave: 65, best_wave: 99, prestige_level: 2, money: 4500, diamonds: 70,
-    total_play_time: 630, tower_inventory: { storm: 3, rapid_evo1: 1 },
+    total_play_time: 630, tower_inventory: { storm: 3, rapid_evo1: 1, normal: 1 },
     placed_towers: [{ slotIndex: 0, type: "rapid_evo1", level: 4, totalInvest: 90 }, { slotIndex: 1, type: "normal", level: 7 }],
     challenge_session: { id: "speedrun" }, challenge_best: { speedrun: { score: 1234, elapsedSeconds: 112 } },
   });
@@ -875,11 +876,12 @@ test("the arena requires a settled campaign and borrows owned forms at level one
   assert.equal(one.totalPlayTime, 0);
   assert.equal(one.money, 100);
   assert.deepEqual(one.placedTowers, []);
-  assert.deepEqual(one.towerInventory, { storm: 3, rapid_evo1: 2, normal: 1, healer: 2 });
+  assert.deepEqual(one.towerInventory, { storm: 3, rapid_evo1: 1, normal: 1, healer: 2 });
   await assert.rejects(api.startWave(), /วางป้อม/);
   await assert.rejects(api.placeTower("rapid", 1), /ไม่มีป้อม/);
   const first = await api.placeTower("rapid_evo1", 1);
-  assert.deepEqual(first.state.placedTowers, [{ slotIndex: 1, type: "rapid_evo1", level: 1, totalInvest: 0 }]);
+  assert.ok(first.state.placedTowers[0].id);
+  assert.deepEqual(first.state.placedTowers, [{ id: first.state.placedTowers[0].id, slotIndex: 1, type: "rapid_evo1", level: 1, totalInvest: 0 }]);
   await assert.rejects(api.placeTower("rapid_evo1", 2), /1 ป้อม/);
   await api.sellTower(1);
   await assert.rejects(api.placeTower("normal", 2), /ชนิดเดียว/);
@@ -1582,4 +1584,131 @@ test("wave 40 supplies a missing long-range air counter once, including after re
     await api.startWave({practice:true,practiceStage:40});
     assert.equal((await api.completeWave()).supplyTower,null);
   }
+});
+
+test("saved team unlocks are permanent, sequential and idempotent", async () => {
+  const fresh = await api.getState();
+  assert.deepEqual(fresh.savedTeams.teams.map(t => t.unlocked), [true, true, true, false, false]);
+  const before = saved.get("tvz_local_player");
+  await assert.rejects(api.unlockTeam(4), /เพชร/);
+  await assert.rejects(api.unlockTeam(5), /ก่อนหน้า/);
+  assert.equal(saved.get("tvz_local_player"), before);
+  seedRow({ diamonds: 140 });
+  await Promise.all([api.unlockTeam(4), api.unlockTeam(4)]);
+  assert.equal((await api.getState()).diamonds, 100);
+  await Promise.all([api.unlockTeam(5), api.unlockTeam(5)]);
+  assert.equal((await api.getState()).diamonds, 0);
+  await api.renameTeam(5, "หลังฐาน");
+  assert.equal((await api.getState()).savedTeams.teams[4].name, "หลังฐาน");
+});
+
+test("one hundred team changes preserve both same-slot tower identities and the campaign economy", async () => {
+  const { captureConditions } = await import("../scr/systems/savedTeams.js");
+  const legacy = { slotIndex: 0, type: "normal", level: 5, totalInvest: 44, creditInvest: 10,
+    targetMode: "bossFirst", targetPriority: "ground", modules: { attack: "payload" } };
+  seedRow({ balance_version: 3, wave: 4, diamonds: 17, money: 95, upgrade_credit: 8,
+    tower_inventory: { normal: 1 }, modules: { stock: { plating: 1, payload: 1 }, parts: 0 },
+    placed_towers: [legacy] });
+  const first = await api.getState();
+  assert.deepEqual(first.placedTowers, [{ ...legacy, id: "legacy-1-0" }]);
+  const copy = (await api.placeTower("normal", 0, { team: 2 })).state.savedTeams.teams[1].towers[0];
+  assert.notEqual(copy.id, first.placedTowers[0].id);
+  await assert.rejects(api.placeTower("normal", 0, { team: 3 }));
+  const ctx = { team: 2, expected: copy.id };
+  await api.equipModule(0, "utility", "plating", ctx);
+  await assert.rejects(api.equipModule(0, "utility", "plating", { team: 1 }));
+  await assert.rejects(api.evolve("normal", 0));
+  applyFullGameData(await api.getState());
+  const wounded = state.towers[0];
+  Object.assign(wounded, { hp: 11, cooldown: 0.7, dead: true, waitingRespawn: true,
+    respawnDelay: .08, respawnProgress: .13, rebuildAssistUsed: .21, poison: { remaining: 2 } });
+  const healthy = new Map();
+  for (let i = 0; i < 100; i++) {
+    const id = i % 2 ? 1 : 2;
+    const next = (await api.activateTeam(id, state.savedTeams.generation, captureConditions(state.towers))).state;
+    applyFullGameData(next);
+    const live = state.towers[0];
+    assert.equal(live.id, id === 1 ? wounded.id : copy.id);
+    if (id === 1) {
+      assert.ok(Math.abs(live.hp - 11) < 1e-10);
+      for (const key of ["cooldown","dead","waitingRespawn","respawnDelay","respawnProgress","rebuildAssistUsed","poison"]) {
+        assert.deepEqual(live[key], wounded[key]);
+      }
+    } else {
+      assert.equal(live.hp, live.maxHp);
+      assert.equal(live.dead, false);
+      healthy.set(live.id, live.level);
+    }
+    assert.deepEqual([next.money, next.diamonds, next.wave, next.playerData.upgradeCredit], [95,17,4,8]);
+    assert.deepEqual(next.playerData.modules.stock, { plating: 0, payload: 1 });
+    assert.deepEqual(next.towerInventory, { normal: 0 });
+    assert.deepEqual(live.modules, id === 1 ? legacy.modules : { utility: "plating" });
+  }
+  assert.deepEqual([...healthy.values()], [1]);
+  await api.moveTower(0,9,{ team: 1, expected: wounded.id });
+  const moved = (await api.getState()).placedTowers[0];
+  assert.deepEqual([moved.slotIndex,moved.level,moved.id,moved.totalInvest,moved.creditInvest], [9,5,wounded.id,44,10]);
+  await api.activateTeam(2);
+  await api.salvageModule("payload"); // Last loose copy is spare because team 1 holds the other.
+  await api.startWave();
+  await assert.rejects(api.activateTeam(1));
+  await api.failWave();
+  const remove = () => api.sellTower(9, {team:1, expected:wounded.id});
+  const refunded = (await remove()).state;
+  await assert.rejects(remove());
+  assert.deepEqual([refunded.money,refunded.playerData.upgradeCredit,refunded.towerInventory.normal,refunded.playerData.modules.stock.payload], [129,18,1,1]);
+  await api.activateTeam(1);
+  await assert.rejects(api.startWave(), /วางป้อม/);
+  const redeployed = (await api.placeTower("normal",9)).state.placedTowers[0];
+  assert.notEqual(redeployed.id, wounded.id);
+  assert.equal(redeployed.level, 1);
+  await assert.rejects(remove());
+});
+
+test("Prestige and arena isolate parked rosters including their modules and credits", async () => {
+  seedRow({ balance_version: 3, diamonds: 40, wave: 100, tower_inventory: { coil: 1 },
+    modules: {stock: { optics: 1 }}, upgrade_credit: 20, money: 2000 });
+  await api.unlockTeam(4);
+  await api.renameTeam(4,"สำรอง");
+  await api.placeTower("coil",5,{team:4});
+  await api.equipModule(5,"utility","optics",{team:4});
+  const upgraded = (await api.upgradeTower(5,{team:4})).state;
+  const original = saved.get("tvz_local_player");
+  const arena = (await api.startChallenge("one_tower")).state;
+  assert.equal(arena.towerInventory.coil, 0);
+  await assert.rejects(api.placeTower("coil",0));
+  await assert.rejects(api.activateTeam(4));
+  await api.exitChallenge();
+  assert.equal(saved.get("tvz_local_player"), original);
+  const reset = (await api.prestige()).state;
+  assert.deepEqual([reset.money,reset.diamonds,reset.wave,reset.towerInventory.coil], [100,0,1,1]);
+  assert.equal(reset.playerData.upgradeCredit, upgraded.playerData.upgradeCredit + upgraded.savedTeams.teams[3].towers[0].creditInvest);
+  assert.equal(reset.playerData.modules.stock.optics, 1);
+  assert.deepEqual(reset.savedTeams.teams[3], {id:4,name:"สำรอง",unlocked:true,towers:[]});
+  await assert.rejects(api.prestige());
+});
+
+test("saved teams migrate a pending encounter and restore every roster from the recovery mirror", async () => {
+  const { waveRoster } = await import("../scr/systems/waveGenerator.js");
+  const { saveGame } = await import("../scr/systems/saveSystem.js");
+  seedRow({ balance_version:3, gacha_rules_version:1, money:500, diamonds:52, wave:3,
+    placed_towers:[{type:"normal_evo1",slotIndex:6,level:4,totalInvest:200,creditInvest:60,
+      targetMode:"nearest",targetPriority:"ground",modules:{utility:"optics"}}],
+    tower_inventory:{normal:1}, upgrade_credit:19,
+    active_wave:{id:"old-encounter",wave:3,enemies:waveRoster(3),practice:false} });
+  const original = saved.get("tvz_local_player");
+  const migrated = await api.getState();
+  assert.equal(saved.get("tvz_before_saved_teams"), original);
+  assert.equal(JSON.parse(saved.get("tvz_local_player")).active_wave.id, "old-encounter");
+  assert.deepEqual(migrated, await api.getState());
+  await assert.rejects(api.activateTeam(2));
+  const recovered = await api.getState({restartWave:true});
+  assert.equal(recovered.playerData.interruptedWaves["wave-3"].id, "old-encounter");
+  await api.placeTower("normal", 2, {team:2});
+  const switched = (await api.activateTeam(2)).state;
+  applyFullGameData(switched);
+  saveGame();
+  saved.delete("tvz_local_player");
+  assert.deepEqual(await api.getState(), switched);
+  assert.deepEqual([switched.wave,switched.money,switched.diamonds,switched.playerData.upgradeCredit], [3,500,52,19]);
 });

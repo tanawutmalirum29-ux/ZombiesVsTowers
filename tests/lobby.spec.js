@@ -165,10 +165,10 @@ test("a challenge borrows towers only after campaign retreat and confirms early 
   await expect(page.locator("#startWaveBtn")).toBeVisible();
 });
 
-test("One Tower allows one owned tower, including a deployed Evo, and reload starts a fresh attempt", async ({ page }) => {
+test("One Tower allows one owned tower, including a spare Evo, and reload starts a fresh attempt", async ({ page }) => {
   await page.goto("/");
   await page.evaluate(() => localStorage.setItem("tvz_local_player", JSON.stringify({
-    diamonds: 200, tower_inventory: { normal: 2 },
+    diamonds: 200, tower_inventory: { normal: 2, diamond_cannon_evo1: 1 },
     placed_towers: [{ slotIndex: 3, type: "diamond_cannon_evo1", level: 5, totalInvest: 160 }],
   })));
   await page.reload();

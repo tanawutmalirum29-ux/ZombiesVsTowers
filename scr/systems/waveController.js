@@ -217,8 +217,9 @@ export async function spawnWave({ practice = false, practiceStage } = {}) {
   state.waveTimeLeft = state.challengeSession?.timeLimitSeconds ?? null;
   try {
     flushPlayTime();
-    const data = await api.startWave({ practice, practiceStage });
+    const data = await api.startWave({ practice, practiceStage, generation: field.savedTeams?.generation });
     if (field !== state || currentRun !== runId) return;
+    if (data.state && !data.challengeSession) applyFullGameData(data.state);
     state.encounterId = data.encounterId;
     state.wave = data.wave;
     state.currentWavePreview = previewRoster(data.enemies);

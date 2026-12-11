@@ -1,3 +1,4 @@
+import { ownedFieldTowers } from "../systems/savedTeams.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { BLUEPRINTS, BLUEPRINT_TIERS, blueprintArt, sourceSchedule } from "../data/blueprints.js";
 import { researchCost, researchFactor, researchLimit } from "../data/towerUpgrades.js";
@@ -21,7 +22,7 @@ function canCraft(type) {
   return playerData.bestWave >= r.firstWave && availableSheets(type) >= r.sheets && state.diamonds >= r.diamonds;
 }
 function owned(type) {
-  return (state.towerInventory[type] || 0) + state.towers.filter(t => t.type === type).length;
+  return (state.towerInventory[type] || 0) + ownedFieldTowers(state).filter(t => t.type === type).length;
 }
 
 function craftButton(type) {
