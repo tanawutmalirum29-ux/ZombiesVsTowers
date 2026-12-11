@@ -3,12 +3,13 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { chromium } from "@playwright/test";
 import { TOWER_HEADS, TOWER_TILE, TOWER_HEAD_SIZE } from "../scr/data/towerWeapons.js";
+import { isSpecialTower } from "../scr/data/specialTowers.js";
 import { CONDITION_CLIPS, CONDITION_COLUMNS, CONDITION_TILE } from "../scr/render/towerCondition.js";
 import { drawNormalTower } from "../scr/render/towerSkins/base.js";
 
 const art = new URL("../assets/art/", import.meta.url);
 const types = Object.keys(TOWER_HEADS);
-const radial = new Set(["storm", "healer", "seismic", "pulse_relay", "barrier_relay"]);
+const radial = new Set(["storm", "healer", "seismic", "pulse_relay", "barrier_relay", "glacial_core", "chrono_rift", "inferno_wall"]);
 const batteries = new Set(["rapid", "rapid_evo1", "vanguard", "flak", "lightning", "lightning_evo1", "pomegranate_storm"]);
 
 // A dish loses its rim in sectors. A gun throws its barrel separately from
@@ -19,7 +20,7 @@ const rigs = {
   battery: [[61,64], [43,49], [43,79], [72,45], [96,77], [97,52]],
 };
 
-function bake({ skin, index, sourceSize, fieldSize, tile, columns, clips, joints }) {
+function bake({ skin, index, standalone, sourceSize, fieldSize, tile, columns, clips, joints }) {
   function canvas(width, height = width) {
     const element = document.createElement("canvas");
     element.width = width;
@@ -42,6 +43,8 @@ function bake({ skin, index, sourceSize, fieldSize, tile, columns, clips, joints
     head.scale(sourceSize / fieldSize, sourceSize / fieldSize);
     window.drawObsidian(head, { fireAnim: 0 });
     head.restore();
+  } else if (standalone) {
+    head.drawImage(window.singleHead, 0, 0, sourceSize, sourceSize);
   } else {
     head.drawImage(window.headAtlas, index % 8 * sourceSize, Math.floor(index / 8) * sourceSize,
       sourceSize, sourceSize, 0, 0, sourceSize, sourceSize);
@@ -257,15 +260,28 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 try {
   const page = await browser.newPage();
   await page.addScriptTag({ content: "window.drawObsidian = " + drawNormalTower.toString() });
+  const elementalOnly = process.argv.includes("--elemental");
   for (const [skin, sheet] of [["default","outpost-towers.webp"],["Songkran","songkran-towers.webp"],["obsidian",null]]) {
+    if (elementalOnly && !sheet) continue;
     const output = new URL("tower-condition/" + skin + "/", art);
     await mkdir(output, { recursive: true });
     if (sheet) await page.evaluate(async data => {
       const im = new Image(); im.src = "data:image/webp;base64," + data; await im.decode(); window.headAtlas = im;
     }, (await readFile(new URL(sheet, art))).toString("base64"));
     for (const [index, type] of (sheet ? types : ["normal"]).entries()) {
+      const standalone = isSpecialTower(type);
+      if (elementalOnly && !standalone) continue;
+      if (standalone) {
+        const file = new URL("special-towers/" + skin + "/" + type + ".webp", art);
+        await page.evaluate(async data => {
+          const image = new Image();
+          image.src = "data:image/webp;base64," + data;
+          await image.decode();
+          window.singleHead = image;
+        }, (await readFile(file)).toString("base64"));
+      }
       const joints = radial.has(type) ? rigs.dish : batteries.has(type) ? rigs.battery : rigs.gun;
-      const data = await page.evaluate(bake, { skin, index, joints, sourceSize: TOWER_TILE,
+      const data = await page.evaluate(bake, { skin, index, standalone, joints, sourceSize: TOWER_TILE,
         fieldSize: TOWER_HEAD_SIZE, tile: CONDITION_TILE, columns: CONDITION_COLUMNS, clips: CONDITION_CLIPS });
       await writeFile(new URL(type + ".webp", output), Buffer.from(data, "base64"));
     }

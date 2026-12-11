@@ -10,7 +10,7 @@ function specialHead(type,skin) {
   const variant=skin==="Songkran"?"Songkran":"default", key=variant+"/"+type;
   if(!standalone.has(key)) {
     const record={ image:null };
-    record.ready=loadAtlas("special-towers/"+key+".svg").then(image=>{record.image=image;});
+    record.ready=loadAtlas("special-towers/"+key+".webp").then(image=>{record.image=image;});
     standalone.set(key,record);
   }
   return standalone.get(key);
@@ -59,7 +59,8 @@ function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
 }
 
 export function towerAtlasReady(type, skin) {
-  return !isSpecialTower(type) && !(type === "normal" && skin === "obsidian") &&
+  if (isSpecialTower(type)) return Boolean(specialHead(type, skin).image);
+  return !(type === "normal" && skin === "obsidian") &&
     Boolean((skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image);
 }
 

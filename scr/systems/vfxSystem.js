@@ -1,6 +1,7 @@
 // Lightweight Canvas VFX: pooled-style short-lived particles and impact rings.
-// No external assets/dependencies; intentionally capped for low-end/mobile devices.
+// Cap simultaneous effects on low-end/mobile devices.
 import { state } from "../core/state.js";
+import { drawElementalSprite } from "../render/elementalSprites.js";
 let enabled = true;
 
 const MAX_PARTICLES = 220;
@@ -61,10 +62,10 @@ export function drawMuzzleFlash(ctx, port, paint, strength) {
   ctx.restore();
 }
 
-export function spawnRing(x, y, radius = 12, duration = 0.25, color = "#fff") {
+export function spawnRing(x, y, radius = 12, duration = 0.25, color = "#fff", art = null) {
   const { rings } = state.effects;
   if (!enabled) return;
-  rings.push({ x, y, radius, start: radius * 0.35, life: duration, max: duration, color });
+  rings.push({ x, y, radius, start: radius * 0.35, life: duration, max: duration, color, art });
   if (rings.length > MAX_RINGS) rings.shift();
 }
 
@@ -91,6 +92,7 @@ export function drawVFX(ctx) {
   if (!enabled) return;
   for (const r of rings) {
     const t = 1 - r.life / r.max;
+    if (r.art && drawElementalSprite(ctx, r.art.kind, r.art.skin, t, r.x, r.y, r.radius * 2)) continue;
     ctx.save();
     ctx.globalAlpha = Math.max(0, r.life / r.max) * 0.75;
     ctx.strokeStyle = r.color;

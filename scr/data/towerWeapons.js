@@ -66,7 +66,7 @@ export const TOWER_HEADS = {
   // Relay dishes emit from their centre in both skins.
   pulse_relay:         head(transducer, 2.5, ports(64,64),       ports(64,64),           ports(0,0)),
   barrier_relay:       head(shield,     2.5, ports(64,64),       ports(64,64),           ports(0,0)),
-  // Standalone SVGs: append only, never shift any existing atlas tile.
+  // Standalone heads: append only, never shift any existing atlas tile.
   glacial_core:        head(ice,        2.5, ports(64,64), ports(64,64), ports(0,0)),
   chrono_rift:         head(violet,     2.5, ports(64,64), ports(64,64), ports(0,0)),
   inferno_wall:        head(ember,      2.5, ports(64,64), ports(64,64), ports(0,0)),

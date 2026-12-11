@@ -1,4 +1,5 @@
 import { state } from "../core/state.js";
+import { equippedTowerSkin } from "../render/towerSkins/index.js";
 import { canvasRef } from "../core/canvasRef.js";
 import { specialStats, FIELD_FIRE_WIDTH } from "../data/specialTowers.js";
 import { BOSS_ROAR } from "../data/zombieCombat.js";
@@ -16,21 +17,18 @@ export function pickRandomTargets(candidates,count,random=Math.random) {
 export function castSpecialTower(tower,field=state,random=Math.random) {
   const a=specialStats(tower.type,tower.level), color=tower.color;
   if (!a) return false;
+  const skin = equippedTowerSkin(tower.type);
   if (tower.type==="glacial_core") {
     const targets=field.zombies.filter(z=>canFreeze(z) && Math.hypot(z.x-tower.x,z.y-tower.y)<=tower.range)
       .sort((u,v)=>Math.hypot(u.x-tower.x,u.y-tower.y)-Math.hypot(v.x-tower.x,v.y-tower.y)).slice(0,a.count);
-    for(const z of targets) if(freezeZombie(z,a)) spawnRing(z.x,z.y,z.isBoss?32:22,.35,color);
-    if(targets.length) spawnRing(tower.x,tower.y,tower.range,.45,color);
+    for (const z of targets) freezeZombie(z, a, skin);
+    if (targets.length) spawnRing(tower.x, tower.y, tower.range, .45, color, { kind: "freezePulse", skin });
     return targets.length>0;
   }
   if(tower.type==="chrono_rift") {
     const targets=pickRandomTargets(field.zombies.filter(z=>canRewind(z,a)),a.count,random);
     for(const z of targets) {
-      const x=z.x,y=z.y;
-      if(rewindZombie(z,a,BOSS_ROAR.cooldown)) {
-        spawnRing(x,y,30,.5,color);
-        spawnRing(z.x,z.y,25,.5,color);
-      }
+      rewindZombie(z, a, BOSS_ROAR.cooldown, skin);
     }
     if(targets.length) spawnRing(tower.x,tower.y,34,.4,color);
     return targets.length>0;
@@ -41,7 +39,7 @@ export function castSpecialTower(tower,field=state,random=Math.random) {
   if (!field.zombies.some(z=>!z.dead&&z.hp>0&&z.y<=y+half&&z.y>=y-half-Math.max(90,(z.speed??70)*.8))) return false;
   field.fireWalls ??= [];
   field.fireWalls.push({ y, half, remaining:a.duration, duration:a.duration,
-    dps:tower.damage, burnDps:tower.damage*a.burnRatio, burnDuration:a.burnDuration, color });
+    dps:tower.damage, burnDps:tower.damage*a.burnRatio, burnDuration:a.burnDuration, color, skin });
   spawnRing(tower.x,tower.y,25,.3,color);
   return true;
 }
@@ -91,7 +89,7 @@ export function advanceFireWalls(dt,positions,field=state,onHit=(z,hit)=>spawnDa
       onHit(z,z.wallDamagePopup);z.wallDamagePopup=0;z.wallDamageTime=0;
     }
     if(z.hp<=0) z.defeatColor=strongest.color;
-    else applyBurn(z,strongest.burnDps,strongest.burnDuration,strongest.color);
+    else applyBurn(z,strongest.burnDps,strongest.burnDuration,strongest.color,strongest.skin);
   }
   for(let i=walls.length-1;i>=0;i--) if((walls[i].remaining-=dt)<=1e-9) walls.splice(i,1);
 }

@@ -14,7 +14,7 @@ console.log("1) ตรวจสูตร ภาพ และแหล่งพ�
 for (const type of Object.keys(TOWER_TYPES).filter(t => !t.includes("_evo"))) {
   const recipe = BLUEPRINTS[type];
   check(recipe?.sources.length && recipe.sheets > 0 && recipe.diamonds > 0, type);
-  check(existsSync(new URL(`../assets/art/blueprints/${type}.${isSpecialTower(type)?"svg":"webp"}`, import.meta.url)), type + " art");
+  check(existsSync(new URL(`../assets/art/blueprints/${type}.webp`, import.meta.url)), type + " art");
 }
 for (const enemy of Object.keys(ENEMY_BASE)) {
   const drops = blueprintDrops(enemy, Number.MAX_SAFE_INTEGER);
@@ -25,7 +25,8 @@ console.log("2) ทุกป้อมต้องวาดได้และม�
 for (const type of Object.keys(TOWER_TYPES)) {
   check(typeof TOWER_DRAW_REGISTRY[type] === "function", `"${type}" ไม่มี draw function ใน TOWER_DRAW_REGISTRY`);
   for (const { id } of SKIN_DATABASE[type] ?? []) {
-    const sheet = new URL(isSpecialTower(type) ? `../assets/art/special-towers/${id}/${type}.svg` : `../assets/art/tower-condition/${id}/${type}.webp`, import.meta.url);
+    if (isSpecialTower(type)) check(existsSync(new URL(`../assets/art/special-towers/${id}/${type}.webp`, import.meta.url)), type + "/" + id + " head");
+    const sheet = new URL(`../assets/art/tower-condition/${id}/${type}.webp`, import.meta.url);
     check(existsSync(sheet), `ไม่มีภาพตอนเสียหายของ ${type}/${id}`);
   }
 }
