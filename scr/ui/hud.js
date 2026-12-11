@@ -16,12 +16,36 @@ import { syncBossChest } from "./moduleArt.js";
 let ui;
 let coverMap;
 export function initHud() {
-  const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
+  const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","dailyGift","giftCount","deployLabel",
     "fieldMoney","fieldDiamonds","inspectMoney","inspectDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
     "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp","targetQuickStatuses"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
+  ui.dailyGift.addEventListener("animationend", event => {
+    if (event.animationName === "dailyGiftNudge") ui.dailyGift.removeAttribute("data-attention");
+  });
+  // Login eligibility can change at UTC midnight while the lobby stays open.
+  // No network request or per-frame DOM rebuild is needed.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) syncDailyGift();
+  });
+  window.addEventListener("focus", syncDailyGift);
+  setInterval(() => { if (!document.hidden) syncDailyGift(); }, 60000);
+}
+function syncDailyGift() {
+  const button = ui.dailyGift;
+  // Daily login has exactly one claim per UTC day; daily quests are separate.
+  const count = Number(shouldShowDailyRewardPopup());
+  if (button.dataset.count === String(count)) return;
+  button.dataset.count = String(count);
+  ui.giftCount.textContent = count ? String(count) : "";
+  ui.giftCount.hidden = !count;
+  const label = count ? "รับเสบียงรายวัน · มี 1 รางวัล" : "ดูเสบียงรายวัน · รับแล้ววันนี้";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.removeAttribute("data-attention");
+  if (count && !matchMedia("(prefers-reduced-motion: reduce)").matches) button.setAttribute("data-attention", "");
 }
 export function setFieldWalletMode(challenge) {
   for (const [amount, type] of [
@@ -77,7 +101,7 @@ export function updateUI() {
   write(ui.bestWave, String(playerData.bestWave || 1).padStart(2, "0"));
   write(ui.statZombiesKilled, state.totalZombiesKilled.toLocaleString("en-US"));
   write(ui.statTowersPlaced, state.towers.length);
-  write(ui.giftLabel, shouldShowDailyRewardPopup() ? "รับเสบียงรายวัน" : "ดูเสบียงรายวัน");
+  syncDailyGift();
   write(ui.deployLabel, state.battleLoading ? "กำลังโหลดสนามรบ..." : state.planning ? "เข้าสนามรบ" : "กลับสู่สนามรบ");
   const autoPreparing = Boolean(state.inBattle && state.autoPlay && state.wavePrepping);
   const seconds = Math.max(1, Math.ceil(state.autoPlayRemaining || 0));
