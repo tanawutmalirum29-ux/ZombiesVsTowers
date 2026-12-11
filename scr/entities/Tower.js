@@ -7,6 +7,7 @@ import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { emitSlowPulse, emitBarrier } from "../systems/relays.js";
+import { castSpecialTower } from "../systems/specialTowers.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
 import { SURVIVAL_RULES, queueHealerPulse, flushHealerPulses, resetRebuildAssist } from "../systems/survival.js";
@@ -189,9 +190,17 @@ export class Tower {
     }
 
     const cfg = TOWER_TYPES[this.type];
+    if (cfg.special) {
+      if (this.cooldown > 0) { this.cooldown = Math.max(0, this.cooldown - dt); return; }
+      if (castSpecialTower(this)) {
+        this.fireAnim = .08;
+        this.cooldown = this.cooldownMax;
+      }
+      return;
+    }
     if (this.isHealer || cfg.pulse || cfg.shield) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
-      if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor());
+      if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor(), equippedTowerSkin(this.type));
       else if (cfg.shield) emitBarrier(this, cfg.shield, this.getBulletColor());
       else queueHealerPulse(this);
       // Each support pulse spends its cooldown even if no target is in range.
@@ -228,7 +237,7 @@ export class Tower {
       } else {
         const damage = this.damage * (target.isBoss ? this.bossDamageFactor : 1);
         state.bullets.push(new Bullet(bx, by, target, damage, paint, port.r,
-          this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
+          this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce, skin));
       }
       this.cooldown = this.cooldownMax;
       const sound = skin === "Songkran" ? "splash" : cfg.chainCount ? "zap" : port.r >= 3 ? "heavyShot" : "shoot";

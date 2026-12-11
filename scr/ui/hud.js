@@ -5,6 +5,7 @@ import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE, practiceWave } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { zombieTraits } from "./zombieLabels.js";
+import { statusSummary } from "../systems/statusEffects.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 import { getCurrency } from "./gameIcons.js";
@@ -18,7 +19,7 @@ export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","inspectMoney","inspectDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
-    "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
+    "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp","targetQuickStatuses"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
 }
@@ -171,7 +172,10 @@ export function updateUI() {
       ui.targetQuickTraits.innerHTML = zombieTraits(ENEMY_BASE[type]).html;
       write(ui.targetQuickName, ENEMY_BASE[type].name);
     }
+    const statuses = statusSummary(target);
     write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp));
+    ui.targetQuickStatuses.hidden = !statuses.length;
+    write(ui.targetQuickStatuses,statuses.join(" · "));
     ui.targetQuickHp.style.width = Math.max(0, 100 * target.hp / target.maxHp) + "%";
   }
 }

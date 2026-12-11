@@ -11,14 +11,14 @@ function nearestTargets(relay, units, count, eligible) {
     .slice(0, count);
 }
 
-export function emitSlowPulse(relay, pulse, color = relay.color) {
+export function emitSlowPulse(relay, pulse, color = relay.color, skin = "default") {
   const targets = nearestTargets(relay, state.zombies, pulse.count, z => !z.dead && z.hp > 0);
   for (const { target } of targets) {
     const damage = relay.damage * (target.isBoss ? relay.bossDamageFactor : 1);
     const hit = Math.max(1, damage - (target.armor ?? 0));
     target.hp = Math.max(0, target.hp - hit);
     if (target.hp > 0) {
-      target.applyPulseSlow(1 - relay.pulseSlow, pulse.duration, pulse.gap);
+      target.applyPulseSlow(1 - relay.pulseSlow, pulse.duration, pulse.gap, skin);
       spawnDamage(target.x, target.y, Math.floor(hit), "zombie");
     } else {
       target.defeatColor = color;

@@ -838,3 +838,7 @@ button.wave-preview-item:focus-visible {
 .reward-detail-facts dt, .reward-detail-description { color: var(--ink-1); }
 .reward-detail-facts dd { margin: 0; color: var(--ink-0); }
 .reward-detail-description { margin: 0; }
+
+/* Active target statuses wrap inside the existing field HUD. */
+#targetQuickStatuses { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; color: #bdeaff; font-size: 11px; }
+#targetQuickStatuses[hidden] { display: none; }

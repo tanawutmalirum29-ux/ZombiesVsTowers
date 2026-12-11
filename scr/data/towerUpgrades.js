@@ -1,5 +1,6 @@
 import { TOWER_TYPES, MAX_TOWER_LEVEL } from "./towerTypes.js";
 import { moduleBonuses } from "./modules.js";
+import { specialStats } from "./specialTowers.js";
 
 export const researchLimit = bestWave => Math.max(0, Math.floor((bestWave - 101) / 25) + 1);
 export const researchCost = rank => 12000 + 1800 * rank;
@@ -27,6 +28,12 @@ export function setTowerStats(tower, level, modules = {}, research = tower.resea
     hp *= 1.029 ** early * 1.035 ** late;
     range += 1.45 * early + 1.3 * late;
     cooldown *= .9925 ** (level - 1);
+  }
+  const ability = specialStats(tower.type, level);
+  if (ability) {
+    cooldown = ability.cooldown;
+    if (ability.damage !== undefined) damage = ability.damage;
+    if (cfg.special !== "freeze") range = 0; // Global/field-zone, not a local targeting radius.
   }
   // Support HP has its own curve; damage, range and cooldown keep their existing family.
   if (cfg.hpGrowth) hp = cfg.hp * cfg.hpGrowth ** (level - 1);

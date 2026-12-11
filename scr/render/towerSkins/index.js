@@ -8,6 +8,7 @@ import * as base from "./base.js";
 import * as evo1 from "./evo1.js";
 import * as songkran from "./songkran.js";
 import * as newRoster from "./newRoster.js";
+import { drawSpecialFallback } from "./special.js";
 
 export function equippedTowerSkin(type) {
   return playerData?.skins?.equipped?.[type] || "default";
@@ -53,6 +54,9 @@ const fallbackHeads = {
   prism_cannon: newRoster.drawPrismCannonTower,
   pulse_relay: drawRelayHead,
   barrier_relay: drawRelayHead,
+  glacial_core: drawSpecialFallback,
+  chrono_rift: drawSpecialFallback,
+  inferno_wall: drawSpecialFallback,
 };
 
 export const TOWER_DRAW_REGISTRY = Object.fromEntries(

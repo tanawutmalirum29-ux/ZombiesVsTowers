@@ -36,6 +36,18 @@ const BASE_TOWERS = {
     cost: 0, growth: "diamond", upgradeBudget: 6000, range: 220, cooldown: 2.2, damage: 0, hp: 500, hpPerLevel: 50,
     color: "#3cff9e", target: "tower", healPercent: 0.045, healCount: 2, maxLevel: 5, rarity: 40,
   },
+  glacial_core: {
+    cost: 0, growth: "diamond", upgradeBudget: 12000, maxLevel: 5, rarity: 6,
+    range: 210, cooldown: 6, damage: 0, hp: 450, color: "#77dfff", target: "both", special: "freeze",
+  },
+  chrono_rift: {
+    cost: 0, growth: "diamond", upgradeBudget: 18000, maxLevel: 5, rarity: 3,
+    range: 0, cooldown: 12, damage: 0, hp: 400, color: "#c399ff", target: "both", special: "rewind",
+  },
+  inferno_wall: {
+    cost: 6800, upgradeBudget: 13000, maxLevel: 15, rarity: 6,
+    range: 0, cooldown: 9, damage: 30, hp: 550, color: "#ff8b38", target: "both", special: "wall",
+  },
   pulse_relay: {
     cost: 0, growth: "diamond", upgradeBudget: 7000, maxLevel: 5, rarity: 15,
     range: 160, cooldown: 3, damage: 3, hp: 350, color: "#62dce3", target: "both",

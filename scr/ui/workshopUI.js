@@ -11,6 +11,7 @@ import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { openMenuDialog } from "./dialogs.js";
 import { currencyAmount, icon } from "./gameIcons.js";
 import { towerName, targetLabel, towerPowerStat } from "./towerLabels.js";
+import { specialRangeLabel, specialDescription } from "../data/specialTowers.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { showToast } from "./toast.js";
 
@@ -41,7 +42,8 @@ function detail(type, refresh) {
       <img class="print-plate" src="${blueprintArt(type)}" alt="ภาพพิมพ์เขียว${towerName(type)}">
       <div class="print-profile-copy"><span class="print-tier">${BLUEPRINT_TIERS[r.tier]} · ด่าน ${r.firstWave}</span>
       <p>${r.reason}</p><div class="print-field-art"><canvas width="64" height="64" aria-label="ภาพป้อมในสนาม"></canvas><span>เป้าหมาย<br><b>${targetLabel[tower.target]}</b></span></div></div></div>
-      <dl class="print-stats" aria-label="ค่าสถานะพื้นฐานเลเวล 1">${[["HP",tower.hp],[power.label,power.value],["ระยะ",tower.range],["คูลดาวน์",tower.cooldown+" วิ"],["เลเวลสูงสุด",tower.maxLevel || MAX_TOWER_LEVEL]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      <dl class="print-stats" aria-label="ค่าสถานะพื้นฐานเลเวล 1">${[["HP",tower.hp],[power.label,power.value],["ระยะ",specialRangeLabel(type,tower.range)],["คูลดาวน์",tower.cooldown+" วิ"],["เลเวลสูงสุด",tower.maxLevel || MAX_TOWER_LEVEL]].map(([k,v])=>`<div><dt>${k}</dt><dd>${v}</dd></div>`).join("")}</dl>
+      ${tower.special ? `<p>${specialDescription(type,1,tower.damage)}</p>` : ""}
       <h3>แหล่งพิมพ์เขียว</h3><ul class="print-sources">${r.sources.map(s=>`<li><span><strong>${ENEMY_BASE[s.enemy].name}</strong><small>${sourceSchedule(s)}</small></span><b>${s.percent}%</b></li>`).join("")}</ul>
       ${evo ? `<p class="print-evo">${icon("turret")} ${towerName(evo.next)} ใช้ ${evo.need} ป้อม · หากสร้างทั้งหมด ใช้ ${r.sheets*evo.need} พิมพ์เขียว และ ${r.diamonds*evo.need} เพชร</p>` : ""}
       ${limit ? `<section class="tower-research"><h3>วิจัยป้อม ขั้น ${rank} / ${limit}</h3>
