@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
 
+// The saved-team suite exercises real UI transactions and reloads on all devices.
+// Give the whole journey a bounded budget, while keeping individual clicks bounded.
+test.describe.configure({ timeout: 60000 });
+test.use({ actionTimeout: 15000 });
+
 const rowKey = "tvz_local_player";
 async function seed(page) {
   await page.addInitScript(key => {
@@ -13,10 +18,6 @@ async function seed(page) {
 }
 
 test("team editor reserves, upgrades, equips, moves and reloads an inactive team", async ({ page }) => {
-  // This full persistence journey performs multiple real UI mutations and a reload.
-  // Keep individual action deadlines bounded while allowing WebKit CI more total time.
-  test.setTimeout(60000);
-  page.setDefaultTimeout(15000);
   await seed(page);
   const open = page.locator("#baseView [data-action=teams]");
   await open.click();
@@ -249,4 +250,39 @@ test("saved formation rejects a destination changed while its picker is open", a
   const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
   expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===3).type).toBe("rapid");
   expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===4).type).toBe("healer");
+});
+
+test("cancelled formation and module removal preserve roster ownership and restore focus", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    await api.placeTower("rapid",3,{team:2});
+    await api.equipModule(3,"utility","optics",{team:2});
+  });
+  const roster = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  const tile = roster.locator("[data-slot='3']");
+  await page.locator("#baseView [data-action=teams]").click();
+  await roster.locator("[data-team='2']").click();
+  await tile.click();
+  await inspect.locator("[data-formation=move]").click();
+  const formation = page.locator("#towerFormation");
+  await expect(formation).toHaveJSProperty("inert", false);
+  await expect(inspect).toHaveJSProperty("inert", true);
+  await formation.locator("[data-destination='4']").click();
+  await formation.locator("#closeTowerFormation").click();
+  await expect(inspect).toHaveJSProperty("inert", false);
+  await inspect.locator("[data-loadout]").click();
+  const loadout = page.locator("#towerLoadout");
+  await loadout.locator("[data-remove=utility]").click();
+  await expect(loadout.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","false");
+  await loadout.locator("#closeTowerLoadout").click();
+  await expect(inspect.locator("[data-loadout]")).toContainText("0/2");
+  await inspect.locator("#popupCloseBtn").click();
+  await expect(tile).toBeFocused();
+  await expect(roster.locator("[data-slot='4']")).toHaveAttribute("aria-label", /ว่าง/);
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.savedTeams.teams[1].towers).toHaveLength(1);
+  expect(data.savedTeams.teams[1].towers[0]).toMatchObject({type:"rapid",slotIndex:3,modules:{}});
+  expect(data.playerData.modules.stock.optics).toBe(1);
+  expect(data.placedTowers).toHaveLength(1);
 });

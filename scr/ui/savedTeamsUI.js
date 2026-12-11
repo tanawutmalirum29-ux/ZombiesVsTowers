@@ -8,6 +8,7 @@ import { setTowerStats } from "../data/towerUpgrades.js";
 import { openMenuDialog } from "./dialogs.js";
 import { openTeamTowerPicker, openTowerInspect } from "./towerPopupUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
+import { equippedTowerSkin } from "../render/towerSkins/index.js";
 import { currencyAmount, icon } from "./gameIcons.js";
 import { moduleArt } from "./moduleArt.js";
 import { towerName } from "./towerLabels.js";
@@ -56,7 +57,11 @@ export async function openSavedTeams() {
     for (const tab of tabs.children) {
       const entry = book.teams[Number(tab.dataset.team)-1];
       const label = entry.unlocked ? `${members(entry).length}/10` : currencyAmount("diamond", TEAM_PRICES[entry.id-1]);
-      tab.innerHTML = `<b>ทีม ${entry.id}</b><small>${label}</small>`;
+      const tabSignature = JSON.stringify([entry.id, label]);
+      if (tab.dataset.signature !== tabSignature) {
+        tab.dataset.signature = tabSignature;
+        tab.innerHTML = `<b>ทีม ${entry.id}</b><small>${label}</small>`;
+      }
       tab.setAttribute("aria-pressed", String(entry.id === viewing));
       tab.toggleAttribute("data-active", entry.id === book.active);
       tab.title = entry.name;
@@ -68,13 +73,13 @@ export async function openSavedTeams() {
       const index = Number(tile.dataset.slot), tower = board.find(t => t.slotIndex === index);
       tile.setAttribute("aria-pressed", String(index === slot));
       tile.setAttribute("aria-label", `ช่อง ${index+1} · ${tower ? towerName(tower.type) : "ว่าง"}`);
-      const signature = JSON.stringify([tower?.id, tower?.type, tower?.level, tower?.modules]);
+      const signature = JSON.stringify([tower?.id, tower?.type, tower?.level, tower?.modules, tower && equippedTowerSkin(tower.type)]);
       if (tile.dataset.signature === signature) continue;
       tile.dataset.signature = signature;
       tile.innerHTML = `<small>${String(index+1).padStart(2,"0")}</small>${tower
-        ? `<canvas width="72" height="72"></canvas><b>Lv.${tower.level}</b><span>${Object.values(tower.modules || {}).filter(id => Object.hasOwn(MODULES,id)).map(moduleArt).join("")}</span>`
+        ? `<canvas width="72" height="72" aria-hidden="true"></canvas><b>Lv.${tower.level}</b><span>${Object.values(tower.modules || {}).filter(id => Object.hasOwn(MODULES,id)).map(moduleArt).join("")}</span>`
         : icon("plus")}`;
-      if (tower) animateTowerPreview(tile.querySelector("canvas"), tower.type);
+      if (tower) animateTowerPreview(tile.querySelector("canvas"), tower.type, undefined, { animate: false });
     }
     command.innerHTML = team.unlocked ? (active ? `<strong>${icon("check")} ทีมที่ใช้งาน</strong>`
       : `<button class="primary-action" data-action="activate" ${editable ? "" : "disabled"}>ใช้งานทีมนี้</button>`)
@@ -185,7 +190,9 @@ export async function openSavedTeams() {
     if (btn.dataset.team) { viewing = Number(btn.dataset.team); slot = null; render(); return; }
     if (btn.dataset.slot !== undefined) {
       slot = Number(btn.dataset.slot);
-      render();
+      // Selecting an existing tile does not need to rebuild unrelated controls.
+      detail.replaceChildren();
+      for (const tile of grid.children) tile.setAttribute("aria-pressed", String(tile === btn));
       openSlot(slot);
       return;
     }

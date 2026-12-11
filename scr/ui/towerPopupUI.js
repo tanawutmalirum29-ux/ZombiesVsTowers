@@ -23,7 +23,7 @@ let teamInspector = null;
 let displayedTeamTower = null;
 
 // The field and saved-team editor use the same inventory cards and dialog.
-export function renderTowerInventory(list, inventory, onPlace, { allowed, disabled = false, emptyText, closeOnFailure = false } = {}) {
+export function renderTowerInventory(list, inventory, onPlace, { allowed, disabled = false, emptyText, closeOnFailure = false, animatePreviews = true } = {}) {
   list.innerHTML = "";
 
   for (const type in inventory) {
@@ -68,7 +68,7 @@ export function renderTowerInventory(list, inventory, onPlace, { allowed, disabl
     };
 
     list.appendChild(card);
-    animateTowerPreview(card.querySelector(".tower-preview"), type);
+    animateTowerPreview(card.querySelector(".tower-preview"), type, undefined, { animate: animatePreviews });
   }
   if (!list.childElementCount) {
     const message = document.createElement("p");
@@ -92,7 +92,7 @@ export function renderTowerPopup() {
 export function openTeamTowerPicker(slot, inventory, ready, onPlace) {
   document.getElementById("placementHelp").textContent = `ช่อง ${slot + 1} · เลือกป้อมจากคลังเพื่อจัดทีม`;
   const list = document.getElementById("towerList");
-  renderTowerInventory(list, inventory, onPlace, { disabled: !ready, closeOnFailure: true });
+  renderTowerInventory(list, inventory, onPlace, { disabled: !ready, closeOnFailure: true, animatePreviews: false });
   document.getElementById("towerPopup").style.display = "grid";
   list.scrollTop = 0;
 }
@@ -146,7 +146,10 @@ function refreshTargetButtons(tower, disabled = false) {
   }
 }
 
-export function refreshTowerInspectLive() {
+export function refreshTowerInspectLive(force = false) {
+  // A detached saved-team tower is not ticking in battle. Update it only
+  // after a render/mutation rather than writing the same DOM on every frame.
+  if (teamInspector && !force) return;
   const tower = teamInspector ? displayedTeamTower : state.selectedTower;
   const fill = document.getElementById("popupHpFill");
   const text = document.getElementById("popupHpText");
@@ -174,6 +177,8 @@ async function runTeamInspectEdit(editor, tower, method, ...args) {
   if (editor.busy || !editor.ready()) return;
   const stats = document.getElementById("inspectStats");
   const footer = document.querySelector('#towerInspectPopup .tower-inspect-footer');
+  const focusSelector = method === "upgradeTower" ? "#popupUpgradeBtn" :
+    `[data-${args[0] === "targetPriority" ? "priority" : "mode"}="${args[1]}"]`;
   stats.inert = true;
   footer.inert = true;
   try {
@@ -182,7 +187,14 @@ async function runTeamInspectEdit(editor, tower, method, ...args) {
   finally {
     stats.inert = false;
     footer.inert = false;
-    if (teamInspector === editor) refreshTowerInspectAll();
+    if (teamInspector === editor) {
+      refreshTowerInspectAll();
+      queueMicrotask(() => {
+        const panel = document.getElementById("towerInspectPopup");
+        if (teamInspector !== editor || panel.inert || panel.style.display === "none") return;
+        (panel.querySelector(focusSelector + ":enabled") || document.getElementById("popupCloseBtn")).focus({ preventScroll: true });
+      });
+    }
   }
 }
 
@@ -218,7 +230,7 @@ export function openTowerInspect(tower, editor = null) {
   const credit = state.challengeSession ? 0 : playerData.upgradeCredit || 0;
   const balance = state.confirmedMoney + credit;
   document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}${editor ? ` · ทีม ${tower.editContext.team} · ช่อง ${tower.slot.index + 1}` : ""}</small>`;
-  animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
+  animateTowerPreview(document.getElementById("inspectSprite"), tower.type, undefined, { animate: !editor });
 
   const targetSettings = tower.targetType === "tower" || cfg.pulse || cfg.special ? "" : `
     ${tower.targetType === "both" ? `
@@ -286,11 +298,14 @@ export function openTowerInspect(tower, editor = null) {
   refreshFieldWallets();
   popup.style.display = "grid";
   if (wasClosed) stats.scrollTop = 0;
-  refreshTowerInspectLive();
+  refreshTowerInspectLive(true);
   refreshTargetButtons(tower, Boolean(editor && !ready));
   function refreshAction(selector) {
     refreshTowerInspectAll();
-    queueMicrotask(() => (stats.querySelector(selector + ":enabled") || document.getElementById("popupCloseBtn")).focus({ preventScroll: true }));
+    queueMicrotask(() => {
+      if (popup.inert || popup.style.display === "none") return;
+      (stats.querySelector(selector + ":enabled") || document.getElementById("popupCloseBtn")).focus({ preventScroll: true });
+    });
   }
   for (const button of stats.querySelectorAll("[data-formation]")) {
     const mode = button.dataset.formation;

@@ -33,7 +33,7 @@ export function openFormationPicker(tower, swap, onMove, editor = null) {
     ${[slots.slice(0, 5), slots.slice(5)].map((row, i) => `<div class="formation-row" role="group" aria-label="${i ? "แถวหลัง" : "แถวหน้า"}">
       <h3>${i ? "แถวหลัง" : "แถวหน้า"}</h3><div class="formation-grid">${row.map(slotCard).join("")}</div></div>`).join("")}`;
   for (const canvas of body.querySelectorAll("canvas")) {
-    animateTowerPreview(canvas, slots[Number(canvas.parentElement.dataset.destination)].towerRef.type);
+    animateTowerPreview(canvas, slots[Number(canvas.parentElement.dataset.destination)].towerRef.type, undefined, { animate: false });
   }
   const confirm = dialog.addConfirmButton(swap ? "สลับตำแหน่ง" : "ย้ายป้อม");
   let destination;

@@ -58,8 +58,11 @@ export function openTowerModules(tower, onClose, editor = null) {
     if (!button || button.disabled || body.inert) return;
     if (button.hasAttribute("data-module-workshop")) {
       openModuleWorkshop(async () => {
+        if (!body.isConnected) return;
+        body.inert = true;
         try { if (editor) await editor.reload(); }
         catch (error) { showToast(error.message); }
+        finally { body.inert = false; }
         if (!body.isConnected) return;
         if (!render()) return dialog.close();
         queueMicrotask(() => body.querySelector("[data-module-workshop]")?.focus({ preventScroll: true }));
@@ -86,8 +89,9 @@ export function openTowerModules(tower, onClose, editor = null) {
       body.inert = false;
     }
     if ((editor || success) && !render()) { dialog.close(); return; }
-    const group = body.querySelector("#loadout-" + slot).parentElement;
-    (group.querySelector("button:enabled") || body.querySelector("[data-module-workshop]")).focus({ preventScroll: true });
+    if (!body.isConnected) return;
+    const group = body.querySelector("#loadout-" + slot)?.parentElement;
+    (group?.querySelector("button:enabled") || body.querySelector("[data-module-workshop]"))?.focus({ preventScroll: true });
   };
 }
 
