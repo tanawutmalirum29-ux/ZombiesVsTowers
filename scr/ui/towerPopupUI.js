@@ -1,3 +1,5 @@
+import { MODULES } from "../data/modules.js";
+import { fieldContext } from "../systems/savedTeams.js";
 import { icon, currencyAmount } from "./gameIcons.js";
 // scr/ui/towerPopupUI.js
 import { towerName, targetCoverage, roleInfo, towerPowerStat } from "./towerLabels.js";
@@ -103,7 +105,7 @@ async function setTargetPreference(setting, value) {
   const tower = state.selectedTower;
   if (!tower) return;
   try {
-    await api.setTowerTarget(tower.slot.index, setting, value);
+    await api.setTowerTarget(tower.slot.index, setting, value, fieldContext(state, tower.slot.index));
     tower[setting] = value;
     refreshTargetButtons();
   } catch (error) {
@@ -267,7 +269,7 @@ export function openTowerInspect(tower) {
   if (supply) supply.onclick = async () => {
     supply.disabled = true;
     try {
-      const result = await api.deployAirSupply(tower.slot.index);
+      const result = await api.deployAirSupply(tower.slot.index, fieldContext(state, tower.slot.index));
       applyFullGameData(result.state);
       saveGame();
       closeTowerInspect();
@@ -303,7 +305,7 @@ export function openSellConfirm(tower) {
     <div class="confirm-box">
       <div class="confirm-icon">${icon("store")}</div>
       <h2 class="confirm-title">คืนป้อมเข้าคลัง?</h2>
-      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 และได้รับค่าอัปคืนเต็มจำนวน ${refundText(tower)}</div>
+      <div class="confirm-text">${towerName(tower.type)} เลเวล ${tower.level} จะกลับเข้าคลังที่เลเวล 1 และได้รับค่าอัปคืนเต็มจำนวน ${refundText(tower)} ${Object.values(tower.modules || {}).map(id => MODULES[id]?.name).join(" · ")}</div>
       <div class="confirm-actions">
         <button class="confirm-btn confirm-btn-cancel" id="sellConfirmCancel">ยกเลิก</button>
         <button class="confirm-btn confirm-btn-danger" id="sellConfirmOk">ยืนยันคืนป้อม</button>

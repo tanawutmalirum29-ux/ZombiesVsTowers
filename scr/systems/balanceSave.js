@@ -28,6 +28,7 @@ function rowFromMirror(data) {
     balance_version: data.balanceVersion, name: p.name, money: data.money, diamonds: data.diamonds,
     blueprints: p.blueprints, tower_research: p.towerResearch, interrupted_waves: p.interruptedWaves,
     wave: p.campaignWave ?? data.wave, best_wave: p.bestWave, level: p.level, exp: p.exp, total_money_earned: p.totalMoneyEarned,
+    saved_teams: data.savedTeams, active_wave: data.activeWave,
     tower_inventory: data.towerInventory, placed_towers: data.placedTowers,
     total_play_time: data.totalPlayTime, total_zombies_killed: data.totalZombiesKilled,
     prestige_level: p.prestigeLevel, prestige_bonus: p.prestigeBonus, run_best_wave: p.runBestWave, supply_points: p.supplyPoints,

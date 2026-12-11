@@ -1,3 +1,5 @@
+import { openSavedTeams } from "./ui/savedTeamsUI.js";
+import { fieldContext } from "./systems/savedTeams.js";
 import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
@@ -255,6 +257,7 @@ function initControls() {
     guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
     profile: openProfilePage,
     settings: openSettings,
+    teams: openSavedTeams,
     workshop: openWorkshop,
     quests: openDailyQuestPage,
     evolve: openEvolvePage,
@@ -294,7 +297,7 @@ function initControls() {
       for (const index of [1, 2, 3, 0, 4]) {
         if (!state.planning || state.towers.length >= 3 || !state.towerInventory.normal) break;
         if (state.buildSlots[index].occupied) continue;
-        const result = await api.placeTower("normal", index);
+        const result = await api.placeTower("normal", index, fieldContext(state, index));
         applyFullGameData(result.state);
       }
       saveGame();

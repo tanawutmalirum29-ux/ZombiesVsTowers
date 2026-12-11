@@ -1,3 +1,5 @@
+import { ownedFieldTowers } from "../systems/savedTeams.js";
+import { fieldContext } from "../systems/savedTeams.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { MODULES, MODULE_COST, hasSpareModule, moduleFits } from "../data/modules.js";
 import { state } from "../core/state.js";
@@ -59,7 +61,7 @@ export function openTowerModules(tower, onClose) {
     const slot = id ? MODULES[id].slot : button.dataset.remove;
     body.inert = true;
     try {
-      const result = await api.equipModule(tower.slot.index, slot, id);
+      const result = await api.equipModule(tower.slot.index, slot, id, fieldContext(state, tower.slot.index));
       applyFullGameData(result.state);
       saveGame();
       changed = true;
@@ -121,7 +123,7 @@ export function openBossRewards(onClaim) {
 }
 
 function moduleCard(id, mod, stock, parts) {
-  const canSalvage = hasSpareModule(stock, state.towers, id);
+  const canSalvage = hasSpareModule(stock, ownedFieldTowers(state), id);
   return `<article class="module-card" data-module-id="${id}" aria-labelledby="mod-${id}">
     ${moduleArt(id)}
     <div class="module-info">

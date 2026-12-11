@@ -27,6 +27,8 @@ import { defaultTowerSkin, SKIN_DATABASE } from "../render/towerSkins/index.js";
 import { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../render/zombieSkins/index.js";
 import { MAP_THEMES } from "../render/mapThemes.js";
 
+import { holdings, assertTransfer, migrateTeams, validateTeams, allMembers, teamById, unlockTeam, activateTeam, editRoster } from "./savedTeams.js";
+
 export { getChallengeDefinition };
 
 const PLAYER_ID = 1; // ผู้เล่นในเครื่องคนเดียว ไม่มีระบบบัญชี/ล็อกอินอีกต่อไป
@@ -87,6 +89,7 @@ function loadCampaignRow() {
   const existing = readSavedRow();
   if (!existing) {
     const row = createDefaultRow();
+    migrateTeams(row);
     saveRow(row);
     return row;
   }
@@ -136,12 +139,24 @@ function loadCampaignRow() {
   }
   row.gacha_rules_version = Number(saved.gacha_rules_version) || 0;
   migrated = migrateIndependentGacha(row, raw) || migrated;
+  if (migrateTeams(row) && localStorage.getItem("tvz_before_saved_teams") === null) {
+    localStorage.setItem("tvz_before_saved_teams", raw);
+  }
   if (migrated) saveRow(row);
   return row;
 }
 
 function loadRow() {
   return challengeRun ?? loadCampaignRow();
+}
+
+function checkArenaReservations(row, addingType) {
+  if (!row.challenge_session) return;
+  const free = loadCampaignRow().tower_inventory;
+  const needed = {};
+  for (const tower of row.placed_towers) needed[tower.type] = (needed[tower.type] || 0) + 1;
+  if (addingType) needed[addingType] = (needed[addingType] || 0) + 1;
+  if (Object.entries(needed).some(([type, count]) => count > (free[type] || 0))) throw apiError("ไม่มีป้อมว่างเพียงพอในคลัง");
 }
 
 function campaignInventoryRow() {
@@ -151,6 +166,7 @@ function campaignInventoryRow() {
 
 function saveRow(row) {
   if (row === challengeRun) return;
+  validateTeams(row);
   localStorage.setItem(ROW_KEY, JSON.stringify(row));
 }
 
@@ -247,7 +263,7 @@ function issueArmorSupply(row) {
     const t = TOWER_TYPES[type];
     return t && (t.target === "both" || t.target === "ground") && t.damage >= TOWER_TYPES.soldier.damage;
   };
-  if (row.placed_towers.some(t => countersArmor(t.type)) ||
+  if (allMembers(row).some(t => countersArmor(t.type)) ||
       Object.entries(row.tower_inventory).some(([type, count]) => count > 0 && countersArmor(type))) return false;
   row.tower_inventory.soldier = (row.tower_inventory.soldier || 0) + 1;
   return true;
@@ -256,7 +272,7 @@ function issueArmorSupply(row) {
 function issueAirSupply(row) {
   if (row.air_supply_checked || row.wave < ENEMY_BASE.air_melee.unlockWave) return false;
   row.air_supply_checked = true;
-  const ownsAir = row.placed_towers.some(t => canAttackAir(t.type))
+  const ownsAir = allMembers(row).some(t => canAttackAir(t.type))
     || Object.entries(row.tower_inventory).some(([type, count]) => count > 0 && canAttackAir(type));
   if (ownsAir) return false;
   row.tower_inventory.rapid = (row.tower_inventory.rapid || 0) + 1;
@@ -430,6 +446,8 @@ function toClientState(row) {
     totalZombiesKilled: Number(row.total_zombies_killed),
     towerInventory: row.tower_inventory,
     placedTowers: row.placed_towers,
+    savedTeams: row.saved_teams,
+    waveActive: Boolean(row.active_wave),
     playerData: {
       name: row.name,
       level: row.level,
@@ -478,7 +496,35 @@ function toClientState(row) {
   };
 }
 
+function changeTeam(edit) {
+  const row = campaignInventoryRow();
+  requirePlanning(row);
+  const before = holdings(row);
+  edit(row);
+  assertTransfer(before, row);
+  saveRow(row);
+  return { state: toClientState(row) };
+}
+
+// The recovery mirror is a projection of one committed row. A suspended tab's
+// old runtime must never pair its wallet with another team's parked rosters.
+export function committedMirror() {
+  const raw = localStorage.getItem(ROW_KEY);
+  if (!raw) return null;
+  const row = JSON.parse(raw);
+  if (!row.saved_teams) return null;
+  return { ...toClientState(row), balanceVersion: row.balance_version, activeWave: row.active_wave };
+}
+
 const actions = {
+  unlockTeam: async id => changeTeam(row => unlockTeam(row, id)),
+  activateTeam: async (id, generation, conditions) => changeTeam(row => activateTeam(row, id, generation, conditions)),
+  renameTeam: async (id, name) => changeTeam(row => {
+    const team = teamById(row, id);
+    const trimmed = typeof name === "string" && name.trim();
+    if (!team.unlocked || !trimmed || trimmed.length > 24) throw apiError("กรุณาใส่ชื่อทีม 1–24 ตัวอักษร");
+    team.name = trimmed;
+  }),
   getBlueprintBackup: () => localStorage.getItem(BLUEPRINT_BACKUP_KEY),
   getSurvivalBackup: () => localStorage.getItem(SURVIVAL_BACKUP_KEY),
   restoreSurvivalBackup: () => {
@@ -526,8 +572,9 @@ const actions = {
     return { ok: true };
   },
 
-  startWave: async ({ practice = false, practiceStage } = {}) => {
+  startWave: async ({ practice = false, practiceStage, generation } = {}) => {
     const row = loadRow();
+    if (generation != null && generation !== row.saved_teams?.generation) throw apiError("ทีมที่ใช้งานเปลี่ยนแล้ว");
     const waveNumber = practice ? (practiceStage ?? practiceWave(row.best_wave)) : row.wave;
     if (practice && (row.challenge_session || !Number.isSafeInteger(waveNumber) || waveNumber < 1 || waveNumber >= row.best_wave)) throw apiError("ยังไม่มีเวฟที่กลับไปฝึกได้");
     if (row.active_wave) {
@@ -545,6 +592,7 @@ const actions = {
       session.timeLimitSeconds = mission.timeLimitSeconds;
       session.waveDeadline = mission.timeLimitSeconds ? row.total_play_time + mission.timeLimitSeconds : null;
     }
+    checkArenaReservations(row);
     const key = (practice ? "practice-" : "wave-") + waveNumber;
     if (practice) for (const previous of Object.keys(row.interrupted_waves)) {
       if (previous.startsWith("practice-") && previous !== key) delete row.interrupted_waves[previous];
@@ -558,7 +606,7 @@ const actions = {
     saveRow(row);
     encounterId = active.id;
     const enemies = active.enemies.map(({ loot, killed, ...group }) => group);
-    return { wave: waveNumber, encounterId, enemies, challengeSession: row.challenge_session };
+    return { state: toClientState(row), wave: waveNumber, encounterId, enemies, challengeSession: row.challenge_session };
   },
 
   killZombie: async (groupIndex, index, id = encounterId) => {
@@ -575,6 +623,7 @@ const actions = {
   completeWave: async (id = encounterId) => {
     const row = loadRow();
     const activeWave = currentEncounter(row, id);
+    for (const tower of row.placed_towers) delete tower.condition;
     const session = row.challenge_session;
     if (session?.waveDeadline != null && row.total_play_time >= session.waveDeadline) {
       const challengeCompleted = settleChallengeWave(row, "หมดเวลาภารกิจ");
@@ -604,7 +653,7 @@ const actions = {
       supplyTower = bonus.tower;
       if (supplyTower === "sharpshooter1") {
         const longAir = type => canAttackAir(type) && TOWER_TYPES[type].range >= TOWER_TYPES.sharpshooter1.range;
-        if (row.placed_towers.some(t => longAir(t.type)) ||
+        if (allMembers(row).some(t => longAir(t.type)) ||
             Object.entries(row.tower_inventory).some(([type,count]) => count > 0 && longAir(type))) supplyTower = null;
       }
       if (supplyTower) row.tower_inventory[supplyTower] = (row.tower_inventory[supplyTower] || 0) + 1;
@@ -651,6 +700,7 @@ const actions = {
   failWave: async (id = encounterId) => {
     const row = loadRow();
     const active = currentEncounter(row, id);
+    for (const tower of row.placed_towers) delete tower.condition;
     if (row.challenge_session) {
       if (row.challenge_session.endReason) throw apiError("รอบท้าทายจบแล้ว");
       const deadline = row.challenge_session.waveDeadline;
@@ -664,8 +714,10 @@ const actions = {
     return { state: toClientState(row), challengeFailed: null, waveLoot: active.earned };
   },
 
-  placeTower: async (type, slotIndex) => {
+  placeTower: async (type, slotIndex, context) => {
     const row = loadRow();
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, slotIndex);
     requirePlanning(row);
     if (!Object.hasOwn(TOWER_TYPES, type)) throw apiError("ไม่รู้จักป้อมชนิดนี้");
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= 10) throw apiError("ไม่พบช่องวางป้อม");
@@ -674,45 +726,49 @@ const actions = {
       const allowed = row.challenge_session.allowedTowerType;
       if (allowed && allowed !== type) throw apiError("Challenge นี้ใช้ป้อมได้เพียงชนิดเดียว");
     }
-    if (!(inventory[type] > 0)) throw apiError("ไม่มีป้อมชนิดนี้ในคลัง");
-    const placedTowers = row.placed_towers || [];
     if (placedTowers.some(t => t.slotIndex === slotIndex)) throw apiError("ช่องนี้มีป้อมอยู่แล้ว");
     const limit = getTowerLimit(row.challenge_session, 10);
     if (placedTowers.length >= limit) throw apiError(`สนามนี้วางได้เพียง ${limit} ป้อม`);
 
+    if (!(inventory[type] > 0)) throw apiError("ไม่มีป้อมชนิดนี้ในคลัง");
+    checkArenaReservations(row, type);
     inventory[type] -= 1;
     if (canAttackAir(type)) row.air_supply_swap = false;
-    placedTowers.push({ slotIndex, type, level: 1, totalInvest: 0 });
+    placedTowers.push({ id: pageId + "-tower-" + ++sequence, slotIndex, type, level: 1, totalInvest: 0 });
 
     if (row.challenge_session?.id === "one_tower" && !row.challenge_session.allowedTowerType) {
       row.challenge_session = { ...row.challenge_session, allowedTowerType: type };
     }
     row.tower_inventory = inventory;
-    row.placed_towers = placedTowers;
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
 
-  deployAirSupply: async (slotIndex) => {
+  deployAirSupply: async (slotIndex, context) => {
     const row = campaignInventoryRow();
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, slotIndex);
     if (!row.air_supply_swap || !(row.tower_inventory.rapid > 0)) throw apiError("ใช้สิทธิ์วางป้อมเสบียงแล้ว");
     if (row.active_wave) throw apiError("สลับป้อมเสบียงได้ระหว่างเตรียมเวฟ");
-    const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
+    const tower = placedTowers.find(t => t.slotIndex === slotIndex);
     if (!tower || canAttackAir(tower.type)) throw apiError("เลือกช่องป้อมที่ยังยิงอากาศไม่ได้");
     row.tower_inventory[tower.type] = (row.tower_inventory[tower.type] || 0) + 1;
     refundInvestment(row, tower);
     row.tower_inventory.rapid--;
-    row.placed_towers[row.placed_towers.indexOf(tower)] = { slotIndex, type: "rapid", level: 1, totalInvest: 0 };
+    placedTowers[placedTowers.indexOf(tower)] = { id: pageId + "-tower-" + ++sequence, slotIndex, type: "rapid", level: 1, totalInvest: 0 };
     row.air_supply_swap = false;
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
 
-  upgradeTower: async (slotIndex) => {
+  upgradeTower: async (slotIndex, context) => {
     const row = loadRow();
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, slotIndex);
     requirePlanning(row);
     if (row.challenge_session?.id === "no_upgrade") throw apiError("Challenge No Upgrade ห้ามอัปเกรดป้อม");
-    const placedTowers = row.placed_towers || [];
     const tower = placedTowers.find(t => t.slotIndex === slotIndex);
     if (!tower) throw apiError("ไม่พบป้อมในช่องนี้");
     const maxLevel = getMaxLevel(tower.type);
@@ -725,39 +781,47 @@ const actions = {
     tower.level++;
     tower.totalInvest = (tower.totalInvest || 0) + cost;
     if (fromCredit) tower.creditInvest = (tower.creditInvest || 0) + fromCredit;
-    row.placed_towers = placedTowers;
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
 
-  moveTower: async (from, to) => {
+  moveTower: async (from, to, context) => {
     const row = loadRow();
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, from);
     if (row.active_wave) throw apiError("ย้ายป้อมได้ระหว่างเตรียมเวฟ");
     if (!Number.isInteger(to) || to < 0 || to >= 10 || to === from) throw apiError("เลือกช่องปลายทางใหม่");
-    const source = row.placed_towers.find(t => t.slotIndex === from);
+    const source = placedTowers.find(t => t.slotIndex === from);
     if (!source) throw apiError("ไม่พบป้อมที่จะย้าย");
-    const other = row.placed_towers.find(t => t.slotIndex === to);
+    const other = placedTowers.find(t => t.slotIndex === to);
     source.slotIndex = to;
     if (other) other.slotIndex = from;
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
 
-  setTowerTarget: async (slotIndex, setting, value) => {
+  setTowerTarget: async (slotIndex, setting, value, context) => {
     const row = loadRow();
-    const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, slotIndex);
+    const tower = placedTowers.find(t => t.slotIndex === slotIndex);
     if (!tower) throw apiError("ไม่พบป้อมในช่องนี้");
     const modes = ["nearest", "maxHpLow", "maxHpHigh", "hpPercentLow", "bossFirst"];
     if (!(setting === "targetMode" && modes.includes(value)) &&
         !(setting === "targetPriority" && ["ground", "air"].includes(value))) throw apiError("ไม่พบโหมดเล็งนี้");
     tower[setting] = value;
+    assertTransfer(before, row);
     saveRow(row);
+    return { state: toClientState(row) };
   },
 
-  sellTower: async (slotIndex) => {
+  sellTower: async (slotIndex, context) => {
     const row = loadRow();
+    const before = holdings(row);
+    const placedTowers = editRoster(row, context, slotIndex);
     if (row.active_wave) throw apiError("คืนป้อมได้ระหว่างเตรียมเวฟ");
-    const placedTowers = row.placed_towers || [];
     const idx = placedTowers.findIndex(t => t.slotIndex === slotIndex);
     if (idx === -1) throw apiError("ไม่พบป้อมในช่องนี้");
     const [tower] = placedTowers.splice(idx, 1);
@@ -765,7 +829,7 @@ const actions = {
     const inventory = row.tower_inventory || {};
     inventory[tower.type] = (inventory[tower.type] || 0) + 1;
     row.tower_inventory = inventory;
-    row.placed_towers = placedTowers;
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
@@ -796,7 +860,7 @@ const actions = {
     requirePlanning(row);
     if (!Object.hasOwn(BLUEPRINTS, type)) throw apiError("ไม่พบป้อมนี้");
     const forms = [type, type + "_evo1"];
-    if (!forms.some(t => row.tower_inventory[t] > 0) && !row.placed_towers.some(t => forms.includes(t.type))) throw apiError("ต้องมีป้อมชนิดนี้ก่อนวิจัย");
+    if (!forms.some(t => row.tower_inventory[t] > 0) && !allMembers(row).some(t => forms.includes(t.type))) throw apiError("ต้องมีป้อมชนิดนี้ก่อนวิจัย");
     const rank = row.tower_research[type] || 0;
     if (!Number.isSafeInteger(rank) || rank < 0 || rank >= researchLimit(row.best_wave)) throw apiError("ยังไม่ถึงด่านที่ปลดล็อกขั้นถัดไป");
     const cost = researchCost(rank);
@@ -841,7 +905,7 @@ const actions = {
 
   salvageModule: async id => {
     const row = campaignInventoryRow();
-    if (!Object.hasOwn(MODULES, id) || !hasSpareModule(row.modules.stock, row.placed_towers, id)) {
+    if (!Object.hasOwn(MODULES, id) || !hasSpareModule(row.modules.stock, allMembers(row), id)) {
       throw apiError("ย่อยได้เฉพาะโมดูลสำรองที่ซ้ำกัน");
     }
     row.modules.stock[id]--;
@@ -850,10 +914,11 @@ const actions = {
     return { state: toClientState(row) };
   },
 
-  equipModule: async (slotIndex, slot, id) => {
+  equipModule: async (slotIndex, slot, id, context) => {
     const row = campaignInventoryRow();
+    const before = holdings(row);
     if (row.active_wave) throw apiError("เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ");
-    const tower = row.placed_towers.find(t => t.slotIndex === slotIndex);
+    const tower = editRoster(row, context, slotIndex).find(t => t.slotIndex === slotIndex);
     if (!tower || !["attack", "utility"].includes(slot)) throw apiError("ไม่พบช่องโมดูล");
     const equipped = tower.modules ??= {};
     if (id != null && !moduleFits(tower.type, slot, id)) throw apiError("โมดูลไม่เหมาะกับช่องนี้");
@@ -865,11 +930,12 @@ const actions = {
       row.modules.stock[id]--;
       equipped[slot] = id;
     }
+    assertTransfer(before, row);
     saveRow(row);
     return { state: toClientState(row) };
   },
 
-  evolve: async (type, slotIndex = null) => {
+  evolve: async (type, slotIndex = null, context) => {
     const row = campaignInventoryRow();
     requirePlanning(row);
     const data = EVOLVE_TREE[type];
@@ -879,7 +945,7 @@ const actions = {
     const need = placed ? data.need - 1 : data.need;
     if (!(inventory[type] >= need)) throw apiError(`ต้องมีป้อมชนิดนี้ในคลังอย่างน้อย ${need} ตัว`);
     if (placed) {
-      const tower = row.placed_towers.find(t => t.slotIndex === slotIndex && t.type === type);
+      const tower = editRoster(row, context, slotIndex).find(t => t.slotIndex === slotIndex && t.type === type);
       if (!tower) throw apiError("ไม่พบป้อมหลักในช่องที่เลือก");
       tower.type = data.next;
     } else {
@@ -1018,11 +1084,12 @@ const actions = {
 
   prestige: async () => {
     const row = campaignInventoryRow();
+    const before = holdings(row);
     if (row.active_wave) throw apiError("ต้องจบหรือแพ้เวฟที่กำลังเล่นอยู่ก่อนเกิดใหม่");
     if (row.run_best_wave < PRESTIGE_REQUIRED_WAVE) throw apiError(`รอบนี้ต้องไปถึงเวฟ ${PRESTIGE_REQUIRED_WAVE} ก่อนจึงจะเกิดใหม่ได้`);
     const nextLevel = (Number(row.prestige_level) || 0) + 1;
     const moneyMultiplier = 1 + nextLevel * PRESTIGE_MONEY_BONUS_PER_LEVEL;
-    for (const tower of row.placed_towers) {
+    for (const tower of allMembers(row)) {
       row.tower_inventory[tower.type] = (row.tower_inventory[tower.type] || 0) + 1;
       returnModules(row, tower);
       row.upgrade_credit += tower.creditInvest || 0;
@@ -1033,9 +1100,12 @@ const actions = {
     row.money = PRESTIGE_START_MONEY;
     row.wave = 1;
     row.placed_towers = [];
+    for (const team of row.saved_teams.teams) if (team.towers) team.towers = [];
+    row.saved_teams.generation++;
     row.active_wave = null;
     row.prestige_level = nextLevel;
     row.prestige_bonus = { moneyMultiplier };
+    assertTransfer(before, row);
     saveRow(row);
     return { prestigeLevel: nextLevel, moneyMultiplier, state: toClientState(row) };
   },
@@ -1062,11 +1132,7 @@ const actions = {
     const mission = getChallengeDefinition(id, level);
     const session = { id, level, timeLimitSeconds: mission.timeLimitSeconds, waveStartedAt: null,
       waveDeadline: null, wavesCompleted: 0, allowedTowerType: null, bankedRewards: { money: 0, diamonds: 0 } };
-    // Deployed towers are also owned. Borrow their exact forms, without their campaign upgrades.
     const inventory = { ...campaign.tower_inventory };
-    for (const tower of campaign.placed_towers) {
-      inventory[tower.type] = (inventory[tower.type] || 0) + 1;
-    }
     challengeRun = { ...createDefaultRow(), wave: level, best_wave: level, run_best_wave: level,
       skins: campaign.skins, zombie_skin: campaign.zombie_skin, map_theme: campaign.map_theme,
       money: mission.startingMoney, diamonds: 0, tower_inventory: inventory, challenge_session: session };

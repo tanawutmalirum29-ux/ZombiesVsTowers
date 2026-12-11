@@ -1,3 +1,4 @@
+import { fieldContext } from "./savedTeams.js";
 // src/systems/towerSystem.js
 import { state } from "../core/state.js";
 import { api } from "./api.js";
@@ -10,7 +11,7 @@ import { showToast } from "../ui/toast.js";
 
 export async function placeTower(type, slot, onError = showToast) {
   try {
-    const result = await api.placeTower(type, slot.index);
+    const result = await api.placeTower(type, slot.index, fieldContext(state, slot.index));
     applyFullGameData(result.state);
     saveGame();
     playSFX("place");
@@ -26,7 +27,7 @@ export async function upgradeTower(onUpdate, onError = showToast) {
   if (!tower || tower.slot == null) return;
 
   try {
-    const result = await api.upgradeTower(tower.slot.index);
+    const result = await api.upgradeTower(tower.slot.index, fieldContext(state, tower.slot.index));
     applyFullGameData(result.state);
     saveGame();
     playSFX("upgrade");
@@ -40,13 +41,7 @@ export async function upgradeTower(onUpdate, onError = showToast) {
 }
 
 export async function moveTower(from, to) {
-  const result = await api.moveTower(from, to);
-  const origin = state.buildSlots[from];
-  const destination = state.buildSlots[to];
-  // Move the live instances before reconciliation so health, cooldown and rebuild time travel with them.
-  for (const [tower, slot] of [[origin.towerRef, destination], [destination.towerRef, origin]]) {
-    if (tower) Object.assign(tower, { slot, x: slot.x, y: slot.y });
-  }
+  const result = await api.moveTower(from, to, fieldContext(state, from));
   applyFullGameData(result.state);
   saveGame();
 }
@@ -62,7 +57,7 @@ export async function sellTower(fromButton, onConfirmNeeded, onSold, onError = s
   }
 
   try {
-    const result = await api.sellTower(tower.slot.index);
+    const result = await api.sellTower(tower.slot.index, fieldContext(state, tower.slot.index));
     applyFullGameData(result.state);
     saveGame();
     state.sellConfirmMode = false;
