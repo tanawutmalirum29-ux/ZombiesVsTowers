@@ -3,7 +3,18 @@ import { TOWER_HEADS, TOWER_TILE, TOWER_HEAD_SIZE, headRecoil } from "../data/to
 import { ZOMBIE_ART, POSES, POSE_TILE, POSE_COLUMNS, SOURCE_TILE, poseFrame } from "./zombieMotion.js";
 import { drawZombieAttackFrame, zombieAttackReady } from "./zombieAttacks.js";
 
-const towerFrames = new Map(Object.keys(TOWER_HEADS).map((type, i) => [type, i]));
+import { SPECIAL_TYPES, isSpecialTower } from "../data/specialTowers.js";
+const towerFrames = new Map(Object.keys(TOWER_HEADS).filter(type=>!isSpecialTower(type)).map((type, i) => [type, i]));
+const standalone = new Map();
+function specialHead(type,skin) {
+  const variant=skin==="Songkran"?"Songkran":"default", key=variant+"/"+type;
+  if(!standalone.has(key)) {
+    const record={ image:null };
+    record.ready=loadAtlas("special-towers/"+key+".svg").then(image=>{record.image=image;});
+    standalone.set(key,record);
+  }
+  return standalone.get(key);
+}
 
 const towerSheets = { default: { file: "outpost-towers.webp" }, Songkran: { file: "songkran-towers.webp" } };
 const zombieSheets = {
@@ -33,7 +44,7 @@ function spriteSheet(sheets, skin) {
 }
 
 export function loadTowerSprites(skin) {
-  return spriteSheet(towerSheets, skin).ready;
+  return Promise.all([spriteSheet(towerSheets, skin).ready, ...SPECIAL_TYPES.map(type=>specialHead(type,skin).ready)]);
 }
 
 let roarSheet, roarReady;
@@ -48,7 +59,7 @@ function drawTile(ctx, atlas, frame, columns, tile, x, y, width, height) {
 }
 
 export function towerAtlasReady(type, skin) {
-  return !(type === "normal" && skin === "obsidian") &&
+  return !isSpecialTower(type) && !(type === "normal" && skin === "obsidian") &&
     Boolean((skin === "Songkran" ? towerSheets.Songkran : towerSheets.default).image);
 }
 
@@ -89,6 +100,12 @@ export function drawRelayHead(ctx, tower, skin) {
 }
 
 export function drawOutpostTower(ctx, tower, skin) {
+  if(isSpecialTower(tower.type)) {
+    const image=specialHead(tower.type,skin).image;
+    if(!image)return false;
+    ctx.drawImage(image,-32-headRecoil(tower),-32,64,64);
+    return true;
+  }
   const frame = towerFrames.get(tower.type);
   if (!towerAtlasReady(tower.type, skin)) {
     if (skin !== "obsidian") loadTowerSprites(skin);

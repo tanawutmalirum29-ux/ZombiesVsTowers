@@ -146,6 +146,7 @@ export function resetWave({ keepAutoPlay = false, keepZombieDeaths = false } = {
   state.bullets.length = 0;
   state.zombieProjectiles.length = 0;
   state.zombies.length = 0;
+  state.fireWalls.length = 0;
   state.focusedZombie = null;
   state.zombiesTotalThisWave = 0;
   state.waveBoss = null;
@@ -192,6 +193,7 @@ export async function spawnWave({ practice = false, practiceStage } = {}) {
   if (!state.planning || state.waveStarting || state.waveCompleting || !state.towers.length) return;
   state.effects.zombieDeaths.length = 0;
   state.poisonPools.length = 0;
+  state.fireWalls.length = 0;
   if (practice) cancelAutoPlay();
   cancelWaveSpawns();
   state.waveBoss = null;

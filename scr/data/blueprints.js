@@ -1,4 +1,5 @@
 import { ENEMY_BASE, SCOUT_WAVES } from "./waveConfig.js";
+import { isSpecialTower } from "./specialTowers.js";
 
 export const BLUEPRINT_TIERS = ["พื้นฐาน", "ไม่ธรรมดา", "หายาก", "มหากาพย์", "ตำนาน", "พิเศษ"];
 
@@ -32,6 +33,9 @@ export const BLUEPRINTS = {
   vanguard: plan(4, 3, 12, "ยิงถี่ทั้งพื้นและฟ้า มี HP สูงแต่แพ้เกราะหนา", ["boss_ground", 60, 14], ["air_swarm", 60, 3]),
   breacher: plan(4, 3, 11, "ปิดงานบอสภาคพื้นจากแนวหลัง", ["siege_ground", 65, 8], ["boss_ground", 80, 15]),
   prism_cannon: plan(5, 2, 15, "ยิงทะลุเกราะทั้งพื้นและฟ้าจากแนวหลัง", ["boss_air", 70, 17], ["air_gunship", 95, 7], ["siege_ground", 120, 3]),
+  glacial_core: plan(4, 3, 10, "หยุดศัตรูหลายตัวแล้วชะลอหลังละลาย", ["brute_ground", 55, 8], ["air_swarm", 55, 7]),
+  inferno_wall: plan(4, 3, 10, "กำแพงไฟกลางสนามและเผาไหม้ต่อเนื่อง", ["siege_ground", 65, 10], ["ground_lightning", 70, 6]),
+  chrono_rift: plan(5, 2, 15, "สุ่มย้อนตำแหน่งศัตรูโดยไม่คืน HP", ["air_lightning", 90, 8], ["air_gunship", 95, 5]),
   pomegranate_storm: plan(5, 2, 18, "สายฟ้าระยะชิ่งไกลและเพดานสิบเลเวล คุ้มเมื่อศัตรูหนาแน่น", ["boss_air", 90, 14], ["air_lightning", 90, 5], ["air_gunship", 150, 3]),
 };
 
@@ -61,4 +65,4 @@ export function sourceSchedule({ enemy, from }) {
   return [...scouts.map(([wave]) => `ด่าน ${wave}`), `ด่าน ${Math.max(from, regular)} ขึ้นไป`].join(" · ");
 }
 
-export const blueprintArt = type => new URL(`../../assets/art/blueprints/${type}.webp`, import.meta.url).href;
+export const blueprintArt = type => new URL(`../../assets/art/blueprints/${type}.${isSpecialTower(type) ? "svg" : "webp"}`, import.meta.url).href;

@@ -10,6 +10,9 @@ import { isOperational } from "../systems/survival.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { drawRoarRadius } from "../render/bossRoar.js";
 import { BOSS_ROAR, ROAR_END, zombieAttackProfile } from "../data/zombieCombat.js";
+import { newStatus, movementFactor, advanceStatus } from "../systems/statusEffects.js";
+import { drawZombieStatus } from "../render/elementalEffects.js";
+import { spawnDamage } from "../systems/damageSystem.js";
 
 let mapConfig = null;
 export function setZombieMapConfig(canvas) {
@@ -38,6 +41,9 @@ export class Zombie {
 
     this.x = 180 + (Math.random() * 100 - 50);
     this.y = -20;
+    this.spawnX = this.x;
+    this.spawnY = this.y;
+    this.status = newStatus();
     this.vx = 0;
     this.vy = 0;
 
@@ -104,7 +110,7 @@ export class Zombie {
 
   updateSpeed() {
     const oldSpeed = Math.max(0.0001, this.speed);
-    this.speed = this.baseSpeed * this.speedMult * Math.min(this.cryoFactor, this.pulse?.factor ?? 1);
+    this.speed = this.baseSpeed * this.speedMult * movementFactor(this);
     const scale = this.speed / oldSpeed;
     this.vx *= scale;
     this.vy *= scale;
@@ -126,11 +132,22 @@ export class Zombie {
       this.roar = null;
       return;
     }
-    this.attackTimer = Math.max(0, this.attackTimer - dt);
+    const activeDt = advanceStatus(this, dt, (z, hit) => spawnDamage(z.x,z.y,Math.max(1,Math.round(hit)),"zombie"));
+    if (this.hp <= 0) return;
+    // Regeneration and the original slows use simulation time even when frozen/attacking.
+    if (this.regenPercent > 0) this.hp = Math.min(this.maxHp,this.hp+this.maxHp*this.regenPercent*dt);
+    if (this.electricTime > 0) this.electricTime -= dt;
+    if (this.cryoFactor < 1) {
+      this.cryoFactor = Math.min(1,this.cryoFactor+dt*1.2);
+      this.updateSpeed();
+    }
     const x = this.x, y = this.y;
-    // Simulation owns the event, so a skipped render frame cannot lose or repeat a hit.
-    this.advanceAttack(dt);
-    this.updateBehavior(dt);
+    if (activeDt > 1e-9) {
+      this.attackTimer = Math.max(0, this.attackTimer - activeDt);
+      // Pause the committed attack/roar itself during the frozen portion.
+      this.advanceAttack(activeDt);
+      this.updateBehavior(activeDt);
+    }
     if (this.pulse) {
       this.pulse.timeLeft -= dt;
       if (this.pulse.factor < 1 && this.pulse.timeLeft <= this.pulse.gap + 1e-9) {
@@ -139,13 +156,14 @@ export class Zombie {
       }
       if (this.pulse.timeLeft <= 1e-9) this.pulse = null;
     }
+    if (activeDt <= 1e-9) { this.moving = false; return; }
     // Wander and entry movement change position directly without setting vx/vy.
     const dx = this.x - x, dy = this.y - y;
     const distance = Math.hypot(dx, dy);
-    this.moving = distance > 4 * dt;
+    this.moving = distance > 4 * activeDt;
     if (this.moving && !this.targetTower) this.aimAngle = Math.atan2(dy, dx);
     const strideTime = this.moving ? distance / Math.max(1, this.baseSpeed) : 0;
-    const motionTime = this.moveType === "air" ? Math.max(.85 * dt, strideTime) : strideTime;
+    const motionTime = this.moveType === "air" ? Math.max(.85 * activeDt, strideTime) : strideTime;
     this.animTime += 2 * Math.PI * motionTime / this.motionPeriod;
   }
 
@@ -225,15 +243,6 @@ export class Zombie {
   }
 
   updateBehavior(dt) {
-    if (this.electricTime > 0) this.electricTime -= dt;
-
-    // ROADMAP.md หัวข้อ 7 เฟซ 2 — ฟื้นเลือดต่อเนื่องทุกเฟรม ไม่สนสถานะ AI (retarget/wander/สู้อยู่)
-    // ตั้งใจให้เป็นแบบนี้: ป้อมดาเมจ/นัดต่ำที่ยิงถี่ๆ จะโดนฟื้นตามทันระหว่างนัด ในขณะที่ป้อมดาเมจ/นัดสูงตัดเข้าเนื้อ
-    // ได้เร็วกว่าอัตราฟื้นในนัดเดียว (ดูป้อม seismic ใน towerTypes.js)
-    if (this.regenPercent > 0 && this.hp > 0) {
-      this.hp = Math.min(this.maxHp, this.hp + this.maxHp * this.regenPercent * dt);
-    }
-
     if (this.isBoss) {
       if (this.roar) {
         this.advanceRoar(dt);
@@ -255,11 +264,6 @@ export class Zombie {
       this.vx *= 0.85; this.vy *= 0.85;
       this.x += this.vx * dt; this.y += this.vy * dt;
       return;
-    }
-
-    if (this.cryoFactor < 1) {
-      this.cryoFactor = Math.min(1, this.cryoFactor + dt * 1.2);
-      this.updateSpeed();
     }
 
     if (!this.targetTower || this.targetTower.dead || this.targetTower.destroying ||
@@ -362,6 +366,7 @@ export class Zombie {
     if (this.hp <= 0) return;
     if (this.roar) drawRoarRadius(ctx, this);
     renderZombie(ctx, this);
+    drawZombieStatus(ctx, this, ZOMBIE_ART[zombieTypeOf(this)]?.size ?? 40);
 
     if (this.electricTime > 0) {
       ctx.save();

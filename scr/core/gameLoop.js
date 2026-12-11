@@ -8,6 +8,7 @@ export { updateProjectiles };
 import { drawZombiesLayer } from "../systems/zombieRuntime.js";
 import { agePoisonPools } from "../systems/brutePoison.js";
 import { drawPoisonPools, drawPoisonBursts } from "../render/brutePoison.js";
+import { drawFireWalls } from "../render/elementalEffects.js";
 import { advanceZombieDeaths, drawZombieDeaths } from "../render/zombieDeaths.js";
 import { updateBlood } from "../systems/bloodSystem.js";
 import { updateDamagePopups, drawDamagePopups } from "../systems/damageSystem.js";
@@ -68,6 +69,7 @@ export function drawInitialBattlefield(towers = state.towers, effectLead = 0) {
     drawMapTheme();
     drawSlots(ctx);
     drawPoisonPools(ctx, state.poisonPools, effectLead);
+    if (!state.planning) drawFireWalls(ctx, state.fireWalls, state.waveElapsed);
     for (const tower of towers) tower.draw(ctx);
     if (!state.planning) {
       drawZombiesLayer();
@@ -193,6 +195,7 @@ function frame() {
   drawMapTheme();
   drawSlots(ctx);
   drawPoisonPools(ctx, state.poisonPools);
+  if (!state.planning) drawFireWalls(ctx, state.fireWalls, state.waveElapsed);
   for (const tower of state.towers) {
     tower.draw(ctx);
   }

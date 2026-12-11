@@ -7,6 +7,7 @@ import { FIRE_DURATION, rotatePort, towerShotPaint } from "../data/towerWeapons.
 import { Bullet, LightningBullet } from "./Bullet.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 import { emitSlowPulse, emitBarrier } from "../systems/relays.js";
+import { castSpecialTower } from "../systems/specialTowers.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { spawnRing, spawnImpact, addScreenShake } from "../systems/vfxSystem.js";
 import { SURVIVAL_RULES, queueHealerPulse, flushHealerPulses, resetRebuildAssist } from "../systems/survival.js";
@@ -189,6 +190,14 @@ export class Tower {
     }
 
     const cfg = TOWER_TYPES[this.type];
+    if (cfg.special) {
+      if (this.cooldown > 0) { this.cooldown = Math.max(0, this.cooldown - dt); return; }
+      if (castSpecialTower(this)) {
+        this.fireAnim = .08;
+        this.cooldown = this.cooldownMax;
+      }
+      return;
+    }
     if (this.isHealer || cfg.pulse || cfg.shield) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
       if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor());

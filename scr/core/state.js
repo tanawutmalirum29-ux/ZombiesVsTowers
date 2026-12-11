@@ -85,6 +85,7 @@ function createField() {
     bullets: [],
     zombieProjectiles: [],
     poisonPools: [],
+    fireWalls: [],
 
     buildSlots: buildSlotLayout(),
     get towerLimit() { return getTowerLimit(this.challengeSession, this.buildSlots.length); },

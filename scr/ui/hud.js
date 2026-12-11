@@ -5,6 +5,7 @@ import { canAttackAir } from "../data/towerTypes.js";
 import { ENEMY_BASE, practiceWave } from "../data/waveConfig.js";
 import { towerName } from "./towerLabels.js";
 import { zombieTraits } from "./zombieLabels.js";
+import { statusSummary } from "../systems/statusEffects.js";
 import { zombieTypeOf } from "../render/zombieSkins/index.js";
 import { shouldShowDailyRewardPopup } from "./dailyRewardUI.js";
 import { getCurrency } from "./gameIcons.js";
@@ -171,7 +172,9 @@ export function updateUI() {
       ui.targetQuickTraits.innerHTML = zombieTraits(ENEMY_BASE[type]).html;
       write(ui.targetQuickName, ENEMY_BASE[type].name);
     }
-    write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp));
+    const statuses = statusSummary(target);
+    write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp) + (statuses.length ? " · " + statuses.join(" · ") : ""));
+    ui.targetQuickMeta.title = statuses.join(" · ");
     ui.targetQuickHp.style.width = Math.max(0, 100 * target.hp / target.maxHp) + "%";
   }
 }

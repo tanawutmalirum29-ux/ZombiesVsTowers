@@ -4,6 +4,7 @@ import { allTowersDown, clearHealerPulses, normalizeLethalTowers } from "./survi
 import { resolveZombieDeaths } from "./zombieRuntime.js";
 import { advanceBrutePoison } from "./brutePoison.js";
 import { advanceBarriers } from "./relays.js";
+import { fireWallPositions, advanceFireWalls } from "./specialTowers.js";
 import { advanceZombieDeaths } from "../render/zombieDeaths.js";
 
 function stopIfAllDown() {
@@ -70,7 +71,10 @@ export function advanceCombatStep(dt) {
   for (const tower of state.towers) tower.update(dt);
   if (stopIfAllDown()) return { status: "all_down" };
   resolveHealerPulses();
-  if (!updateZombies(dt) || !updateProjectiles(dt)) return { status: "all_down" };
+  const firePositions = fireWallPositions();
+  if (!updateZombies(dt)) return { status: "all_down" };
+  advanceFireWalls(dt, firePositions);
+  if (!updateProjectiles(dt)) return { status: "all_down" };
   if (stopIfAllDown()) return { status: "all_down" };
 
   // A last enemy and last tower dying together is a defeat. Only surviving
