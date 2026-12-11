@@ -1,26 +1,73 @@
 import { slowFactor } from "../systems/statusEffects.js";
-// Lightweight procedural placeholders. Art can be replaced here without changing combat.
-function ellipse(ctx,x,y,rx,ry,color) {
-  ctx.strokeStyle=color;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.stroke();
-}
-function flame(ctx,x,y,r,phase) {
-  ctx.fillStyle="#ff702d";
-  ctx.beginPath();ctx.moveTo(x-r,y);ctx.quadraticCurveTo(x-r*1.4,y-r,x+r*.25,y-r*(2.2+phase));ctx.quadraticCurveTo(x+r*.1,y-r*.7,x+r,y-r);ctx.quadraticCurveTo(x+r*1.5,y-r*.3,x+r,y);ctx.closePath();ctx.fill();
-  ctx.fillStyle="#ffe1a0";ctx.beginPath();ctx.moveTo(x-r*.45,y);ctx.lineTo(x+r*.2,y-r*1.1);ctx.lineTo(x+r*.6,y);ctx.closePath();ctx.fill();
-}
-export function drawFireWalls(ctx,walls=[],time=0) {
-  if(!walls.length)return;
-  // All active walls share the same strip. Draw it once to avoid excess alpha.
-  const wall=walls.reduce((a,b)=>a.remaining>b.remaining?a:b);
+import { THAW_FX_SECONDS, BURN_END_SECONDS } from "../data/elementalArt.js";
+import { SOURCE_TILE } from "./zombieMotion.js";
+import { drawZombieRestPose } from "./outpostSprites.js";
+import { equippedZombieSkin, zombieTypeOf } from "./zombieSkins/index.js";
+import { drawElementalSprite, drawStatusSprite } from "./elementalSprites.js";
+
+export function drawFireWalls(ctx, walls = [], time = 0) {
+  if (!walls.length) return;
+  // Overlapping walls occupy one strip. Match its art to the wall dealing damage.
+  const wall = walls.reduce((a, b) => a.dps >= b.dps ? a : b);
+  const height = 2 * wall.half, tileWidth = Math.round(height * 1.45);
+  const width = ctx.canvas.width;
   ctx.save();
-  const width=ctx.canvas.width, y=wall.y, half=wall.half;
-  ctx.globalAlpha=Math.min(1,wall.remaining*5);
-  ctx.fillStyle="#d54a252e";ctx.fillRect(0,y-half,width,half*2);
-  ctx.strokeStyle="#ffb04b";ctx.lineWidth=1;ctx.strokeRect(.5,y-half,width-1,half*2);
-  for(let x=7,i=0;x<width;x+=17,i++) flame(ctx,x,y+half*.65,7,Math.sin(time*9+i*1.7)*.65);
+  ctx.globalAlpha *= Math.min(1, wall.remaining * 5);
+  ctx.fillStyle = "#d54a252e";
+  ctx.fillRect(0, wall.y - wall.half, width, height);
+  ctx.strokeStyle = "#ffb04b"; ctx.lineWidth = 1;
+  ctx.strokeRect(.5, wall.y - wall.half, width - 1, height);
+  for (let x = 0; x < width; x += tileWidth) {
+    drawElementalSprite(ctx, "fireWall", wall.skin, (time * 1.5) % 1,
+      x + tileWidth / 2, wall.y, tileWidth, height);
+  }
   ctx.restore();
 }
+
+function drawRewind(ctx, z, size, fx) {
+  const phase = Math.max(0, 1 - fx.remaining / fx.duration);
+  // The actual spawn may be above the viewport. Keep the mouth on the visible entry edge.
+  const margin = size * .45;
+  const endX = Math.max(margin, Math.min(ctx.canvas.width - margin, fx.toX));
+  const endY = Math.max(margin, Math.min(ctx.canvas.height - margin, fx.toY));
+  const dx = endX - fx.x, dy = endY - fx.y;
+  const length = Math.hypot(dx, dy);
+  const type = zombieTypeOf(z), targetSkin = equippedZombieSkin(type);
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, fx.remaining * 7);
+  drawElementalSprite(ctx, "rewind", fx.skin, phase, fx.x, fx.y, size * 1.4);
+  // The ghosts reuse the victim's own silhouette. The trail art is enemy-independent.
+  for (let i = 0; i < 3; i++) {
+    const at = Math.max(0, Math.min(1, phase * 1.25 - i * .16));
+    if (at <= 0 || at >= 1) continue;
+    const x = fx.x + dx * at, y = fx.y + dy * at;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(Math.atan2(dy, dx));
+    drawElementalSprite(ctx, "rewindTrail", fx.skin, phase, -size*.25, 0,
+      Math.min(length*.48, size*2.2), size*.65);
+    ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha *= .36 - i * .08;
+    ctx.scale((Math.cos(z.aimAngle) < -.18 ? -1 : 1) * size / SOURCE_TILE, size / SOURCE_TILE);
+    drawZombieRestPose(ctx, type, targetSkin);
+    ctx.restore();
+  }
+  drawElementalSprite(ctx, "timePortal", fx.skin, phase, endX, endY, size * 1.45);
+  ctx.restore();
+}
+
+export function drawZombieGroundEffects(ctx, z, size = 40, time = 0) {
+  const s = z.status;
+  if (s?.rewindFx) drawRewind(ctx, z, size, s.rewindFx);
+  const factor = slowFactor(z);
+  if (factor >= .9999 || s?.frozen > 0) return;
+  const skin = s?.thaw?.factor === factor ? s.thaw.skin
+    : z.pulse?.factor === factor ? z.pulse.skin : z.cryoSkin;
+  drawElementalSprite(ctx, "slow", skin, (time * 1.4) % 1, z.x, z.y + size * .26, size * 1.25);
+}
+
+// This single badge renderer is shared by every equipment skin and target.
 function statusMark(ctx,x,y,kind) {
+  if (drawStatusSprite(ctx, kind, x, y)) return;
   ctx.fillStyle="#172029";ctx.fillRect(x-5,y-5,10,10);
   ctx.strokeStyle=kind==="burn"?"#ff9b4a":kind==="rewind"?"#c399ff":"#9eeeff";
   ctx.lineWidth=1.3;ctx.beginPath();
@@ -37,34 +84,22 @@ function statusMark(ctx,x,y,kind) {
   }
   ctx.stroke();
 }
-export function drawZombieStatus(ctx,z,size=40) {
-  const s=z.status, slow=slowFactor(z)<.9999, frozen=s?.frozen>0, burn=s?.burn, rewind=s?.rewindFx;
-  if(!slow&&!frozen&&!burn&&!rewind&&!(s?.rewindImmunity>0)&&!s?.bossRewound&&!(s?.thawFx>0))return;
-  const r=size*.43,x=z.x,y=z.y;
-  ctx.save();ctx.lineWidth=1.5;
-  if(slow&&!frozen) {
-    ellipse(ctx,x,y+r*.85,r,r*.26,"#74dff4");
-    ctx.strokeStyle="#b4efff";ctx.beginPath();ctx.moveTo(x-r,y-r*.2);ctx.lineTo(x-r*1.35,y-r*.2);ctx.moveTo(x-r,y+r*.15);ctx.lineTo(x-r*1.5,y+r*.15);ctx.stroke();
-  }
-  if(frozen) {
-    ctx.fillStyle="#81e8ff48";ctx.strokeStyle="#c6f8ff";ctx.beginPath();
-    ctx.moveTo(x-r,y-r*.6);ctx.lineTo(x-r*.5,y-r*1.1);ctx.lineTo(x+r*.65,y-r);ctx.lineTo(x+r,y-r*.15);ctx.lineTo(x+r*.65,y+r);ctx.lineTo(x-r*.7,y+r);ctx.closePath();ctx.fill();ctx.stroke();
-    ctx.strokeStyle="#e0faff";ctx.beginPath();ctx.moveTo(x-r*.5,y-r*1.1);ctx.lineTo(x,y);ctx.lineTo(x+r,y-r*.15);ctx.moveTo(x,y);ctx.lineTo(x-r*.7,y+r);ctx.stroke();
-  }
-  if(s?.thawFx>0) {
-    const t=1-s.thawFx/.35;
-    ctx.globalAlpha=1-t;ctx.fillStyle="#d4f9ff";
-    for(let i=0;i<6;i++){const a=i*Math.PI/3,px=x+Math.cos(a)*r*(.7+t),py=y+Math.sin(a)*r*(.7+t);ctx.fillRect(px-2,py-2,4,4);}
-    ctx.globalAlpha=1;
-  }
-  if(burn) { flame(ctx,x+r*.78,y+r*.65,4,.3);flame(ctx,x-r*.78,y+r*.8,4,-.2); }
-  if(rewind) {
-    ctx.globalAlpha=Math.max(0,rewind.remaining/rewind.duration);
-    ellipse(ctx,rewind.x,rewind.y,r,r,"#c399ff");
-    ctx.strokeStyle="#d9b8ff";ctx.beginPath();ctx.moveTo(rewind.x,rewind.y);ctx.lineTo(x,y);ctx.stroke();
-    ellipse(ctx,x,Math.max(0,y),r,r,"#d9b8ff");ctx.globalAlpha=1;
-  }
-  const marks=[...(slow?["slow"]:[]),...(frozen?["frozen"]:[]),...(burn?["burn"]:[]),...(s?.rewindImmunity>0||s?.bossRewound?["rewind"]:[])];
-  marks.forEach((kind,i)=>statusMark(ctx,x+(i-(marks.length-1)/2)*12,y-size*.50-(z.moveType==="air"?11:7)-9,kind));
+export function drawZombieStatus(ctx, z, size = 40, time = 0) {
+  const s = z.status, slow = slowFactor(z) < .9999;
+  const frozen = s?.frozen > 0, burn = s?.burn, immune = s?.rewindImmunity > 0 || s?.bossRewound;
+  if (!slow && !frozen && !burn && !immune && !s?.thawFx && !s?.burnEnd) return;
+  const { x, y } = z;
+  ctx.save();
+  if (frozen) drawElementalSprite(ctx, "freeze", s.freezeSkin, (time * .95) % 1, x, y, size * 1.17);
+  if (s?.thawFx > 0) drawElementalSprite(ctx, "thaw", s.freezeSkin, 1 - s.thawFx / THAW_FX_SECONDS, x, y, size * 1.45);
+  if (burn) drawElementalSprite(ctx, "burn", burn.skin, (time * 1.9) % 1, x, y, size * 1.20);
+  if (s?.burnEnd) drawElementalSprite(ctx, "burnEnd", s.burnEnd.skin, 1 - s.burnEnd.remaining / BURN_END_SECONDS, x, y, size * 1.20);
+  const marks = [];
+  if (slow) marks.push("slow");
+  if (frozen) marks.push("frozen");
+  if (burn) marks.push("burn");
+  if (immune) marks.push("rewind");
+  marks.forEach((kind, i) => statusMark(ctx, x + (i - (marks.length - 1) / 2) * 12,
+    y - size * .50 - (z.moveType === "air" ? 11 : 7) - 9, kind));
   ctx.restore();
 }

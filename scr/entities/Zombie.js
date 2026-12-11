@@ -11,7 +11,7 @@ import { playSFX } from "../systems/soundSystem.js";
 import { drawRoarRadius } from "../render/bossRoar.js";
 import { BOSS_ROAR, ROAR_END, zombieAttackProfile } from "../data/zombieCombat.js";
 import { newStatus, movementFactor, advanceStatus } from "../systems/statusEffects.js";
-import { drawZombieStatus } from "../render/elementalEffects.js";
+import { drawZombieGroundEffects, drawZombieStatus } from "../render/elementalEffects.js";
 import { spawnDamage } from "../systems/damageSystem.js";
 
 let mapConfig = null;
@@ -116,12 +116,13 @@ export class Zombie {
     this.vy *= scale;
   }
 
-  applyPulseSlow(factor, duration, gap) {
+  applyPulseSlow(factor, duration, gap, skin = "default") {
     if (this.pulse?.factor === 1) return; // All emitters share this target's recovery window.
     if (this.pulse) {
+      if (factor <= this.pulse.factor) this.pulse.skin = skin;
       this.pulse.factor = Math.min(this.pulse.factor, factor);
     } else {
-      this.pulse = { factor, timeLeft: duration + gap, gap };
+      this.pulse = { factor, timeLeft: duration + gap, gap, skin };
     }
     this.updateSpeed();
   }
@@ -365,8 +366,10 @@ export class Zombie {
   draw(ctx) {
     if (this.hp <= 0) return;
     if (this.roar) drawRoarRadius(ctx, this);
+    const size = ZOMBIE_ART[zombieTypeOf(this)]?.size ?? 40;
+    drawZombieGroundEffects(ctx, this, size, state.waveElapsed);
     renderZombie(ctx, this);
-    drawZombieStatus(ctx, this, ZOMBIE_ART[zombieTypeOf(this)]?.size ?? 40);
+    drawZombieStatus(ctx, this, size, state.waveElapsed);
 
     if (this.electricTime > 0) {
       ctx.save();

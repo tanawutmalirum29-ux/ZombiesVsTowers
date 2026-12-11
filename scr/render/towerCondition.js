@@ -1,7 +1,6 @@
 import { TOWER_HEAD_SIZE, TOWER_TILE, headRecoil } from "../data/towerWeapons.js";
 import { SURVIVAL_RULES } from "../systems/survival.js";
 import { loadAtlas } from "./outpostSprites.js";
-import { isSpecialTower } from "../data/specialTowers.js";
 
 // Each row contains eight 144px cels. The head keeps its original 128px pivot
 // and scale inside the padded cel, so turning and firing still use the same port.
@@ -40,8 +39,6 @@ export function towerConditionFrame(tower, elapsed = 0) {
 // Only deployed models warm their condition sheets. Browsing the roster uses
 // the two idle atlases without downloading every tower's destruction sequence.
 export function towerConditionSheet(type, skin) {
-  // Explicit placeholder types use the existing procedural wreck/rebuild path.
-  if (isSpecialTower(type)) return { image:null, ready:Promise.resolve() };
   const folder = skin === "Songkran" || (type === "normal" && skin === "obsidian") ? skin : "default";
   const key = folder + "/" + type;
   let sheet = cache.get(key);
