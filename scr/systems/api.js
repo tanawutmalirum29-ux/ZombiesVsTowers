@@ -795,6 +795,12 @@ const actions = {
     const source = placedTowers.find(t => t.slotIndex === from);
     if (!source) throw apiError("ไม่พบป้อมที่จะย้าย");
     const other = placedTowers.find(t => t.slotIndex === to);
+    // A saved-team formation picker must not silently swap a different
+    // destination member if another tab changed that slot while it was open.
+    if (context && Object.hasOwn(context, "destinationExpected")) {
+      editRoster(row, { ...context, expected: context.destinationExpected,
+        memberVersion: context.destinationMemberVersion }, to);
+    }
     source.slotIndex = to;
     if (other) other.slotIndex = from;
     assertTransfer(before, row);

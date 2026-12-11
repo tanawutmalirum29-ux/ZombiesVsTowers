@@ -51,7 +51,7 @@ export function openFormationPicker(tower, swap, onMove, editor = null) {
     body.inert = true;
     confirm.disabled = true;
     try {
-      if (editor) await editor.mutate(tower, "moveTower", destination.index);
+      if (editor) await editor.mutate(tower, "moveTower", destination.index, destination.towerRef);
       else await moveTower(from, destination.index);
     } catch (error) {
       confirm.disabled = false;

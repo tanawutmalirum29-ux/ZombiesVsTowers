@@ -20,9 +20,10 @@ import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { isOperational, rebuildPulseForLevel, remainingRebuildAssist } from "../systems/survival.js";
 
 let teamInspector = null;
+let displayedTeamTower = null;
 
 // The field and saved-team editor use the same inventory cards and dialog.
-export function renderTowerInventory(list, inventory, onPlace, { allowed, disabled = false, emptyText } = {}) {
+export function renderTowerInventory(list, inventory, onPlace, { allowed, disabled = false, emptyText, closeOnFailure = false } = {}) {
   list.innerHTML = "";
 
   for (const type in inventory) {
@@ -63,7 +64,7 @@ export function renderTowerInventory(list, inventory, onPlace, { allowed, disabl
       try { placed = await onPlace(type); }
       catch (error) { showToast(error.message); }
       finally { list.inert = false; }
-      if (placed) closeTowerPopup();
+      if (placed || closeOnFailure) closeTowerPopup();
     };
 
     list.appendChild(card);
@@ -91,7 +92,7 @@ export function renderTowerPopup() {
 export function openTeamTowerPicker(slot, inventory, ready, onPlace) {
   document.getElementById("placementHelp").textContent = `ช่อง ${slot + 1} · เลือกป้อมจากคลังเพื่อจัดทีม`;
   const list = document.getElementById("towerList");
-  renderTowerInventory(list, inventory, onPlace, { disabled: !ready });
+  renderTowerInventory(list, inventory, onPlace, { disabled: !ready, closeOnFailure: true });
   document.getElementById("towerPopup").style.display = "grid";
   list.scrollTop = 0;
 }
@@ -146,7 +147,7 @@ function refreshTargetButtons(tower, disabled = false) {
 }
 
 export function refreshTowerInspectLive() {
-  const tower = teamInspector ? teamInspector.getTower() : state.selectedTower;
+  const tower = teamInspector ? displayedTeamTower : state.selectedTower;
   const fill = document.getElementById("popupHpFill");
   const text = document.getElementById("popupHpText");
   if (!tower || !fill || !text) return;
@@ -172,12 +173,15 @@ export function refreshTowerInspectAll() {
 async function runTeamInspectEdit(editor, tower, method, ...args) {
   if (editor.busy || !editor.ready()) return;
   const stats = document.getElementById("inspectStats");
+  const footer = document.querySelector('#towerInspectPopup .tower-inspect-footer');
   stats.inert = true;
+  footer.inert = true;
   try {
     await editor.mutate(tower, method, ...args);
   } catch (error) { showToast(error.message); }
   finally {
     stats.inert = false;
+    footer.inert = false;
     if (teamInspector === editor) refreshTowerInspectAll();
   }
 }
@@ -192,6 +196,14 @@ export function openTowerInspect(tower, editor = null) {
   const stats = document.getElementById("inspectStats");
   const wasClosed = popup.style.display === "none";
   teamInspector = editor;
+  displayedTeamTower = editor ? tower : null;
+  if (editor) {
+    popup.dataset.team = tower.editContext.team;
+    popup.dataset.towerId = tower.id;
+  } else {
+    delete popup.dataset.team;
+    delete popup.dataset.towerId;
+  }
   if (!editor) {
     state.sellConfirmMode = false;
     state.selectedTower = tower;
@@ -205,7 +217,7 @@ export function openTowerInspect(tower, editor = null) {
   const price = upgradePrice(tower.type, tower.level);
   const credit = state.challengeSession ? 0 : playerData.upgradeCredit || 0;
   const balance = state.confirmedMoney + credit;
-  document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}</small>`;
+  document.getElementById("inspectTitle").innerHTML = `${towerName(tower.type)} <small>Lv.${tower.level} / ${maxLevel}${editor ? ` · ทีม ${tower.editContext.team} · ช่อง ${tower.slot.index + 1}` : ""}</small>`;
   animateTowerPreview(document.getElementById("inspectSprite"), tower.type);
 
   const targetSettings = tower.targetType === "tower" || cfg.pulse || cfg.special ? "" : `
@@ -382,8 +394,12 @@ export function closeTowerInspect() {
   if (teamInspector?.busy) return;
   const editor = teamInspector;
   teamInspector = null;
+  displayedTeamTower = null;
   if (!editor) state.selectedTower = null;
-  document.getElementById("towerInspectPopup").style.display = "none";
+  const popup = document.getElementById("towerInspectPopup");
+  delete popup.dataset.team;
+  delete popup.dataset.towerId;
+  popup.style.display = "none";
   closeSellConfirm();
   editor?.onClose();
 }

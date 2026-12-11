@@ -1,11 +1,10 @@
 import { state } from "../core/state.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
-import { TEAM_PRICES, captureConditions } from "../systems/savedTeams.js";
+import { TEAM_PRICES, captureConditions, restoreCondition } from "../systems/savedTeams.js";
 import { MODULES } from "../data/modules.js";
 import { Tower } from "../entities/Tower.js";
 import { setTowerStats } from "../data/towerUpgrades.js";
-import { restoreCondition } from "../systems/savedTeams.js";
 import { openMenuDialog } from "./dialogs.js";
 import { openTeamTowerPicker, openTowerInspect } from "./towerPopupUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
@@ -145,9 +144,15 @@ export async function openSavedTeams() {
         if (tower.id !== towerId || tower.editContext?.team !== teamId ||
             tower.editContext?.expected !== towerId || typeof tower.editContext?.memberVersion !== "string")
           throw Error("ข้อมูลป้อมที่เลือกไม่ถูกต้อง");
+        const editContext = { ...tower.editContext };
+        if (method === "moveTower") {
+          const destination = args.pop();
+          editContext.destinationExpected = destination?.id ?? null;
+          if (destination) editContext.destinationMemberVersion = JSON.stringify(destination);
+        }
         busy = true;
         try {
-          apply((await api[method](tower.slot.index, ...args, tower.editContext)).state);
+          apply((await api[method](tower.slot.index, ...args, editContext)).state);
         } catch (error) {
           try { await reload(); } catch (refreshError) { showToast(refreshError.message); }
           throw error;

@@ -36,7 +36,7 @@ test("team editor reserves, upgrades, equips, moves and reloads an inactive team
   await loadout.locator("#closeTowerLoadout").click();
   await inspect.locator("[data-formation=move]").click();
   const picker = page.locator("#towerFormation");
-  await picker.locator("[data-destination=3]").click();
+  await picker.locator("[data-destination='3']").click();
   await picker.locator(".choice-confirm").click();
   await inspect.locator("#popupCloseBtn").click();
   await expect(tile(3)).toContainText("Lv.2");
@@ -200,4 +200,49 @@ test("stale reserve inspector cannot overwrite a newer member version", async ({
   await expect(inspect.locator("[data-mode=nearest]")).toHaveAttribute("aria-pressed","true");
   const current = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
   expect(current.savedTeams.teams[1].towers[0].targetMode).toBe("nearest");
+});
+
+test("active team uses the same module, targeting and swap dialogs", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("rapid",3,{team:1}));
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await page.locator("#baseView [data-action=teams]").click();
+  await editor.locator("[data-slot='3']").click();
+  await expect(inspect).toHaveAttribute("data-team","1");
+  await inspect.locator("[data-mode=nearest]").click();
+  await expect(inspect.locator("[data-mode=nearest]")).toHaveAttribute("aria-pressed","true");
+  await inspect.locator("[data-loadout]").click();
+  const modules = page.locator("#towerLoadout");
+  await modules.locator("[data-equip=optics]").click();
+  await expect(modules.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","true");
+  await modules.locator("#closeTowerLoadout").click();
+  await inspect.locator("[data-formation=swap]").click();
+  const formation = page.locator("#towerFormation");
+  await formation.locator("[data-destination='1']").click();
+  await formation.locator(".choice-confirm").click();
+  await expect(inspect.locator("#inspectTitle")).toContainText("ช่อง 2");
+  await inspect.locator("#popupCloseBtn").click();
+  await expect(editor.locator("[data-slot='1']")).toHaveAttribute("aria-pressed","true");
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.placedTowers.find(t=>t.slotIndex===1)).toMatchObject({type:"rapid", targetMode:"nearest", modules:{utility:"optics"}});
+  expect(data.placedTowers.find(t=>t.slotIndex===3).type).toBe("soldier");
+  expect(data.savedTeams.teams[1].towers).toEqual([]);
+});
+
+test("saved formation rejects a destination changed while its picker is open", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("rapid",3,{team:2}));
+  await page.locator("#baseView [data-action=teams]").click();
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await editor.locator("[data-team='2']").click();
+  await editor.locator("[data-slot='3']").click();
+  await inspect.locator("[data-formation=move]").click();
+  const formation = page.locator("#towerFormation");
+  await formation.locator("[data-destination='4']").click();
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("healer",4,{team:2}));
+  await formation.locator(".choice-confirm").click();
+  await expect(formation).toHaveCount(0);
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===3).type).toBe("rapid");
+  expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===4).type).toBe("healer");
 });

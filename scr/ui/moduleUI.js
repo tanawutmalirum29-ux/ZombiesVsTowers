@@ -52,7 +52,7 @@ export function openTowerModules(tower, onClose, editor = null) {
       <button type="button" class="ghost-action workshop-link" data-module-workshop>${icon("store")} เปิดคลังโมดูล ${icon("arrow")}</button>`;
     return true;
   }
-  render();
+  if (!render()) { dialog.close(); return; }
   body.onclick = async event => {
     const button = event.target.closest("button");
     if (!button || button.disabled || body.inert) return;
@@ -60,6 +60,7 @@ export function openTowerModules(tower, onClose, editor = null) {
       openModuleWorkshop(async () => {
         try { if (editor) await editor.reload(); }
         catch (error) { showToast(error.message); }
+        if (!body.isConnected) return;
         if (!render()) return dialog.close();
         queueMicrotask(() => body.querySelector("[data-module-workshop]")?.focus({ preventScroll: true }));
       });
@@ -69,6 +70,7 @@ export function openTowerModules(tower, onClose, editor = null) {
     const id = button.dataset.equip || null;
     const slot = id ? MODULES[id].slot : button.dataset.remove;
     body.inert = true;
+    let success = false;
     try {
       if (editor) await editor.mutate(tower, "equipModule", slot, id);
       else {
@@ -76,17 +78,16 @@ export function openTowerModules(tower, onClose, editor = null) {
         applyFullGameData(result.state);
         saveGame();
       }
-      changed = true;
+      changed = success = true;
       showToast(id ? `ใส่${MODULES[id].name}แล้ว` : "ถอดโมดูลเข้าคลังแล้ว");
-      render();
     } catch (error) {
       showToast(error.message);
     } finally {
       body.inert = false;
-      if (editor && !render()) return dialog.close();
-      const group = body.querySelector("#loadout-" + slot).parentElement;
-      (group.querySelector("button:enabled") || body.querySelector("[data-module-workshop]")).focus({ preventScroll: true });
     }
+    if ((editor || success) && !render()) { dialog.close(); return; }
+    const group = body.querySelector("#loadout-" + slot).parentElement;
+    (group.querySelector("button:enabled") || body.querySelector("[data-module-workshop]")).focus({ preventScroll: true });
   };
 }
 
