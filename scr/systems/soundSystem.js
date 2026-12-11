@@ -5,26 +5,47 @@ const scoreUrl = new URL("../../assets/audio/outpost-patrol.flac", import.meta.u
 let ctx, masterGain, sfxGain, musicGain;
 let score, loadingScore, musicSource;
 let musicOffset = 0, musicStartedAt = 0;
-let initialized = false;
+let initialized = false, resumeAttempt = null, failedAt = -Infinity;
 const lastSfx = new Map();
 
 const hidden = () => Boolean(globalThis.document?.hidden);
 const volume = (value, fallback) => Math.max(0, Math.min(1, Number.isFinite(value) ? value : fallback));
 const enabled = () => playerData.settings.sound !== false || playerData.settings.music !== false;
 
+function storePosition() {
+  try { sessionStorage.setItem("tvz_music_position", String(musicOffset)); }
+  catch { /* Session storage is optional. */ }
+}
+
+function stopAndReleaseContext() {
+  stopMusic();
+  const old = ctx;
+  const master = masterGain;
+  // Invalidate synchronously. Safari may leave close()/resume() pending while
+  // a page is frozen; a later gesture must never wait on an obsolete context.
+  ctx = masterGain = sfxGain = musicGain = null;
+  loadingScore = resumeAttempt = null;
+  failedAt = -Infinity;
+  lastSfx.clear();
+  try { if (master) { master.gain.value = 0; master.disconnect(); } } catch {}
+  try {
+    if (old && old.state !== "closed") void Promise.resolve(old.close()).catch(() => {});
+  } catch { /* The OS may already have disposed of the output device. */ }
+}
+
 function ensureContext() {
-  if (!enabled()) return null;
+  if (!enabled() || hidden()) return null;
   if (ctx && ctx.state !== "closed") return ctx;
+  if (ctx) stopAndReleaseContext();
   const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!AudioCtx) return null;
   try {
-    // On supporting iPhones, route game audio to media playback on the same tap
-    // that unlocks Web Audio (including when the ringer is silenced).
+    // Select media output again on each new context, inside the trusted tap.
     if (globalThis.navigator?.audioSession) navigator.audioSession.type = "playback";
   } catch { /* Audio session selection is optional. */ }
+  let audio;
   try {
-    stopMusic();
-    const audio = new AudioCtx({ latencyHint: "interactive" });
+    audio = new AudioCtx({ latencyHint: "interactive" });
     const master = audio.createGain(), effects = audio.createGain(), music = audio.createGain();
     const limiter = audio.createDynamicsCompressor();
     limiter.threshold.value = -9;
@@ -38,11 +59,12 @@ function ensureContext() {
     sfxGain = effects;
     musicGain = music;
     audio.addEventListener("statechange", () => {
-      if (audio === ctx && audio.state === "running" && !hidden()) startMusic();
+      if (audio === ctx && audio.state === "running" && !hidden()) {
+        syncVolumes();
+        startMusic();
+      }
     });
     syncVolumes();
-    // Prime the output inside the trusted gesture, before an asset fetch or
-    // resume promise can yield the activation on older touch browsers.
     const primer = audio.createBufferSource();
     primer.buffer = audio.createBuffer(1, 1, audio.sampleRate);
     primer.connect(master);
@@ -50,32 +72,55 @@ function ensureContext() {
     primer.start();
     return audio;
   } catch {
+    if (audio === ctx) stopAndReleaseContext();
+    else if (audio) {
+      try { void Promise.resolve(audio.close()).catch(() => {}); } catch {}
+    }
     return null;
   }
 }
 
 export function syncVolumes() {
-  if (!ctx) return;
+  if (!ctx || !masterGain) return;
   const s = playerData.settings;
   masterGain.gain.value = hidden() ? 0 : volume(s.masterVolume, 0.8);
   sfxGain.gain.value = s.sound === false ? 0 : volume(s.sfxVolume, 0.65);
   musicGain.gain.value = s.music === false ? 0 : volume(s.musicVolume, 0.22);
 }
 
-// Call resume synchronously within the gesture. A later gesture can recover an
-// interrupted Safari context without creating a second mixer or restarting the score.
+// Every real gesture can unlock the output. A stalled/rejected resume on an
+// interrupted device gets a fresh context on a later tap, not a page reload.
 export function unlockAudio() {
+  if (hidden() || !enabled()) return Promise.resolve(false);
+  const now = performance.now();
+  if (ctx && ctx.state !== "running" &&
+      ((resumeAttempt && now - resumeAttempt.at > 900) ||
+       (Number.isFinite(failedAt) && now - failedAt > 250))) {
+    stopAndReleaseContext();
+  }
   const audio = ensureContext();
-  if (!audio || hidden()) return Promise.resolve(false);
+  if (!audio) return Promise.resolve(false);
   function ready() {
     if (audio !== ctx || audio.state !== "running" || hidden()) return false;
+    failedAt = -Infinity;
+    syncVolumes();
     startMusic();
     return true;
   }
   if (audio.state === "running") return Promise.resolve(ready());
+  if (resumeAttempt?.audio === audio) return resumeAttempt.promise;
+  const attempt = { audio, at: now };
   try {
-    return Promise.resolve(audio.resume()).then(ready, () => false);
+    attempt.promise = Promise.resolve(audio.resume()).then(ready, () => {
+      if (audio === ctx) failedAt = performance.now();
+      return false;
+    }).finally(() => {
+      if (resumeAttempt === attempt) resumeAttempt = null;
+    });
+    resumeAttempt = attempt;
+    return attempt.promise;
   } catch {
+    failedAt = now;
     return Promise.resolve(false);
   }
 }
@@ -104,14 +149,23 @@ function wantsMusic() {
 
 function playScore() {
   if (!wantsMusic() || !score || musicSource) return;
-  const source = ctx.createBufferSource();
-  source.buffer = score;
-  source.loop = true;
-  source.connect(musicGain);
-  musicStartedAt = ctx.currentTime;
-  musicOffset %= score.duration;
-  source.start(musicStartedAt, musicOffset);
-  musicSource = source;
+  let source;
+  try {
+    source = ctx.createBufferSource();
+    source.buffer = score;
+    source.loop = true;
+    source.connect(musicGain);
+    musicStartedAt = ctx.currentTime;
+    musicOffset %= score.duration;
+    source.start(musicStartedAt, musicOffset);
+    musicSource = source;
+    source.onended = () => {
+      if (musicSource === source) musicSource = null;
+      try { source.disconnect(); } catch {}
+    };
+  } catch {
+    try { source?.disconnect(); } catch {}
+  }
 }
 
 export function startMusic() {
@@ -119,30 +173,39 @@ export function startMusic() {
   if (score) return playScore();
   if (loadingScore) return;
   const audio = ctx;
-  loadingScore = fetch(scoreUrl)
+  const pending = fetch(scoreUrl)
     .then(response => {
       if (!response.ok) throw Error("Score unavailable");
       return response.arrayBuffer();
     })
-    .then(bytes => audio.decodeAudioData(bytes))
-    .then(buffer => { score = buffer; playScore(); })
+    .then(bytes => {
+      if (audio !== ctx) return null;
+      return audio.decodeAudioData(bytes);
+    })
+    .then(buffer => {
+      if (audio !== ctx || !buffer) return;
+      score = buffer;
+      playScore();
+    })
     .catch(() => { /* A later gesture can retry. SFX have no asset dependency. */ })
-    .finally(() => { loadingScore = null; });
+    .finally(() => { if (loadingScore === pending) loadingScore = null; });
+  loadingScore = pending;
 }
 
 export function stopMusic() {
-  if (!musicSource) return;
-  musicOffset = (musicOffset + Math.max(0, ctx.currentTime - musicStartedAt)) % score.duration;
-  musicSource.stop();
-  musicSource.disconnect();
+  const source = musicSource;
+  if (!source) return;
   musicSource = null;
+  if (score?.duration > 0 && ctx) {
+    musicOffset = (musicOffset + Math.max(0, ctx.currentTime - musicStartedAt)) % score.duration;
+  }
+  try { source.stop(); } catch {}
+  try { source.disconnect(); } catch {}
 }
 
 export function initSoundSystem() {
   if (initialized) return;
   initialized = true;
-  // A reload in this tab resumes the phrase following the next user gesture.
-  // Private browsing or unavailable session storage still allows a fresh score.
   try {
     const position = Number(sessionStorage.getItem("tvz_music_position"));
     if (Number.isFinite(position) && position > 0) musicOffset = position;
@@ -150,7 +213,6 @@ export function initSoundSystem() {
   const unlock = event => {
     if (event.isTrusted) void unlockAudio();
   };
-  // Touch browsers can grant activation only at the end of the gesture.
   for (const event of ["pointerup", "touchend", "keydown"]) {
     window.addEventListener(event, unlock, { passive: true, capture: true });
   }
@@ -159,16 +221,22 @@ export function initSoundSystem() {
     const button = event.target?.closest?.("button:not(:disabled)");
     void unlockAudio().then(ready => { if (ready && button) playSFX("button"); });
   }, { capture: true, passive: true });
+  const park = () => {
+    stopAndReleaseContext();
+    storePosition();
+  };
   const refresh = () => {
-    syncVolumes();
-    if (hidden()) stopMusic();
-    else if (ctx && enabled()) void unlockAudio();
+    if (hidden()) { park(); return; }
+    // Do not create an AudioContext in a non-activated visibility event.
+    // The next trusted touch creates and primes a new, unmuted output graph.
+    if (ctx) syncVolumes();
   };
   document.addEventListener("visibilitychange", refresh);
-  window.addEventListener("pagehide", () => {
-    stopMusic();
-    try { sessionStorage.setItem("tvz_music_position", String(musicOffset)); }
-    catch { /* Playback can continue in memory. */ }
+  document.addEventListener("freeze", park);
+  window.addEventListener("pagehide", park);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && ctx) park();
+    refresh();
   });
-  window.addEventListener("pageshow", refresh);
+  window.addEventListener("focus", refresh);
 }

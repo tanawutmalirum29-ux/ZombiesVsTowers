@@ -1,7 +1,4 @@
-import { installGameInteractionPolicy } from "./ui/interactionPolicy.js";
-
-// Install before loading assets or creating the game views.
-installGameInteractionPolicy();
+// The interaction lock is installed synchronously in index.html, before this deferred module.
 
 // Module scripts are deferred. A late network response can arrive after DOMContentLoaded.
 // A reload can also begin before the dynamic import finishes. Stop that obsolete startup
