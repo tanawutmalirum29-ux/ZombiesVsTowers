@@ -10,7 +10,9 @@ import { playerData } from "./playerData.js";
 import { ACHIEVEMENTS, evaluateAchievement } from "../data/achievements.js";
 import { showToast } from "../ui/toast.js";
 
-const NOTIFIED_KEY = "tvz_ach_notified";
+import { isOnlineMode, currentOnlinePlayer } from "../services/onlineTransport.js";
+const notificationKey = () => isOnlineMode() ? "tvz_online_ach_notified:" + currentOnlinePlayer()?.id : "tvz_ach_notified";
+let activeNotificationKey = notificationKey();
 
 // เก็บ id ที่เคยเด้ง toast แจ้งแล้ว (กันเด้งซ้ำทุกครั้งที่ applyFullGameData ทำงาน — ทำงานบ่อยมาก)
 // เก็บใน localStorage แยกจาก tvz_fullsave เพราะเป็นแค่ "เคยเห็นหรือยัง" ของเครื่องนี้ ไม่ใช่ข้อมูลเกมจริง
@@ -21,7 +23,7 @@ const NOTIFIED_KEY = "tvz_ach_notified";
 // เข้าใจผิดว่าเพิ่งปลดจริงๆ ตอนนี้ — ครั้งแรกที่ไม่เคยมี key นี้ใน localStorage เลย (isFirstRun) ให้ตั้ง
 // baseline เงียบๆ (ถือว่าที่ปลดไปแล้วคือ "เคยเห็นแล้ว") แล้วค่อยเด้ง toast ให้เฉพาะที่ปลดใหม่จริงๆ นับจากนี้
 function loadNotifiedState() {
-  const raw = localStorage.getItem(NOTIFIED_KEY);
+  const raw = localStorage.getItem(activeNotificationKey);
   if (raw === null) return { set: new Set(), isFirstRun: true };
   try {
     return { set: new Set(JSON.parse(raw)), isFirstRun: false };
@@ -35,7 +37,7 @@ let notified = initial.set;
 let baselinePending = initial.isFirstRun;
 
 function saveNotifiedSet() {
-  localStorage.setItem(NOTIFIED_KEY, JSON.stringify([...notified]));
+  localStorage.setItem(activeNotificationKey, JSON.stringify([...notified]));
 }
 
 // แปลง state/playerData ฝั่ง client ให้มีชื่อ field ตรงกับคอลัมน์ DB ที่ evaluateAchievement() ใช้อ่าน
@@ -53,6 +55,12 @@ function clientStatsRow() {
 // เรียกทุกครั้งที่ state สดจาก server มาถึง client (ดู scr/systems/saveSystem.js -> applyFullGameData)
 // เช็คว่ามีความสำเร็จไหนปลดล็อกใหม่ (เทียบกับ notified set เดิม) แล้วเด้ง toast — ไม่แจกรางวัลเอง
 export function checkNewlyUnlockedAchievements() {
+  if (activeNotificationKey !== notificationKey()) {
+    activeNotificationKey = notificationKey();
+    const initial = loadNotifiedState();
+    notified = initial.set;
+    baselinePending = initial.isFirstRun;
+  }
   const row = clientStatsRow();
 
   // ครั้งแรกสุดที่เคยรันฟีเจอร์นี้บนเครื่องนี้: บันทึกของที่ปลดอยู่แล้วเป็น baseline เงียบๆ ก่อน

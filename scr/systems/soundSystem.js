@@ -6,6 +6,7 @@ let ctx, masterGain, sfxGain, musicGain;
 let score, loadingScore, musicSource;
 let musicOffset = 0, musicStartedAt = 0;
 let initialized = false, resumeAttempt = null, failedAt = -Infinity;
+let advertisementMuted = false;
 const lastSfx = new Map();
 
 const hidden = () => Boolean(globalThis.document?.hidden);
@@ -83,7 +84,7 @@ function ensureContext() {
 export function syncVolumes() {
   if (!ctx || !masterGain) return;
   const s = playerData.settings;
-  masterGain.gain.value = hidden() ? 0 : volume(s.masterVolume, 0.8);
+  masterGain.gain.value = hidden() || advertisementMuted ? 0 : volume(s.masterVolume, 0.8);
   sfxGain.gain.value = s.sound === false ? 0 : volume(s.sfxVolume, 0.65);
   musicGain.gain.value = s.music === false ? 0 : volume(s.musicVolume, 0.22);
 }
@@ -144,7 +145,15 @@ export function playSFX(name) {
 }
 
 function wantsMusic() {
-  return ctx?.state === "running" && !hidden() && playerData.settings.music !== false;
+  return ctx?.state === "running" && !hidden() && !advertisementMuted && playerData.settings.music !== false;
+}
+
+export function isAdvertisementMuted() { return advertisementMuted; }
+export function setAdvertisementMuted(value) {
+  advertisementMuted = value === true;
+  if (advertisementMuted) stopMusic();
+  syncVolumes();
+  if (!advertisementMuted) startMusic();
 }
 
 function playScore() {

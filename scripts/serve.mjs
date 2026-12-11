@@ -10,9 +10,14 @@ const port = Number(process.env.PORT || 3000);
 createServer(async (req, res) => {
   try {
     const path = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    if (path === "/api/config" && req.method === "GET") {
+      res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+      return res.end(JSON.stringify({ environment: "development", onlineEnabled: false, configured: false,
+        features: { battles: false, leaderboard: false, purchases: false }, ads: { mode: "OFF" } }));
+    }
     const file = resolve(root, "." + (path === "/" ? "/index.html" : path));
     const relative = file.slice(root.length);
-    if (!["index.html", "404.html"].includes(relative) && !/^(assets|scr)\//.test(relative)) throw Error();
+    if (!["index.html", "404.html", "backup-tools.html", "privacy.html", "terms.html"].includes(relative) && !/^(assets|scr)\//.test(relative)) throw Error();
     if (!file.startsWith(resolve(root) + sep) || !(await stat(file)).isFile()) throw Error();
     res.writeHead(200, { "Content-Type": types[extname(file)] || "application/octet-stream", "Cache-Control":"no-cache" });
     if (req.method === "HEAD") return res.end();

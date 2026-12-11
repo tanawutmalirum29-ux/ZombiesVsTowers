@@ -1,4 +1,5 @@
 import { ownedFieldTowers } from "../systems/savedTeams.js";
+import { mountAdPlacement } from "../services/adRuntime.js";
 import { playSFX } from "../systems/soundSystem.js";
 import { BLUEPRINTS, BLUEPRINT_TIERS, blueprintArt, sourceSchedule } from "../data/blueprints.js";
 import { researchCost, researchFactor, researchLimit } from "../data/towerUpgrades.js";
@@ -105,6 +106,7 @@ export function openWorkshop() {
           <div class="forge-count"><span>พิมพ์เขียว</span><b>${have} / ${r.sheets}</b></div>
           <progress value="${Math.min(have,r.sheets)}" max="${r.sheets}" aria-label="พิมพ์เขียว${towerName(type)}"></progress>${craftButton(type)}</article>`;
       }).join("")}</div>${types.length ? "" : `<p class="forge-empty">${filter === "ready" ? "ยังไม่มีป้อมที่มีพิมพ์เขียวและเพชรครบ" : "ยังไม่มีพิมพ์เขียวในคลัง"}</p>`}`;
+    mountAdPlacement(dialog.body, "shop_free_reward");
   }
   dialog.body.onclick = e => {
     const btn = e.target.closest("button");

@@ -1,4 +1,5 @@
 // src/systems/playerData.js
+import { isOnlineMode } from "../services/onlineTransport.js";
 export let playerData = {
   name: "Player",
   level: 1,
@@ -74,10 +75,25 @@ export function setBattleSpeed(speed) {
 }
 
 export function savePlayerData() {
+  if (isOnlineMode()) {
+    localStorage.setItem("tvz_online_settings", JSON.stringify(playerData.settings));
+    return;
+  }
   localStorage.setItem("tvz_player", JSON.stringify(playerData));
 }
 
 export function loadPlayerData(applySettings) {
+  if (isOnlineMode()) {
+    // Device preferences are the only legacy values an online account may use.
+    try {
+      const dedicated = JSON.parse(localStorage.getItem("tvz_online_settings") || "null");
+      const legacySettings = dedicated ?? JSON.parse(localStorage.getItem("tvz_player") || "null")?.settings;
+      if (legacySettings && typeof legacySettings === "object" && !Array.isArray(legacySettings)) playerData.settings = { ...legacySettings };
+    } catch { /* Use default preferences if local settings are unreadable. */ }
+    ensurePlayerDataShape();
+    applySettings?.();
+    return;
+  }
   const data = localStorage.getItem("tvz_player");
   if (data) {
     let saved;
