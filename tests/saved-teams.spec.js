@@ -2,17 +2,17 @@ import { test, expect } from "@playwright/test";
 
 const rowKey = "tvz_local_player";
 async function seed(page) {
-  await page.goto("/");
-  await expect(page.locator("#deployBtn")).toBeEnabled();
-  await page.evaluate(key => localStorage.setItem(key, JSON.stringify({
+  await page.addInitScript(key => {
+    if (localStorage.getItem(key) === null) localStorage.setItem(key, JSON.stringify({
     balance_version: 3, diamonds: 140, money: 2000, tower_inventory: { healer: 1, rapid: 1 },
     modules: {stock: {optics: 1}}, placed_towers: [{type:"soldier",level:3,slotIndex:1,totalInvest:40}],
-  })), rowKey);
-  await page.reload();
+    }));
+  }, rowKey);
+  await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
 }
 
-test("team editor reserves, upgrades, equips, moves and reloads an inactive team", async ({ page }, info) => {
+test("team editor reserves, upgrades, equips, moves and reloads an inactive team", async ({ page }) => {
   await seed(page);
   const open = page.locator("#baseView [data-action=teams]");
   await open.click();
@@ -34,6 +34,28 @@ test("team editor reserves, upgrades, equips, moves and reloads an inactive team
   await editor.locator("[data-action=move]").click();
   await tile(3).click();
   await expect(tile(3)).toContainText("Lv.2");
+  await page.reload();
+  await open.click();
+  await expect(tab(1)).toHaveAttribute("data-active","");
+  await tab(2).click();
+  await expect(tile(3)).toContainText("Lv.2");
+  await expect(tile(3).locator(".module-art")).toBeVisible();
+});
+
+test("renamed teams activate, survive reload, and preview the removal refund", async ({ page }, info) => {
+  await seed(page);
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    await api.placeTower("rapid",3,{team:2});
+    await api.upgradeTower(3,{team:2});
+    await api.equipModule(3,"utility","optics",{team:2});
+  });
+  const open = page.locator("#baseView [data-action=teams]");
+  const editor = page.locator("#savedTeams");
+  const tab = id => editor.locator(`[data-team="${id}"]`);
+  const tile = i => editor.locator(`[data-slot="${i}"]`);
+  await open.click();
+  await tab(2).click();
   await editor.locator("[data-action=name]").click();
   await editor.getByRole("textbox").fill("แนวหน้า");
   await editor.getByRole("button",{name:"บันทึกชื่อ"}).click();
