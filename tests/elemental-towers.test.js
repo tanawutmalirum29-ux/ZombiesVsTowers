@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { specialStats } from "../scr/data/specialTowers.js";
 import { newStatus, freezeZombie, advanceStatus, movementFactor, rewindZombie, canRewind, applyBurn } from "../scr/systems/statusEffects.js";
-import { stripInterval, pickRandomTargets, advanceFireWalls } from "../scr/systems/specialTowers.js";
+import { stripInterval, pickRandomTargets, advanceFireWalls, castSpecialTower } from "../scr/systems/specialTowers.js";
 function enemy(extra={}) {return {x:50,y:400,spawnX:80,spawnY:-20,hp:1000,maxHp:1500,vx:10,vy:20,cryoFactor:1,attackTimer:2,status:newStatus(),rewardOrdinal:8,groupIndex:2,encounterId:"same",...extra};}
 test("freeze pauses AI, thaws into slow, shared immunity; bosses resist",()=>{
  const z=enemy(),a=specialStats("glacial_core",5);
@@ -40,3 +40,10 @@ test("random picks are unique and bounded, ability endpoints agree",()=>{
  assert.equal(specialStats("chrono_rift",5).count,3);
 });
 
+
+test("fire waits until a target approaches the middle rather than wasting casts at spawn",()=>{
+ const z=enemy({y:0,speed:70}),field={zombies:[z],fireWalls:[]};
+ const tower={type:"inferno_wall",level:1,damage:30,color:"#f80",x:0,y:640};
+ assert.equal(castSpecialTower(tower,field),false);assert.equal(field.fireWalls.length,0);
+ z.y=350;assert.equal(castSpecialTower(tower,field),true);assert.equal(field.fireWalls.length,1);
+});

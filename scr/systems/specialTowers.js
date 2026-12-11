@@ -35,11 +35,12 @@ export function castSpecialTower(tower,field=state,random=Math.random) {
     if(targets.length) spawnRing(tower.x,tower.y,34,.4,color);
     return targets.length>0;
   }
-  // Don't cast on an empty wave. Keep existing fire even if its tower collapses.
-  if (!field.zombies.some(z=>!z.dead&&z.hp>0)) return false;
+  // Cast only when enemies are approaching the central strip or inside it.
+  // Keep existing fire even if its tower collapses.
+  const height=canvasRef.canvas?.height || 800, y=height*.5, half=FIELD_FIRE_WIDTH/2;
+  if (!field.zombies.some(z=>!z.dead&&z.hp>0&&z.y<=y+half&&z.y>=y-half-Math.max(90,(z.speed??70)*.8))) return false;
   field.fireWalls ??= [];
-  const height=canvasRef.canvas?.height || 800;
-  field.fireWalls.push({ y:height*.5, half:FIELD_FIRE_WIDTH/2, remaining:a.duration, duration:a.duration,
+  field.fireWalls.push({ y, half, remaining:a.duration, duration:a.duration,
     dps:tower.damage, burnDps:tower.damage*a.burnRatio, burnDuration:a.burnDuration, color });
   spawnRing(tower.x,tower.y,25,.3,color);
   return true;
@@ -83,7 +84,13 @@ export function advanceFireWalls(dt,positions,field=state,onHit=(z,hit)=>spawnDa
     if(!(hit>0)) continue;
     // Continuous environmental heat bypasses flat per-projectile armor.
     z.hp=Math.max(0,z.hp-hit);
-    if(z.hp<=0) {z.defeatColor=strongest.color;onHit(z,hit);}
+    // Aggregate floating damage numbers rather than spawning one per tick.
+    z.wallDamagePopup=(z.wallDamagePopup??0)+hit;
+    z.wallDamageTime=(z.wallDamageTime??0)+dt;
+    if(z.hp<=0 || z.wallDamageTime>=.5) {
+      onHit(z,z.wallDamagePopup);z.wallDamagePopup=0;z.wallDamageTime=0;
+    }
+    if(z.hp<=0) z.defeatColor=strongest.color;
     else applyBurn(z,strongest.burnDps,strongest.burnDuration,strongest.color);
   }
   for(let i=walls.length-1;i>=0;i--) if((walls[i].remaining-=dt)<=1e-9) walls.splice(i,1);

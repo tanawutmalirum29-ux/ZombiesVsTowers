@@ -19,7 +19,7 @@ export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
     "fieldMoney","fieldDiamonds","inspectMoney","inspectDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
-    "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
+    "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp","targetQuickStatuses"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
 }
@@ -173,8 +173,9 @@ export function updateUI() {
       write(ui.targetQuickName, ENEMY_BASE[type].name);
     }
     const statuses = statusSummary(target);
-    write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp) + (statuses.length ? " · " + statuses.join(" · ") : ""));
-    ui.targetQuickMeta.title = statuses.join(" · ");
+    write(ui.targetQuickMeta, "HP " + Math.ceil(target.hp) + " / " + Math.ceil(target.maxHp));
+    ui.targetQuickStatuses.hidden = !statuses.length;
+    write(ui.targetQuickStatuses,statuses.join(" · "));
     ui.targetQuickHp.style.width = Math.max(0, 100 * target.hp / target.maxHp) + "%";
   }
 }

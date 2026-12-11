@@ -5,7 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL(process.env.SERVE_DIST === "1" ? "../dist/" : "../", import.meta.url));
-const types = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".css":"text/css; charset=utf-8", ".png":"image/png", ".webp":"image/webp", ".flac":"audio/flac", ".woff":"font/woff", ".txt":"text/plain; charset=utf-8" };
+const types = { ".html":"text/html; charset=utf-8", ".js":"text/javascript; charset=utf-8", ".json":"application/json; charset=utf-8", ".css":"text/css; charset=utf-8", ".png":"image/png", ".svg":"image/svg+xml", ".webp":"image/webp", ".flac":"audio/flac", ".woff":"font/woff", ".txt":"text/plain; charset=utf-8" };
 const port = Number(process.env.PORT || 3000);
 createServer(async (req, res) => {
   try {

@@ -39,7 +39,7 @@ function statusMark(ctx,x,y,kind) {
 }
 export function drawZombieStatus(ctx,z,size=40) {
   const s=z.status, slow=slowFactor(z)<.9999, frozen=s?.frozen>0, burn=s?.burn, rewind=s?.rewindFx;
-  if(!slow&&!frozen&&!burn&&!rewind)return;
+  if(!slow&&!frozen&&!burn&&!rewind&&!(s?.rewindImmunity>0)&&!s?.bossRewound&&!(s?.thawFx>0))return;
   const r=size*.43,x=z.x,y=z.y;
   ctx.save();ctx.lineWidth=1.5;
   if(slow&&!frozen) {
@@ -51,6 +51,12 @@ export function drawZombieStatus(ctx,z,size=40) {
     ctx.moveTo(x-r,y-r*.6);ctx.lineTo(x-r*.5,y-r*1.1);ctx.lineTo(x+r*.65,y-r);ctx.lineTo(x+r,y-r*.15);ctx.lineTo(x+r*.65,y+r);ctx.lineTo(x-r*.7,y+r);ctx.closePath();ctx.fill();ctx.stroke();
     ctx.strokeStyle="#e0faff";ctx.beginPath();ctx.moveTo(x-r*.5,y-r*1.1);ctx.lineTo(x,y);ctx.lineTo(x+r,y-r*.15);ctx.moveTo(x,y);ctx.lineTo(x-r*.7,y+r);ctx.stroke();
   }
+  if(s?.thawFx>0) {
+    const t=1-s.thawFx/.35;
+    ctx.globalAlpha=1-t;ctx.fillStyle="#d4f9ff";
+    for(let i=0;i<6;i++){const a=i*Math.PI/3,px=x+Math.cos(a)*r*(.7+t),py=y+Math.sin(a)*r*(.7+t);ctx.fillRect(px-2,py-2,4,4);}
+    ctx.globalAlpha=1;
+  }
   if(burn) { flame(ctx,x+r*.78,y+r*.65,4,.3);flame(ctx,x-r*.78,y+r*.8,4,-.2); }
   if(rewind) {
     ctx.globalAlpha=Math.max(0,rewind.remaining/rewind.duration);
@@ -58,8 +64,8 @@ export function drawZombieStatus(ctx,z,size=40) {
     ctx.strokeStyle="#d9b8ff";ctx.beginPath();ctx.moveTo(rewind.x,rewind.y);ctx.lineTo(x,y);ctx.stroke();
     ellipse(ctx,x,Math.max(0,y),r,r,"#d9b8ff");ctx.globalAlpha=1;
   }
-  const marks=[...(slow?["slow"]:[]),...(frozen?["frozen"]:[]),...(burn?["burn"]:[]),...(s?.rewindImmunity>0?["rewind"]:[])];
-  marks.forEach((kind,i)=>statusMark(ctx,x+(i-(marks.length-1)/2)*12,y-r-9,kind));
+  const marks=[...(slow?["slow"]:[]),...(frozen?["frozen"]:[]),...(burn?["burn"]:[]),...(s?.rewindImmunity>0||s?.bossRewound?["rewind"]:[])];
+  marks.forEach((kind,i)=>statusMark(ctx,x+(i-(marks.length-1)/2)*12,y-size*.50-(z.moveType==="air"?11:7)-9,kind));
   ctx.restore();
 }
 

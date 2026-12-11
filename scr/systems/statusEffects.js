@@ -62,9 +62,10 @@ export function advanceStatus(z,dt,onBurn=()=>{}) {
   s.rewindImmunity = Math.max(0,s.rewindImmunity-dt);
   if (s.rewindFx && (s.rewindFx.remaining-=dt)<=EPS) s.rewindFx=null;
   if (frozenTime>0 && s.frozen<=EPS) {
-    s.frozen=0; s.thaw=s.pendingThaw; s.pendingThaw=null;
+    s.frozen=0; s.thaw=s.pendingThaw; s.pendingThaw=null; s.thawFx=.35;
     z.updateSpeed?.();
   }
+  if (s.thawFx>0) s.thawFx=Math.max(0,s.thawFx-active);
   if (s.thaw) {
     s.thaw.remaining -= active;
     if (s.thaw.remaining<=EPS) {s.thaw=null;z.updateSpeed?.();}
@@ -87,7 +88,12 @@ export function statusSummary(z) {
   const factor=slowFactor(z);
   if (s?.frozen>EPS) out.push("แช่แข็ง "+s.frozen.toFixed(1)+" วิ");
   if (factor<1-EPS) {
-    const time=Math.max(Math.max(0,(1-(z.cryoFactor??1))/1.2),Math.max(0,(z.pulse?.timeLeft??0)-(z.pulse?.gap??0)),s?.thaw?.remaining??0);
+    const sources=[
+      {factor:z.cryoFactor??1,time:Math.max(0,(1-(z.cryoFactor??1))/1.2)},
+      {factor:z.pulse?.factor??1,time:Math.max(0,(z.pulse?.timeLeft??0)-(z.pulse?.gap??0))},
+      {factor:s?.thaw?.factor??1,time:s?.thaw?.remaining??0}
+    ];
+    const time=Math.max(0,...sources.filter(v=>Math.abs(v.factor-factor)<EPS).map(v=>v.time));
     out.push("Slow "+Math.round((1-factor)*100)+"% · "+time.toFixed(1)+" วิ");
   }
   if (s?.burn) out.push("เผาไหม้ "+s.burn.dps.toFixed(1)+"/วิ · "+s.burn.remaining.toFixed(1)+" วิ");
