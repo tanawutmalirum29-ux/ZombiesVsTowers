@@ -13,6 +13,10 @@ async function seed(page) {
 }
 
 test("team editor reserves, upgrades, equips, moves and reloads an inactive team", async ({ page }) => {
+  // This full persistence journey performs multiple real UI mutations and a reload.
+  // Keep individual action deadlines bounded while allowing WebKit CI more total time.
+  test.setTimeout(60000);
+  page.setDefaultTimeout(15000);
   await seed(page);
   const open = page.locator("#baseView [data-action=teams]");
   await open.click();
