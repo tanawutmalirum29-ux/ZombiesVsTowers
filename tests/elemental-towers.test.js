@@ -47,26 +47,3 @@ test("fire waits until a target approaches the middle rather than wasting casts 
  assert.equal(castSpecialTower(tower,field),false);assert.equal(field.fireWalls.length,0);
  z.y=350;assert.equal(castSpecialTower(tower,field),true);assert.equal(field.fireWalls.length,1);
 });
-
-test("ending statuses keep their caster skin and consume the unused part of a simulation step", () => {
-  const z = enemy();
-  const ice = specialStats("glacial_core", 1);
-  freezeZombie(z, ice, "Songkran");
-  assert.equal(freezeZombie(z, ice, "default"), false);
-  advanceStatus(z, ice.freeze + .1);
-  assert.equal(z.status.thaw.skin, "Songkran");
-  assert.equal(z.status.freezeSkin, "Songkran");
-  assert.ok(Math.abs(z.status.thawFx - .25) < 1e-8);
-  rewindZombie(z, specialStats("chrono_rift", 1), 0, "Songkran");
-  assert.deepEqual([z.status.rewindFx.skin,z.status.rewindFx.toX,z.status.rewindFx.toY], ["Songkran",80,-20]);
-  applyBurn(z, 20, 1, "#f80", "Songkran");
-  applyBurn(z, 10, 8, "#fa0", "default");
-  advanceStatus(z, 1.1);
-  assert.equal(z.status.burn, null);
-  assert.equal(z.status.burnEnd.skin, "Songkran");
-  assert.ok(Math.abs(z.status.burnEnd.remaining - .35) < 1e-8);
-  applyBurn(z, 15, 1, "#f80", "default");
-  assert.equal(z.status.burnEnd, null);
-  advanceStatus(z, 2);
-  assert.equal(z.status.burnEnd, null);
-});

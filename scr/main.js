@@ -1,7 +1,6 @@
 import { state, useChallengeField } from "./core/state.js";
 import { setCanvas } from "./core/canvasRef.js";
 import { setZombieMapConfig } from "./entities/Zombie.js";
-import { loadElementalSprites } from "./render/elementalSprites.js";
 import { loadTowerSprites, loadZombieSprites } from "./render/outpostSprites.js";
 import { loadZombieAttackManifest, loadZombieAttackSprites } from "./render/zombieAttacks.js";
 import { drawInitialBattlefield, startGameLoop } from "./core/gameLoop.js";
@@ -122,7 +121,6 @@ async function switchView(battle, mission = null) {
       const map = getMapTheme();
       await Promise.all([
         loadBattlefield(map),
-        ...[...new Set(["default", ...Object.values(playerData.skins.equipped)])].map(loadElementalSprites),
         // Re-read the loadout here: skins may have changed while the lobby was open.
         ...[...equippedZombieSkins()].flatMap(skin => [loadZombieSprites(skin), loadZombieAttackSprites(skin)]),
       ]);

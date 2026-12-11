@@ -1,5 +1,3 @@
-import { THAW_FX_SECONDS, BURN_END_SECONDS } from "../data/elementalArt.js";
-
 // Status timers are simulation seconds, never wall-clock/render time.
 const EPS = 1e-9;
 export function newStatus() {
@@ -13,13 +11,12 @@ export function movementFactor(z) { return z.status?.frozen > EPS ? 0 : slowFact
 export function canFreeze(z) {
   return !z.dead && z.hp > 0 && !(z.status?.frozen > EPS) && !(z.status?.freezeImmunity > EPS);
 }
-export function freezeZombie(z, ability, skin = "default") {
+export function freezeZombie(z, ability) {
   if (!canFreeze(z)) return false;
   const s = statusOf(z);
   s.frozen = ability.freeze * (z.isBoss ? ability.bossFactor : 1);
   s.freezeImmunity = s.frozen + (z.isBoss ? ability.bossImmunity : ability.immunity);
-  s.freezeSkin = skin;
-  s.pendingThaw = { factor: 1-ability.slow, remaining: ability.thawDuration, skin };
+  s.pendingThaw = { factor: 1-ability.slow, remaining: ability.thawDuration };
   z.vx = z.vy = 0;
   z.updateSpeed?.();
   return true;
@@ -29,10 +26,10 @@ export function canRewind(z, ability) {
     && z.y - z.spawnY >= ability.minTravel
     && !(z.status?.rewindImmunity > EPS) && !(z.isBoss && z.status?.bossRewound);
 }
-export function rewindZombie(z, ability, roarCooldown = 0, skin = "default") {
+export function rewindZombie(z, ability, roarCooldown = 0) {
   if (!canRewind(z,ability)) return false;
   const s = statusOf(z);
-  s.rewindFx = { x: z.x, y: z.y, toX: z.spawnX, toY: z.spawnY, remaining: .55, duration: .55, skin };
+  s.rewindFx = { x:z.x, y:z.y, remaining:.55, duration:.55 };
   s.rewindImmunity = ability.immunity;
   if (z.isBoss) s.bossRewound = true;
   // Do not reconstruct the entity or touch HP, reward identity, phases or status timers.
@@ -49,14 +46,11 @@ export function rewindZombie(z, ability, roarCooldown = 0, skin = "default") {
   z.moving = false;
   return true;
 }
-export function applyBurn(z,dps,duration,color="#ff8b38",skin="default") {
+export function applyBurn(z,dps,duration,color="#ff8b38") {
   if (z.dead || z.hp <= 0 || !(dps>0) || !(duration>0)) return;
   const s = statusOf(z), old = s.burn;
   // Weaker fire never prolongs a stronger burn. Equal fire refreshes it.
-  if (!old || dps >= old.dps-EPS) {
-    s.burnEnd = null;
-    s.burn = { dps, remaining:Math.max(duration,old?.dps===dps ? old.remaining : 0), color, skin, popup:old?.popup ?? 0, popupTime:old?.popupTime ?? 0 };
-  }
+  if (!old || dps >= old.dps-EPS) s.burn = { dps, remaining:Math.max(duration,old?.dps===dps ? old.remaining : 0), color, popup:old?.popup ?? 0, popupTime:old?.popupTime ?? 0 };
 }
 // Returns unfrozen time for AI/attacks. Burn still hurts frozen targets.
 export function advanceStatus(z,dt,onBurn=()=>{}) {
@@ -68,7 +62,7 @@ export function advanceStatus(z,dt,onBurn=()=>{}) {
   s.rewindImmunity = Math.max(0,s.rewindImmunity-dt);
   if (s.rewindFx && (s.rewindFx.remaining-=dt)<=EPS) s.rewindFx=null;
   if (frozenTime>0 && s.frozen<=EPS) {
-    s.frozen=0; s.thaw=s.pendingThaw; s.pendingThaw=null; s.thawFx=THAW_FX_SECONDS;
+    s.frozen=0; s.thaw=s.pendingThaw; s.pendingThaw=null; s.thawFx=.35;
     z.updateSpeed?.();
   }
   if (s.thawFx>0) s.thawFx=Math.max(0,s.thawFx-active);
@@ -76,7 +70,6 @@ export function advanceStatus(z,dt,onBurn=()=>{}) {
     s.thaw.remaining -= active;
     if (s.thaw.remaining<=EPS) {s.thaw=null;z.updateSpeed?.();}
   }
-  if (s.burnEnd && (s.burnEnd.remaining -= dt) <= EPS) s.burnEnd = null;
   if (s.burn) {
     const b=s.burn, elapsed=Math.min(dt,b.remaining);
     const hit=Math.min(z.hp,b.dps*elapsed);
@@ -86,11 +79,7 @@ export function advanceStatus(z,dt,onBurn=()=>{}) {
       b.popup=0;b.popupTime=0;
     }
     if (z.hp<=0) z.defeatColor=b.color;
-    if (b.remaining<=EPS) {
-      s.burn = null;
-      const remaining = BURN_END_SECONDS - (dt - elapsed);
-      if (remaining > EPS) s.burnEnd = { skin: b.skin, remaining };
-    }
+    if (b.remaining<=EPS) s.burn=null;
   }
   return Math.max(0,active);
 }

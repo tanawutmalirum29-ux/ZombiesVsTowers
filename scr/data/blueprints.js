@@ -1,4 +1,5 @@
 import { ENEMY_BASE, SCOUT_WAVES } from "./waveConfig.js";
+import { isSpecialTower } from "./specialTowers.js";
 
 export const BLUEPRINT_TIERS = ["พื้นฐาน", "ไม่ธรรมดา", "หายาก", "มหากาพย์", "ตำนาน", "พิเศษ"];
 
@@ -64,4 +65,4 @@ export function sourceSchedule({ enemy, from }) {
   return [...scouts.map(([wave]) => `ด่าน ${wave}`), `ด่าน ${Math.max(from, regular)} ขึ้นไป`].join(" · ");
 }
 
-export const blueprintArt = type => new URL(`../../assets/art/blueprints/${type}.webp`, import.meta.url).href;
+export const blueprintArt = type => new URL(`../../assets/art/blueprints/${type}.${isSpecialTower(type) ? "svg" : "webp"}`, import.meta.url).href;

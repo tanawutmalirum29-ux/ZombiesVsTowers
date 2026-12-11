@@ -9,9 +9,7 @@ import { api } from "./api.js";
 import { burstBrute } from "./brutePoison.js";
 import { allTowersDown } from "./survival.js";
 import { playSFX } from "./soundSystem.js";
-import { BURN_END_SECONDS } from "../data/elementalArt.js";
-import { ZOMBIE_ART } from "../render/zombieMotion.js";
-import { spawnDeathBurst, spawnRing } from "./vfxSystem.js";
+import { spawnDeathBurst } from "./vfxSystem.js";
 import { addZombieDeath, drawZombieDeaths } from "../render/zombieDeaths.js";
 import { equippedZombieSkin, zombieTypeOf } from "../render/zombieSkins/index.js";
 
@@ -73,12 +71,6 @@ export function resolveZombieDeaths() {
     z.dead = true;
     const type = zombieTypeOf(z);
     const skin = equippedZombieSkin(type);
-    const burn = z.status?.burn ?? z.status?.burnEnd;
-    if (burn) {
-      spawnRing(z.x, z.y, (ZOMBIE_ART[type]?.size ?? 40) * .6,
-        z.status.burn ? BURN_END_SECONDS : burn.remaining, burn.color ?? "#ff8b38",
-        { kind: "burnEnd", skin: burn.skin });
-    }
     if (type === "brute_ground") {
       burstBrute(z, skin);
     } else {

@@ -11,7 +11,7 @@ function projectilePaint(color, fallback) {
 }
 
 export class Bullet {
-  constructor(x, y, target, damage, color, radius = 2.5, critChance = 0, critDamage = 2, executeBonus = 0, slowFactor = 0, armorPierce = false, skin = "default") {
+  constructor(x, y, target, damage, color, radius = 2.5, critChance = 0, critDamage = 2, executeBonus = 0, slowFactor = 0, armorPierce = false) {
     this.x = x; this.y = y;
     this.target = target;
     this.baseDamage = damage;
@@ -27,7 +27,6 @@ export class Bullet {
     this.critDamage = critDamage;
     this.executeBonus = executeBonus; // ป้อม executioner: โบนัสดาเมจใส่ศัตรูเลือดต่ำ (ดูด้านล่าง)
     // ROADMAP.md หัวข้อ 7 เฟซ 1 — ป้อม cryo/prism_cannon: ดูการใช้ทั้งสองตัวนี้ใน update() ด้านล่าง
-    this.skin = skin;
     this.slowFactor = slowFactor; // 0 = ไม่มีผล
     this.armorPierce = armorPierce;
     // Count only guaranteed damage while this homing shot is in flight.
@@ -84,7 +83,6 @@ export class Bullet {
         spawnDamage(this.target.x, this.target.y, Math.floor(finalDamage), isCrit ? "crit" : "zombie");
         // Cryo recovers gradually. Zombie.updateSpeed combines it with the strongest active pulse.
         if (this.slowFactor > 0) {
-          if (this.slowFactor <= this.target.cryoFactor) this.target.cryoSkin = this.skin;
           this.target.cryoFactor = Math.min(this.target.cryoFactor, this.slowFactor);
           this.target.updateSpeed();
         }

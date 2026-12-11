@@ -1,4 +1,4 @@
-// Synchronous fallback while the painted head decodes (or if offline).
+// Synchronous fallback while standalone SVG art decodes (or if offline).
 export function drawSpecialFallback(ctx,tower,skin) {
   const color=tower.type==="glacial_core"?"#78e8ff":tower.type==="chrono_rift"?"#c39aff":"#ff9a49";
   ctx.save();

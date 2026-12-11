@@ -151,7 +151,10 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
 test("blueprint artwork and details stay readable across rotations", async ({page}) => {
   test.slow();
   await page.locator("#workshopBtn").click();
-  await expect(page.locator(".forge-card")).toHaveCount(24);
+  const recipes = await page.evaluate(async () => Object.keys((await import("/scr/data/blueprints.js")).BLUEPRINTS));
+  const cards = page.locator(".forge-inspect");
+  await expect(cards).toHaveCount(recipes.length);
+  expect((await cards.evaluateAll(nodes => nodes.map(node => node.dataset.inspect))).sort()).toEqual(recipes.sort());
   for (const [width,height] of [[1180,682],[820,1024],[390,844],[320,568],[568,320],[280,320]]) {
     await page.setViewportSize({width,height});
     const toolbar = page.locator(".forge-toolbar");
@@ -177,14 +180,19 @@ test("blueprint artwork and details stay readable across rotations", async ({pag
     await expect(page.locator("#closeWorkshop")).toBeInViewport({ratio:.98});
     await last.click();
     await expect(page.locator(".print-plate")).toBeVisible();
-    await expect.poll(() => page.locator(".print-plate").evaluate(img => img.complete && img.naturalWidth === 512)).toBe(true);
+    const expectedSize = await last.evaluate(async button => {
+      const { isSpecialTower } = await import("/scr/data/specialTowers.js");
+      return isSpecialTower(button.dataset.inspect) ? 160 : 512;
+    });
+    await expect.poll(() => page.locator(".print-plate").evaluate(img => [img.naturalWidth, img.naturalHeight]))
+      .toEqual([expectedSize, expectedSize]);
     await page.locator("#closeBlueprintDetail").click();
     await expectPageFits(page,{width,height});
   }
   await page.locator("#closeWorkshop").click();
 });
 
-test("enemy intel fits one screen with all six blueprint drops and eight real stats", async ({ page }) => {
+test("enemy intel fits one screen with every blueprint drop and eight real stats", async ({ page }) => {
   test.slow();
   await enterPlanningField(page);
   await page.evaluate(async () => {
@@ -204,7 +212,8 @@ test("enemy intel fits one screen with all six blueprint drops and eight real st
     const { blueprintDrops } = await import("/scr/data/blueprints.js");
     return blueprintDrops("siege_ground", 1000).map(d => [d.type, d.percent + "%"]);
   });
-  expect(expected).toHaveLength(6);
+  expect(expected.map(([type]) => type)).toContain("inferno_wall");
+  await expect(dialog.locator("[data-blueprint-drop]")).toHaveCount(expected.length);
   for (const [type, chance] of expected) {
     await expect(dialog.locator(`[data-blueprint-drop="${type}"] b`)).toHaveText(chance);
   }

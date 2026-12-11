@@ -200,7 +200,7 @@ export class Tower {
     }
     if (this.isHealer || cfg.pulse || cfg.shield) {
       if (this.cooldown > 0) { this.cooldown -= dt; return; }
-      if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor(), equippedTowerSkin(this.type));
+      if (cfg.pulse) emitSlowPulse(this, cfg.pulse, this.getBulletColor());
       else if (cfg.shield) emitBarrier(this, cfg.shield, this.getBulletColor());
       else queueHealerPulse(this);
       // Each support pulse spends its cooldown even if no target is in range.
@@ -237,7 +237,7 @@ export class Tower {
       } else {
         const damage = this.damage * (target.isBoss ? this.bossDamageFactor : 1);
         state.bullets.push(new Bullet(bx, by, target, damage, paint, port.r,
-          this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce, skin));
+          this.critChance, this.critDamage, this.executeBonus, this.slowFactor, this.armorPierce));
       }
       this.cooldown = this.cooldownMax;
       const sound = skin === "Songkran" ? "splash" : cfg.chainCount ? "zap" : port.r >= 3 ? "heavyShot" : "shoot";
