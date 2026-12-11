@@ -1,0 +1,1549 @@
+From fbfae336f5799f4b4ec1ff908fa0fbcf09b0ff66 Mon Sep 17 00:00:00 2001
+From: Codex <codex@users.noreply.github.com>
+Date: Fri, 11 Dec 2026 21:23:46 +0000
+Subject: [PATCH] Keep startup covered until the selected scene is ready
+
+Coordinate login, decoded scene assets and verified content recovery before revealing the lobby. Show responsive Thai download and reconnect dialogs with measured transfer progress.
+---
+ assets/content-loader/bootstrap.js        | 189 ++++++++++++++------
+ assets/content-loader/outpost-strip.webp  | Bin 0 -> 29206 bytes
+ assets/content-loader/scene.js            |  74 ++++++++
+ assets/content-loader/style.css           | 203 ++++++++++++++++++----
+ assets/content-loader/trust.js            |   1 +
+ index.html                                |  50 ++++--
+ tests/content-browser.test.js             |  41 ++++-
+ tests/helpers/content-browser-fixture.mjs |   9 +-
+ tests/lobby.spec.js                       |  36 ++++
+ tests/online-account.spec.js              |  50 +++++-
+ 10 files changed, 536 insertions(+), 117 deletions(-)
+ create mode 100644 assets/content-loader/outpost-strip.webp
+ create mode 100644 assets/content-loader/scene.js
+
+diff --git a/assets/content-loader/bootstrap.js b/assets/content-loader/bootstrap.js
+index 3875a2fb1791972eaa9259bdbce2592955aad506..d837a9b2984ef60e455c81d4785f820a1f85ee70 100644
+--- a/assets/content-loader/bootstrap.js
++++ b/assets/content-loader/bootstrap.js
+@@ -2,11 +2,17 @@ import { APP_BUILD, APP_VERSION, TRUSTED_WEB_ORIGINS } from "./trust.js";
+ import { ContentError, contentBytes, verifyEnvelope } from "./core.js";
+ import { ContentStore } from "./store.js";
+ import { ContentUpdater } from "./updater.js";
++import { initializeBehindGate, prepareLobby } from "./scene.js";
+ 
+ const PLAY_MODE_KEY = "tvz_play_mode";
+ const startup = new AbortController();
+ const synchronizers = new Set();
+ const gate = document.getElementById("contentGate");
++const shell = document.getElementById("appShell");
++const info = document.getElementById("contentInfo");
++const transfer = document.getElementById("contentTransfer");
++const percent = document.getElementById("contentPercent");
++const storageResult = document.getElementById("contentStorageResult");
+ const title = document.getElementById("contentTitle");
+ const message = document.getElementById("contentMessage");
+ const detail = document.getElementById("contentDetail");
+@@ -16,17 +22,46 @@ const download = document.getElementById("contentDownload");
+ const retry = document.getElementById("contentRetry");
+ const cleanup = document.getElementById("contentCleanup");
+ const persist = document.getElementById("contentPersist");
+-const legacy = document.getElementById("contentLegacy");
+ const store = new ContentStore();
+ let managed = false, runtimeStarted = false, startupComplete = false, blocked = false, busy = false, recovery = null, reloadRequired = false;
+ let activeRelease = null, candidate = null, previousId = null;
+ 
+-function showGate(heading, body) {
+-  title.textContent = heading; message.textContent = body; gate.hidden = false;
+-  document.getElementById("appShell").inert = true;
+-  gate.setAttribute("aria-busy", String(busy));
++let launchPhase = null;
++let launchFailed = false;
++let focusBeforeGate = null;
++let pauseRevision = 0;
++
++function showGate(phase, heading, body) {
++  if (gate.hidden) focusBeforeGate = document.activeElement;
++  gate.dataset.phase = phase;
++  gate.toggleAttribute("data-in-game", startupComplete);
++  shell.inert = true;
++  gate.hidden = false;
++  title.textContent = heading;
++  message.textContent = body;
++  transfer.textContent = "";
++  percent.textContent = "";
++  progress.removeAttribute("value");
++  progress.hidden = ["offer", "error", "paused"].includes(phase);
++  for (const control of [download, retry, cleanup, persist, info, packList]) control.hidden = true;
++  info.open = false;
++  storageResult.textContent = "";
++  if (!gate.contains(document.activeElement) && gate.getClientRects().length) gate.focus({ preventScroll: true });
++}
++function revealScene() {
++  if (blocked || !startupComplete || launchFailed) return;
++  shell.removeAttribute("data-content-await");
++  gate.hidden = true;
++  shell.inert = false;
++  if (focusBeforeGate?.isConnected && !focusBeforeGate.closest("[inert]")) focusBeforeGate.focus({ preventScroll: true });
++  focusBeforeGate = null;
++}
++function showLaunch() {
++  if (blocked || launchFailed) return;
++  if (launchPhase === "scene") showGate("scene", "กำลังเตรียมฉาก", "กำลังเตรียมภาพแผนที่ ป้อม และอุปกรณ์ประจำฐาน");
++  else if (launchPhase === "account") showGate("account", "กำลังตรวจบัญชีผู้เล่น", "กำลังตรวจเซสชันและเรียกข้อมูลผู้เล่น");
++  else showGate("boot", "กำลังเปิดเกม", "กำลังโหลดส่วนแสดงผลของเกม");
+ }
+-function hideGate() { gate.hidden = true; gate.removeAttribute("aria-busy"); }
+ function details(status, release = activeRelease) {
+   detail.textContent = [
+     `เว็บแอป ${APP_VERSION} / build ${APP_BUILD}`,
+@@ -36,12 +71,19 @@ function details(status, release = activeRelease) {
+   ].filter(Boolean).join(" · ");
+ }
+ function progressText(event) {
+-  if (event.phase === "downloading") {
+-    progress.max = Math.max(1, event.plan.downloadBytes);
++  if (event.phase === "downloading" && event.plan.downloadBytes > 0) {
++    if (gate.dataset.phase !== "download") {
++      showGate("download", "กำลังดาวน์โหลดข้อมูลเกม", "ดาวน์โหลดเฉพาะไฟล์ใหม่หรือไฟล์ที่เปลี่ยนแปลง");
++    }
++    progress.max = event.plan.downloadBytes;
+     progress.value = Math.min(event.receivedBytes, progress.max);
+-    message.textContent = `ดาวน์โหลดและตรวจ SHA-256 ${contentBytes(event.receivedBytes)} / ${contentBytes(event.plan.downloadBytes)} · ${event.completedFiles}/${event.plan.missing.length} ไฟล์`;
+-  } else if (event.phase === "verifying") message.textContent = "ตรวจสอบไฟล์ทุกชุดก่อนเปิดใช้เวอร์ชันนี้…";
+-  else if (event.phase === "complete") message.textContent = "ตรวจครบแล้ว กำลังเปิดเกมและเชื่อมต่อบัญชีกับเซิร์ฟเวอร์…";
++    percent.textContent = Math.floor(100 * progress.value / progress.max) + "%";
++    transfer.textContent = `${contentBytes(progress.value)} / ${contentBytes(progress.max)} · ${event.completedFiles}/${event.plan.missing.length} ไฟล์`;
++  } else if (event.phase === "verifying") {
++    showGate("verify", "กำลังตรวจไฟล์เกม", "กำลังตรวจความครบถ้วนของชุดข้อมูลก่อนเปิดใช้งาน");
++  } else if (event.phase === "complete") {
++    showGate("verify", "กำลังเปิดชุดข้อมูล", "ตรวจไฟล์ครบแล้ว กำลังเปิดใช้ชุดข้อมูลที่ตรงกับเซิร์ฟเวอร์");
++  }
+ }
+ const updater = new ContentUpdater({ store, onProgress: progressText, onStatus: status => details(status, candidate || activeRelease) });
+ 
+@@ -67,7 +109,7 @@ function checkCapabilities() {
+     throw new ContentError("UNTRUSTED_ORIGIN", "เปิด Online Alpha จากเว็บไซต์ HTTPS ที่กำหนดไว้ในแอปเท่านั้น");
+   }
+   if (!navigator.serviceWorker || !crypto.subtle || !globalThis.indexedDB || !globalThis.caches || !navigator.locks) {
+-    throw new ContentError("BROWSER_UNSUPPORTED", "อัปเดตเบราว์เซอร์เพื่อใช้การตรวจลายเซ็นและการอัปเดต Online Alpha หรือเลือก Legacy");
++    throw new ContentError("BROWSER_UNSUPPORTED", "กรุณาอัปเดตเบราว์เซอร์เพื่อใช้ระบบตรวจสอบชุดข้อมูลเกม");
+   }
+ }
+ async function workerReady() {
+@@ -111,29 +153,38 @@ async function activateLinks() {
+     link.href = link.dataset.contentHref; link.removeAttribute("data-content-href");
+   }
+   await Promise.all(styles); startup.signal.throwIfAborted();
+-  document.getElementById("appShell").removeAttribute("data-content-await");
+ }
+ async function launch() {
++  launchPhase = "boot"; showLaunch();
+   await activateLinks();
+   const { init } = await import("/scr/main.js");
+   startup.signal.throwIfAborted(); runtimeStarted = true;
+-  hideGate();
++  launchPhase = "account"; showLaunch();
+   const entry = document.getElementById("contentAlphaEntry");
+   entry.hidden = managed; entry.addEventListener("click", () => { try { requestOnline(); } catch (error) { showFailure(error); } });
+-  await init({ signal: startup.signal });
+-  startup.signal.throwIfAborted(); startupComplete = true;
++  await initializeBehindGate(init, startup.signal);
++  startup.signal.throwIfAborted();
++  shell.inert = true;
++  launchPhase = "scene"; showLaunch();
++  await prepareLobby(startup.signal);
++  startup.signal.throwIfAborted();
++  startupComplete = true;
++  revealScene();
+   // A completed Legacy document can keep its heap/audio through BFCache. Online
+   // returns must re-enter the verified startup and account/battle recovery path.
+   if (!managed) window.removeEventListener("beforeunload", abortDepartingStartup);
+ }
+ function blockNetwork(error) {
+-  if (!managed || startup.signal.aborted) return;
+-  if (!blocked) window.dispatchEvent(new CustomEvent("zvt:content-network-blocked", { detail: { code: error?.code || "NETWORK_REQUIRED" } }));
+-  blocked = true; busy = false;
++  if (!managed || startup.signal.aborted || launchFailed) return;
++  pauseRevision++;
++  const firstPause = !blocked;
++  blocked = true;
++  if (firstPause) window.dispatchEvent(new CustomEvent("zvt:content-network-blocked", { detail: { code: error?.code || "NETWORK_REQUIRED" } }));
+   reloadRequired ||= ["CACHE_INCOMPLETE", "INVALID_SIGNATURE", "UNLISTED_CONTENT", "VERSION_MISMATCH"].includes(error?.code);
+-  showGate("พัก Online Alpha", error?.message || "ขาดการเชื่อมต่อ ต้องติดต่อเซิร์ฟเวอร์และซิงก์ข้อมูลก่อนเล่นต่อ");
+-  progress.hidden = true; packList.hidden = true; download.hidden = true;
+-  retry.hidden = false; retry.textContent = reloadRequired ? "โหลดใหม่และตรวจชุดเนื้อหา" : "เชื่อมต่อและซิงก์ใหม่"; cleanup.hidden = false;
++  showGate("paused", reloadRequired ? "ต้องตรวจไฟล์เกมอีกครั้ง" : "การเชื่อมต่อหยุดชั่วคราว",
++    error?.message || "กรุณาตรวจการเชื่อมต่ออินเทอร์เน็ต แล้วลองซิงก์กับเซิร์ฟเวอร์อีกครั้ง");
++  retry.hidden = false;
++  retry.textContent = reloadRequired ? "โหลดใหม่และตรวจไฟล์" : "เชื่อมต่ออีกครั้ง";
+ }
+ async function ensureOnlineReady() {
+   if (!managed || !activeRelease) throw new ContentError("CONTENT_RELOAD_REQUIRED", "เปิด Online Alpha ผ่านตัวตรวจชุดเนื้อหาก่อนเล่น");
+@@ -141,19 +192,25 @@ async function ensureOnlineReady() {
+   catch (error) { blockNetwork(error); throw error; }
+ }
+ async function recover() {
+-  if (reloadRequired) return;
+-  if (!managed || !runtimeStarted) return prepare();
++  if (reloadRequired || launchFailed || !managed) return;
+   if (recovery) return recovery;
++  const revision = pauseRevision;
+   recovery = (async () => {
+-    busy = true; retry.disabled = true; showGate("กำลังเชื่อมต่อใหม่", "ตรวจเวอร์ชันและกู้คืนข้อมูลบัญชีกับการรบจากเซิร์ฟเวอร์…");
++    retry.disabled = true; showGate("reconnect", "กำลังเชื่อมต่อใหม่", "กำลังตรวจการเชื่อมต่อกับเซิร์ฟเวอร์");
+     try {
+       await ensureOnlineReady();
+       // Authentication may still be waiting for a popup callback. Do not reload it.
++      message.textContent = "กำลังซิงก์ข้อมูลบัญชีและสถานะการรบ";
+       for (const synchronize of [...synchronizers]) await synchronize();
+-      startup.signal.throwIfAborted(); blocked = false; hideGate();
++      startup.signal.throwIfAborted();
++      if (reloadRequired || launchFailed || pauseRevision !== revision) return;
++      if (!navigator.onLine) throw new ContentError("NETWORK_REQUIRED", "การเชื่อมต่อขาดหาย กรุณาต่ออินเทอร์เน็ตแล้วลองอีกครั้ง");
++      blocked = false;
++      if (startupComplete) revealScene();
++      else showLaunch();
+       window.dispatchEvent(new CustomEvent("zvt:content-network-ready"));
+     } catch (error) { blockNetwork(error); }
+-    finally { busy = false; retry.disabled = false; recovery = null; }
++    finally { retry.disabled = false; recovery = null; }
+   })();
+   return recovery;
+ }
+@@ -170,22 +227,26 @@ Object.defineProperty(window, "zvtContent", { configurable: false, writable: fal
+ async function showFailure(error) {
+   if (startup.signal.aborted) return;
+   busy = false; retry.disabled = false;
+-  showGate("ยังเปิดเกมไม่ได้", error?.message || "การเตรียมเนื้อหาไม่สำเร็จ กรุณาลองใหม่");
+-  progress.hidden = true; download.hidden = true; retry.hidden = false; cleanup.hidden = false;
+-  retry.textContent = runtimeStarted ? "โหลดใหม่และตรวจอีกครั้ง" : "ตรวจอีกครั้ง";
++  launchFailed = launchPhase !== null;
++  showGate("error", error?.code === "SCENE_UNAVAILABLE" ? "ยังเตรียมฉากไม่สำเร็จ" : "ยังเปิดเกมไม่ได้", error?.message || "การเตรียมเนื้อหาไม่สำเร็จ กรุณาลองใหม่");
++  retry.hidden = false;
++  info.hidden = cleanup.hidden = false;
++  retry.textContent = launchFailed ? "โหลดใหม่และตรวจอีกครั้ง" : "ตรวจอีกครั้ง";
+   // Incomplete downloads never changed the active pointer. A failed new runtime can
+   // restore the previous complete signed release, without lowering replay protection.
+   if (managed && activeRelease && previousId && previousId !== activeRelease.id && error?.code !== "NETWORK_REQUIRED") {
+     try {
+       const result = await workerMessage("ZVT_CONTENT_ROLLBACK", { failedVersion: activeRelease.id });
+-      if (result.rolledBack) message.textContent += ` คืนชุดที่ตรวจครบแล้ว ${result.version} ไว้ในเครื่องแล้ว Online จะยังต้องตรงกับเซิร์ฟเวอร์`;
++      if (result.rolledBack) {
++        message.textContent += ` คืนชุดที่ตรวจครบแล้ว ${result.version} ไว้ในเครื่องแล้ว Online จะยังต้องตรงกับเซิร์ฟเวอร์`;
++      }
+     } catch { /* The existing release is retained; an incomplete rollback is never activated. */ }
+   }
+ }
+ async function install() {
+   if (busy || !candidate) return;
+-  busy = true; download.hidden = true; retry.hidden = true; progress.hidden = false; cleanup.disabled = true;
+-  showGate("กำลังเตรียม Online Alpha", "ดาวน์โหลดเฉพาะไฟล์ที่ขาดหรือเปลี่ยนแปลง…");
++  busy = true;
++  showGate("verify", "กำลังเตรียมชุดข้อมูล", "กำลังตรวจไฟล์เกมที่มีอยู่");
+   try {
+     previousId = (await store.state()).active;
+     await updater.install(candidate, { signal: startup.signal });
+@@ -197,31 +258,43 @@ async function install() {
+ }
+ async function prepare() {
+   if (busy) return;
+-  busy = true; retry.hidden = true; download.hidden = true; progress.hidden = false; progress.removeAttribute("value");
+-  showGate("ตรวจ Online Alpha", "ติดต่อเซิร์ฟเวอร์และตรวจลายเซ็นรายการเนื้อหา…");
++  busy = true;
++  showGate("check", "กำลังตรวจข้อมูลเกม", "กำลังตรวจเวอร์ชันและลายเซ็นชุดข้อมูลจากเซิร์ฟเวอร์");
+   try {
+     checkCapabilities();
+     const status = await updater.status({ signal: startup.signal });
+     candidate = await updater.release(status, { signal: startup.signal });
+     await workerReady();
+     const plan = await updater.plan(candidate);
++    if (!plan.missing.length) {
++      busy = false;
++      await install();
++      return;
++    }
++    const estimate = await store.estimate();
++    const offer = plan.resumedBytes
++      ? `ดาวน์โหลดต่อจาก ${contentBytes(plan.resumedBytes)} เหลืออีก ${contentBytes(plan.downloadBytes)}`
++      : `ดาวน์โหลดเพิ่ม ${contentBytes(plan.downloadBytes)} เพื่อเตรียมแผนที่ ป้อม และซอมบี้สำหรับเล่น`;
++    showGate("offer", "ดาวน์โหลดชุดข้อมูลเกม", offer);
++    const names = { audio: "เสียง", fonts: "แบบอักษร", runtime: "ระบบเกม", styles: "หน้าตาเกม",
++      "tower-art": "ภาพป้อม", "world-art": "แผนที่และอุปกรณ์", "zombie-art": "ภาพซอมบี้" };
+     const missingHashes = new Set(plan.missing.map(file => file.sha256));
+-    packList.replaceChildren(); packList.hidden = false;
++    packList.replaceChildren();
+     for (const pack of candidate.manifest.packs) {
+       const missing = pack.files.filter(file => missingHashes.has(file.sha256));
+       const row = document.createElement("li");
+-      row.textContent = `${pack.id}: ${missing.length ? `${missing.length} ไฟล์ที่ขาดหรือเปลี่ยน` : "พร้อมแล้ว"} · ${contentBytes(pack.bytes)}`;
+-      packList.append(row);
++      const label = document.createElement("span"), size = document.createElement("span");
++      label.textContent = names[pack.id] || pack.id;
++      size.textContent = missing.length ? `${missing.length} ไฟล์ · ${contentBytes(missing.reduce((bytes, file) => bytes + file.bytes, 0))}` : "พร้อมแล้ว";
++      row.append(label, size); packList.append(row);
+     }
+-    details(status, candidate); progress.hidden = true;
+-    const estimate = await store.estimate();
+-    message.textContent = `ดาวน์โหลดเพิ่ม ${contentBytes(plan.downloadBytes)} จากเนื้อหาทั้งหมด ${contentBytes(plan.totalBytes)} · ใช้ไฟล์เดิม ${plan.reusedFiles}/${plan.totalFiles}`
++    details(status, candidate);
++    detail.textContent += ` · ใช้ไฟล์เดิม ${plan.reusedFiles}/${plan.totalFiles} ไฟล์`
+       + (plan.resumedBytes ? ` · ดาวน์โหลดต่อจาก ${contentBytes(plan.resumedBytes)}` : "")
+       + (Number.isFinite(estimate.quota) ? ` · พื้นที่ว่างประมาณ ${contentBytes(Math.max(0, estimate.quota - (estimate.usage || 0)))}` : "");
+-    download.textContent = `ดาวน์โหลด ${contentBytes(plan.downloadBytes)} และเปิด Online Alpha`;
+-    download.hidden = false; cleanup.hidden = false; persist.hidden = !navigator.storage?.persist;
+-    busy = false; gate.setAttribute("aria-busy", "false");
+-    if (plan.missing.length === 0) await install();
++    download.textContent = `ดาวน์โหลด ${contentBytes(plan.downloadBytes)}`;
++    download.hidden = info.hidden = packList.hidden = cleanup.hidden = false;
++    persist.hidden = !navigator.storage?.persist;
+   } catch (error) { await showFailure(error); }
+   finally { busy = false; }
+ }
+@@ -249,9 +322,8 @@ async function launchLegacy() {
+ }
+ 
+ download.addEventListener("click", install);
+-legacy.addEventListener("click", () => { try { chooseLegacy(); } catch (error) { showFailure(error); } });
+ retry.addEventListener("click", () => {
+-  if (reloadRequired || (runtimeStarted && !blocked) || (preference() !== "online" && location.hash !== "#alpha")) location.reload();
++  if (reloadRequired || launchFailed || (runtimeStarted && !blocked) || (preference() !== "online" && location.hash !== "#alpha")) location.reload();
+   else if (managed) recover();
+   else prepare();
+ });
+@@ -260,26 +332,31 @@ cleanup.addEventListener("click", async () => {
+   cleanup.disabled = true;
+   try {
+     await workerReady(); const result = await workerMessage("ZVT_CONTENT_CLEANUP");
+-    message.textContent = `ล้างไฟล์เก่าที่ไม่ได้ใช้ ${result.removedBlobs} ไฟล์แล้ว ชุดปัจจุบัน ชุดก่อนหน้า และข้อมูลผู้เล่นยังเก็บอยู่`;
+-  } catch (error) { message.textContent = error.message; }
++    storageResult.textContent = `ล้างไฟล์เก่าที่ไม่ได้ใช้ ${result.removedBlobs} ไฟล์แล้ว ชุดปัจจุบัน ชุดก่อนหน้า และข้อมูลผู้เล่นยังเก็บอยู่`;
++  } catch (error) { storageResult.textContent = error.message; }
+   finally { cleanup.disabled = false; }
+ });
+ persist.addEventListener("click", async () => {
+   persist.disabled = true;
+-  try { message.textContent = await navigator.storage.persist() ? "เบราว์เซอร์อนุญาตให้เก็บชุดเนื้อหาต่อเนื่องแล้ว" : "เบราว์เซอร์ยังอาจคืนพื้นที่เมื่อจำเป็น เกมจะตรวจและดาวน์โหลดไฟล์ที่หายใหม่"; }
++  try { storageResult.textContent = await navigator.storage.persist() ? "เบราว์เซอร์อนุญาตให้เก็บชุดเนื้อหาต่อเนื่องแล้ว" : "เบราว์เซอร์ยังอาจคืนพื้นที่เมื่อจำเป็น เกมจะตรวจและดาวน์โหลดไฟล์ที่หายใหม่"; }
++  catch (error) { storageResult.textContent = error.message; }
+   finally { persist.disabled = false; }
+ });
+ gate.addEventListener("keydown", event => {
+-  if (event.key !== "Tab" || gate.hidden) return;
+-  const buttons = [...gate.querySelectorAll("button")].filter(button => !button.hidden && !button.disabled);
+-  const first = buttons[0], last = buttons.at(-1);
+-  if (event.shiftKey && (document.activeElement === first || !gate.contains(document.activeElement))) { event.preventDefault(); last?.focus(); }
+-  else if (!event.shiftKey && (document.activeElement === last || !gate.contains(document.activeElement))) { event.preventDefault(); first?.focus(); }
++  if (event.key !== "Tab" || !gate.getClientRects().length) return;
++  event.stopPropagation();
++  const controls = [...gate.querySelectorAll("button:not(:disabled),summary")].filter(el => el.getClientRects().length);
++  const first = controls[0], last = controls.at(-1);
++  if (!first || (event.shiftKey && (document.activeElement === first || !controls.includes(document.activeElement)))) {
++    event.preventDefault(); (last || gate).focus();
++  } else if (!event.shiftKey && (document.activeElement === last || !controls.includes(document.activeElement))) {
++    event.preventDefault(); first.focus();
++  }
+ });
+ window.addEventListener("offline", () => blockNetwork(new ContentError("NETWORK_REQUIRED", "อินเทอร์เน็ตขาดการเชื่อมต่อ การรบพักไว้จนซิงก์เซิร์ฟเวอร์สำเร็จ")));
+ window.addEventListener("online", () => { if (blocked) recover(); });
+ document.addEventListener("visibilitychange", () => {
+-  if (!document.hidden && managed && runtimeStarted && !startup.signal.aborted) {
++  if (!document.hidden && managed && runtimeStarted && !recovery && !startup.signal.aborted && !launchFailed) {
+     blockNetwork(new ContentError("RESUMING", "ตรวจเซิร์ฟเวอร์และซิงก์ข้อมูลก่อนกลับเข้าเกม…")); recover();
+   }
+ });
+diff --git a/assets/content-loader/outpost-strip.webp b/assets/content-loader/outpost-strip.webp
+new file mode 100644
+index 0000000000000000000000000000000000000000..d67bc42a8b2ab9fcf0b2d974fc9e10d665efe411
+GIT binary patch
+literal 29206
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/assets/content-loader/scene.js b/assets/content-loader/scene.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..2d8b7808fe65b9e06923cd50195486dc01aff2c4
+--- /dev/null
++++ b/assets/content-loader/scene.js
+@@ -0,0 +1,74 @@
++import { ContentError } from "./core.js";
++
++function decodeURL(url) {
++  const image = new Image();
++  image.src = url;
++  return image.decode();
++}
++
++// Use the art the runtime actually assigned (including the player's map/skin).
++// Visibility is held by the shell, so the destination still has its real layout.
++async function decodeScene(root, background, signal, extra = []) {
++  signal.throwIfAborted();
++  const picture = background && getComputedStyle(background).backgroundImage;
++  const urls = [...(picture || "").matchAll(/url\(["']?([^"')]+)["']?\)/g)].map(match => match[1]);
++  const images = [...root.querySelectorAll("img[src]")].filter(image => image.getClientRects().length);
++  let timer, cancel;
++  try {
++    const interrupted = new Promise((_, reject) => {
++      cancel = () => reject(signal.reason);
++      signal.addEventListener("abort", cancel, { once: true });
++      timer = setTimeout(() => reject(Error("Scene load timed out")), 45000);
++    });
++    await Promise.race([interrupted, Promise.all([
++      ...urls.map(decodeURL), ...images.map(image => image.decode()), ...extra, document.fonts.ready,
++    ])]);
++  } catch {
++    signal.throwIfAborted();
++    throw new ContentError("SCENE_UNAVAILABLE", "โหลดภาพของฉากไม่ครบ กรุณาตรวจการเชื่อมต่อแล้วลองอีกครั้ง");
++  } finally {
++    clearTimeout(timer);
++    signal.removeEventListener("abort", cancel);
++  }
++}
++
++// init() waits for the account dialog to finish. Hand over to that dialog as
++// soon as its own art is ready, without revealing the app underneath it.
++export async function initializeBehindGate(init, signal) {
++  let observer, current;
++  const failed = new Promise((_, reject) => {
++    observer = new MutationObserver(() => {
++      const panel = document.querySelector("body > #accountPage");
++      if (current === panel) return;
++      current = panel;
++      if (!panel) return;
++      decodeScene(panel, panel.querySelector(".login-poster"), signal).then(() => {
++        if (signal.aborted || !panel.isConnected) return;
++        panel.dataset.sceneReady = "";
++        const active = document.activeElement;
++        if (getComputedStyle(panel).visibility === "visible" && (active === document.body || active?.closest("#contentGate"))) {
++          (panel.querySelector("button:not(:disabled)") || panel).focus({ preventScroll: true });
++        }
++      }, error => { if (panel.isConnected) reject(error); });
++    });
++    observer.observe(document.body, { childList: true });
++  });
++  try { await Promise.race([init({ signal }), failed]); }
++  finally { observer.disconnect(); }
++}
++
++export async function prepareLobby(signal) {
++  const base = document.getElementById("baseView");
++  if (!base) return;
++  const hero = document.getElementById("baseHero");
++  const [{ loadTowerSprites }, { playerData }] = await Promise.all([
++    import("/scr/render/outpostSprites.js"), import("/scr/systems/playerData.js"),
++  ]);
++  signal.throwIfAborted();
++  const skins = new Set(["default", ...Object.values(playerData.skins.equipped)]);
++  const icons = [...document.querySelectorAll("link[data-scene-icon]")].map(link => decodeURL(link.href));
++  await decodeScene(base, hero, signal, [...icons, ...[...skins].map(loadTowerSprites)]);
++  // Commit visibility at a rendering boundary, after image decoding and layout.
++  await new Promise(resolve => requestAnimationFrame(resolve));
++  signal.throwIfAborted();
++}
+diff --git a/assets/content-loader/style.css b/assets/content-loader/style.css
+index 03432563b72a6d520195a01e909b82de7e34c133..8e24e24aaf0233b316c3eb87a8c65be667adcdd0 100644
+--- a/assets/content-loader/style.css
++++ b/assets/content-loader/style.css
+@@ -1,36 +1,177 @@
+-[data-content-await] { visibility: hidden; }
+-.content-loader-gate[hidden] { display: none !important; }
+-/* Game dialog styles load later and set .overlay to display:none. Keep this
+-   controlled gate visible whenever its own hidden attribute is absent. */
+-.overlay.content-loader-gate {
+-  position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center;
+-  justify-content: center; padding: 18px; overflow-y: auto; color: #eef3df;
+-  background: rgba(8, 12, 10, .96); font: 16px/1.55 system-ui, sans-serif;
++#appShell[data-content-await] { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
++body:has(> #appShell[data-content-await]) > #accountPage { animation: none; }
++body:has(> #appShell[data-content-await]) > #accountPage:not([data-scene-ready]),
++body:has(> #contentGate:not([hidden], [data-phase="account"])) > #accountPage {
++  visibility: hidden !important;
++}
++body:has(> #accountPage[data-scene-ready]) > #contentGate[data-phase="account"],
++#contentGate[hidden], #contentGate [hidden] { display: none !important; }
++
++#contentGate {
++  --ink: #f1f6e7;
++  --muted: #b2c6ba;
++  --lime: #ccf675;
++  --edge: #375149;
+   box-sizing: border-box;
++  position: fixed;
++  inset: 0;
++  z-index: 100000 !important;
++  display: grid;
++  place-items: center;
++  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
++  isolation: isolate;
++  animation: none;
++  background-color: #0a1514;
++  background-image: radial-gradient(ellipse at 62% 25%, #26463b59, transparent 61%),
++    repeating-linear-gradient(0deg, transparent 0 35px, #a1ceae09 35px 36px),
++    repeating-linear-gradient(90deg, transparent 0 35px, #a1ceae09 35px 36px);
++  color: var(--ink);
++  font: 400 15px/1.55 Kanit, system-ui, Tahoma, sans-serif;
++  text-align: start;
++  overflow: auto;
++}
++#contentGate[data-in-game] {
++  background-color: #05110ee6;
++  -webkit-backdrop-filter: blur(6px);
++  backdrop-filter: blur(6px);
+ }
+ .content-loader-panel {
+-  width: min(100%, 620px); max-height: calc(100dvh - 36px); overflow-y: auto;
+-  padding: clamp(18px, 4vw, 32px); box-sizing: border-box; border: 1px solid #586447;
+-  border-radius: 16px; background: #151c16; box-shadow: 0 20px 70px #0009;
+-}
+-.content-loader-kicker { margin: 0 0 10px; color: #c4df75; font-weight: 800; letter-spacing: .1em; font-size: 12px; }
+-.content-loader-gate h2 { margin: 0; font-size: clamp(22px, 4.5vw, 30px); color: #f5f6ed; line-height: 1.25; }
+-.content-loader-gate p { margin: 14px 0; }
+-.content-loader-gate small { color: #b5bfa9; overflow-wrap: anywhere; display: block; }
+-.content-loader-gate progress { width: 100%; accent-color: #c4df75; height: 16px; }
+-.content-loader-gate ul { margin: 16px 0; padding-left: 22px; color: #c5d0b6; font-size: 13px; }
+-.content-loader-actions, .content-loader-storage { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+-.content-loader-gate button {
+-  appearance: none; min-height: 44px; padding: 11px 16px; background: #c4df75; color: #172010;
+-  border: 1px solid #d0e798; border-radius: 9px; font: inherit; font-weight: 700; cursor: pointer;
+-}
+-.content-loader-gate button.secondary { background: #253026; border-color: #52644a; color: #edf4df; }
+-.content-loader-gate button:disabled { opacity: .5; cursor: wait; }
+-.content-loader-gate button:focus-visible { outline: 3px solid #f5e897; outline-offset: 3px; }
+-.content-loader-storage button { min-height: 40px; font-size: 13px; font-weight: 500; padding: 8px 12px; }
+-.content-loader-note { font-size: 12px; color: #a9b8a1; border-top: 1px solid #384831; padding-top: 14px; }
++  box-sizing: border-box;
++  width: min(100%, 512px);
++  max-height: 100%;
++  min-height: 0;
++  overflow: auto;
++  overscroll-behavior: contain;
++  border: 1px solid #486258;
++  border-radius: 16px;
++  background: #111f1d;
++  box-shadow: 0 24px 85px #010b0999;
++}
++.content-loader-cover {
++  position: relative;
++  display: flex;
++  align-items: center;
++  box-sizing: border-box;
++  height: clamp(100px, 17vh, 147px);
++  padding: 14px clamp(20px, 5vw, 32px);
++  overflow: hidden;
++  border-bottom: 1px solid #48625a;
++  background: linear-gradient(90deg, #081c19e0, #0d211e42 57%, transparent 79%),
++    url("./outpost-strip.webp") center 48% / cover no-repeat, #25443b;
++}
++.content-loader-cover::after {
++  content: "";
++  position: absolute;
++  right: 15px;
++  top: 14px;
++  width: 13px;
++  height: 13px;
++  border-top: 2px solid #ebf8c8a8;
++  border-right: 2px solid #ebf8c8a8;
++}
++.content-loader-wordmark {
++  display: grid;
++  justify-items: start;
++  gap: 2px;
++  transform: skewX(-7deg);
++  font: italic 900 clamp(27px, 4.3vw, 38px)/.92 "Arial Narrow", system-ui, sans-serif;
++  letter-spacing: -.045em;
++  color: #eff5de;
++  text-shadow: 0 2px 2px #091713;
++}
++.content-loader-wordmark b { font-weight: 900; }
++.content-loader-wordmark i {
++  display: inline-block;
++  vertical-align: middle;
++  padding: .15em .25em;
++  margin-right: .08em;
++  background: var(--lime);
++  color: #15231a;
++  font: inherit;
++  font-size: .45em;
++  letter-spacing: 0;
++  text-shadow: none;
++}
++.content-loader-body { padding: clamp(17px, 3.8vw, 28px) clamp(20px, 5vw, 32px); }
++#contentGate h2 {
++  margin: 0;
++  font: 700 clamp(23px, 5vw, 30px)/1.32 Kanit, system-ui, Tahoma, sans-serif;
++  color: var(--ink);
++  text-wrap: balance;
++}
++#contentMessage { margin: 6px 0 0; color: var(--muted); overflow-wrap: anywhere; }
++.content-loader-meter:has(progress:not([hidden])) { margin-top: 21px; }
++.content-loader-count { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
++.content-loader-count span { font-size: 13px; color: #c5d5cd; }
++.content-loader-count strong { font: 600 16px/1.4 ui-monospace, monospace; color: var(--lime); }
++.content-loader-count:has(span:not(:empty)) { margin-bottom: 7px; }
++#contentProgress {
++  display: block;
++  appearance: none;
++  width: 100%;
++  height: 7px;
++  overflow: hidden;
++  border: 0;
++  border-radius: 5px;
++  color: var(--lime);
++  background: #2a3d37;
++}
++#contentProgress::-webkit-progress-bar { background: #2a3d37; }
++#contentProgress::-webkit-progress-value { background: var(--lime); border-radius: 5px; }
++#contentProgress::-moz-progress-bar { background: var(--lime); border-radius: 5px; }
++.content-loader-meter:has(progress:indeterminate) { position: relative; overflow: hidden; border-radius: 5px; }
++.content-loader-meter:has(progress:indeterminate)::after {
++  content: "";
++  position: absolute;
++  inset: 0 auto 0 0;
++  width: 30%;
++  border-radius: 5px;
++  background: linear-gradient(90deg, #759d54, var(--lime));
++  animation: content-scan 1.7s ease-in-out infinite alternate;
++}
++@keyframes content-scan { to { transform: translateX(233%); } }
++.content-loader-actions:has(button:not([hidden])) { margin-top: 20px; }
++#contentGate button {
++  box-sizing: border-box;
++  min-height: 44px;
++  border: 1px solid var(--edge);
++  border-radius: 8px;
++  padding: 9px 14px;
++  color: var(--ink);
++  background: #253630;
++  font: 600 14px/1.4 Kanit, system-ui, Tahoma, sans-serif;
++  cursor: pointer;
++}
++#contentGate .content-loader-actions button {
++  display: flex;
++  width: 100%;
++  align-items: center;
++  justify-content: space-between;
++  gap: 8px;
++  border-color: #d5fa8e;
++  background: var(--lime);
++  color: #162415;
++  font-size: 16px;
++}
++.content-loader-actions button::after { content: "→"; font: 600 21px/1 system-ui, sans-serif; }
++#contentGate button:hover { filter: brightness(1.07); }
++#contentGate button:disabled { opacity: .6; cursor: wait; }
++#contentGate :is(button,summary):focus-visible { outline: 3px solid #f9d28a; outline-offset: 2px; }
++#contentInfo { margin-top: 15px; border-top: 1px solid var(--edge); color: var(--muted); }
++#contentInfo summary { cursor: pointer; min-height: 36px; padding-top: 9px; box-sizing: border-box; font-size: 14px; }
++#contentPacks { margin: 6px 0 12px; padding: 0; list-style: none; }
++#contentPacks li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; }
++#contentPacks li span:last-child { color: #dbe7ce; font-variant-numeric: tabular-nums; }
++#contentDetail, #contentStorageResult { display: block; color: #a6bcaf; font-size: 12px; overflow-wrap: anywhere; }
++#contentStorageResult:empty { display: none; }
++.content-loader-storage { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+ .base-footer:has(#contentAlphaEntry) { flex-wrap: wrap; gap: 12px; }
+-@media (max-width: 520px) {
+-  .content-loader-actions { flex-direction: column; }
+-  .content-loader-actions button { width: 100%; }
++@media (max-height: 480px) {
++  .content-loader-cover { height: 72px; }
++  .content-loader-wordmark { font-size: 24px; }
++  .content-loader-body { padding-block: 12px; }
++  .content-loader-meter:has(progress:not([hidden])), .content-loader-actions:has(button:not([hidden])) { margin-top: 11px; }
++}
++@media (prefers-reduced-motion: reduce) {
++  .content-loader-meter:has(progress:indeterminate)::after { animation: none; width: 100%; background: repeating-linear-gradient(115deg, #6c9857 0 7px, #a9cd79 7px 14px); }
+ }
+diff --git a/assets/content-loader/trust.js b/assets/content-loader/trust.js
+index 32b7b1f1367bd95e66ce859762815c6e28fa5774..56a945aa1a3e32489a4cdae0a4ed24ec85a1fac4 100644
+--- a/assets/content-loader/trust.js
++++ b/assets/content-loader/trust.js
+@@ -12,5 +12,6 @@ export const API_VERSION = "online-alpha-1";
+ export const RULESET_VERSION = "survival-s2-online-alpha-2";
+ export const MANIFEST_URL = "/content/manifest.json";
+ export const BOOTSTRAP_PATHS = Object.freeze(["/index.html", "/assets/content-loader/bootstrap.js", "/assets/content-loader/style.css",
++  "/assets/content-loader/scene.js", "/assets/content-loader/outpost-strip.webp",
+   "/assets/content-loader/core.js", "/assets/content-loader/store.js", "/assets/content-loader/updater.js", "/assets/content-loader/trust.js"]);
+ 
+diff --git a/index.html b/index.html
+index 4a4fe67450fad461f39ab69e7b6659bad2190319..9bde7282abed323fd4ee7de918fb66f1b48f97f6 100644
+--- a/index.html
++++ b/index.html
+@@ -5,9 +5,13 @@
+   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+   <!-- Install before any external CSS, asset, or deferred module can load. -->
+   <style>
+-    html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
++    html, body { background-color: #0a1514; touch-action: pan-x pan-y; overscroll-behavior: none; }
+     :root, :root * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+     html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
++    #contentGate { position: fixed; inset: 0; display: grid; place-items: center; background-color: #0a1514; color: #f1f6e7; }
++    #contentGate[hidden] { display: none !important; }
++    #appShell[data-content-await] { visibility: hidden !important; opacity: 0 !important; pointer-events: none !important; }
++    body:has(> #appShell[data-content-await]) > :is(#towerPopup, #towerInspectPopup, #helpOverlay, #uxToast) { visibility: hidden !important; }
+     #zoomRecovery[hidden] { display: none !important; }
+     #zoomRecovery {
+       position: fixed; z-index: 2147483647; inset: 0 auto auto 0;
+@@ -124,9 +128,11 @@
+   <meta name="theme-color" content="#0d100e">
+   <meta name="description" content="ตั้งป้อมป้องกันฐานจากฝูงซอมบี้ สะสมพิมพ์เขียวและสร้างป้อม และเอาชีวิตรอดให้นานที่สุดใน Zombies vs Towers">
+   <title>Zombies vs Towers · Deadgrid Arcade</title>
++  <link rel="preload" as="image" href="/assets/content-loader/outpost-strip.webp">
+   <link rel="stylesheet" href="/assets/content-loader/style.css">
+   <link rel="icon" type="image/png" data-content-href="assets/art/favicon.png">
+-  <link rel="preload" as="image" data-content-href="assets/art/field-icons.png">
++  <link rel="preload" as="image" data-scene-icon data-content-href="assets/art/field-icons.png">
++  <link rel="preload" as="image" data-scene-icon data-content-href="assets/art/interface.png">
+   <link rel="preload" as="font" data-content-href="assets/fonts/barlow-condensed-900.woff" type="font/woff" crossorigin>
+   <link rel="stylesheet" data-content-href="assets/fonts/fonts.css">
+   <link rel="stylesheet" data-content-href="assets/theme.css">
+@@ -148,6 +154,7 @@
+   <link rel="stylesheet" data-content-href="assets/dialog-layout.css">
+   <link rel="stylesheet" data-content-href="assets/tower-panel.css">
+   <link rel="stylesheet" data-content-href="assets/field-dialogs.css">
++  <link id="accountStyles" rel="stylesheet" data-content-href="assets/account.css">
+ </head>
+ <body data-view="base">
+ <div id="zoomRecovery" role="status" hidden><strong>คืนขนาดหน้าจอ 100%</strong><span>หุบสองนิ้วเพื่อลดขนาดให้กลับปกติ<br>หากจอเล็กเกินไป ให้กางสองนิ้วกลับที่ 100%</span></div>
+@@ -343,24 +350,33 @@
+     </ol><p class="guide-note campaign-only"><i class="ico i-pause"></i>การรบจะพักเมื่อเปิดเมนูหรือสลับแท็บ · กลับฐานระหว่างรบคือถอนกำลังยอมแพ้เวฟ</p>
+   </div>
+ </div>
+-<div id="contentGate" class="overlay content-loader-gate" role="dialog" aria-modal="true" aria-labelledby="contentTitle" aria-describedby="contentMessage" aria-busy="true">
++<div id="contentGate" class="overlay content-loader-gate" data-phase="boot" role="dialog" aria-modal="true" aria-labelledby="contentTitle" aria-describedby="contentMessage" tabindex="-1">
+   <section class="content-loader-panel">
+-    <p class="content-loader-kicker">ZOMBIES VS TOWERS</p>
+-    <h2 id="contentTitle">กำลังเปิดเกม</h2>
+-    <p id="contentMessage" role="status" aria-live="polite">เตรียมเนื้อหาและโหมดการเล่น…</p>
+-    <progress id="contentProgress" aria-label="ความคืบหน้าดาวน์โหลด" hidden></progress>
+-    <ul id="contentPacks" aria-label="ชุดเนื้อหา" hidden></ul>
+-    <small id="contentDetail"></small>
+-    <div class="content-loader-actions">
+-      <button id="contentDownload" type="button" hidden>ดาวน์โหลดและเปิด Online Alpha</button>
+-      <button id="contentRetry" type="button" hidden>ลองอีกครั้ง</button>
+-      <button id="contentLegacy" class="secondary" type="button">เล่น Legacy ในเครื่อง</button>
++    <div class="content-loader-cover" aria-hidden="true">
++      <div class="content-loader-wordmark" lang="en"><b>ZOMBIES</b><b><i>VS</i> TOWERS</b></div>
+     </div>
+-    <div class="content-loader-storage">
+-      <button id="contentCleanup" class="secondary" type="button" hidden>ล้างเนื้อหาเก่าที่ไม่ได้ใช้</button>
+-      <button id="contentPersist" class="secondary" type="button" hidden>ขอเก็บเนื้อหาต่อเนื่อง</button>
++    <div class="content-loader-body">
++      <h2 id="contentTitle">กำลังเปิดเกม</h2>
++      <p id="contentMessage" role="status" aria-live="polite">กำลังเตรียมข้อมูลสำหรับเข้าเกม</p>
++      <div class="content-loader-meter">
++        <div class="content-loader-count"><span id="contentTransfer"></span><strong id="contentPercent"></strong></div>
++        <progress id="contentProgress" aria-label="ความคืบหน้าในการเตรียมเกม"></progress>
++      </div>
++      <div class="content-loader-actions">
++        <button id="contentDownload" type="button" hidden>ดาวน์โหลดข้อมูลเกม</button>
++        <button id="contentRetry" type="button" hidden>ลองอีกครั้ง</button>
++      </div>
++      <details id="contentInfo" hidden>
++        <summary>รายละเอียดชุดข้อมูล</summary>
++        <ul id="contentPacks" aria-label="ชุดข้อมูลเกม" hidden></ul>
++        <small id="contentDetail"></small>
++        <div class="content-loader-storage">
++          <button id="contentCleanup" type="button" hidden>ล้างไฟล์เกมเก่าที่ไม่ได้ใช้</button>
++          <button id="contentPersist" type="button" hidden>เก็บไฟล์เกมไว้ใช้ครั้งต่อไป</button>
++        </div>
++        <p id="contentStorageResult" role="status"></p>
++      </details>
+     </div>
+-    <p class="content-loader-note">Online Alpha ต้องเชื่อมต่อและซิงก์เซิร์ฟเวอร์ก่อนเล่น · Legacy ใช้เซฟแยกในเครื่อง และไม่นำผลหรือรางวัลไปเข้าบัญชีออนไลน์</p>
+   </section>
+ </div>
+ <noscript>โปรดเปิด JavaScript เพื่อเล่น Zombies vs Towers</noscript>
+diff --git a/tests/content-browser.test.js b/tests/content-browser.test.js
+index 2717891551d8ed9c03271079c335f5d3aa6ca4ec..b470cd1f94038cfae39aaa76b87e70732704691f 100644
+--- a/tests/content-browser.test.js
++++ b/tests/content-browser.test.js
+@@ -22,7 +22,7 @@ test('real browser installs with canonical HTML redirects and never caches accou
+   assert.equal(item.requests.filter(row => row.query.startsWith('?__zvt_content=')).length, priorDownloads);
+ });
+ 
+-test('offline Online startup is blocked while an explicit Legacy choice uses complete cached files', { timeout: 60000 }, async t => {
++test('offline Online startup stays blocked until an online retry, even with complete cached files', { timeout: 60000 }, async t => {
+   const item = await browserFixture(t); await item.open(); await item.install();
+   await item.page.evaluate(() => localStorage.setItem('tvz_play_mode', 'online'));
+   await item.context.setOffline(true); await item.page.reload();
+@@ -30,10 +30,12 @@ test('offline Online startup is blocked while an explicit Legacy choice uses com
+   assert.equal(await item.page.locator('#deployBtn').isDisabled(), true);
+   assert.equal(await item.page.getAttribute('html', 'data-game-ready'), null);
+   assert.match(await item.page.locator('#contentMessage').innerText(), /เชื่อมต่อเซิร์ฟเวอร์จริง/);
+-  await item.page.locator('#contentLegacy').click();
++  assert.equal(await item.page.locator('#contentLegacy').count(), 0);
++  await item.context.setOffline(false);
++  await item.page.locator('#contentRetry').click();
+   await item.page.waitForFunction(() => document.documentElement.dataset.gameReady === '1');
+-  assert.equal(await item.page.evaluate(() => localStorage.getItem('tvz_play_mode')), 'legacy');
+-  assert.equal(await item.page.evaluate(() => window.zvtContent.managed), false);
++  assert.equal(await item.page.evaluate(() => localStorage.getItem('tvz_play_mode')), 'online');
++  assert.equal(await item.page.evaluate(() => window.zvtContent.managed), true);
+ });
+ 
+ test('reconnect stays paused until both account and battle synchronizers complete', { timeout: 60000 }, async t => {
+@@ -58,6 +60,10 @@ test('reconnect stays paused until both account and battle synchronizers complet
+     await item.page.locator('#contentRetry').click();
+   }
+   await item.page.waitForFunction(() => Boolean(window.finishAccount));
++  assert.equal(await item.page.getAttribute('#contentGate', 'data-phase'), 'reconnect');
++  assert.equal(await item.page.locator('#contentGate button:visible').count(), 0);
++  assert.equal(await item.page.locator('#contentProgress:indeterminate').isVisible(), true);
++  assert.equal(await item.page.locator('#appShell').evaluate(el => el.inert), true);
+   assert.equal(await item.page.locator('#contentGate').isVisible(), true);
+   assert.equal(await item.page.evaluate(() => window.readyCount), 0);
+   await item.page.evaluate(() => window.finishAccount()); await item.page.waitForFunction(() => Boolean(window.finishBattle));
+@@ -67,6 +73,25 @@ test('reconnect stays paused until both account and battle synchronizers complet
+   assert.equal(await item.page.evaluate(() => window.readyCount), 1);
+ });
+ 
++test('a completed reconnect cannot uncover a game still initializing', { timeout: 60000 }, async t => {
++  const item = await browserFixture(t);
++  await item.setContent(1, { waitForInit: true });
++  await item.open();
++  await item.page.evaluate(() => {
++    window.fixtureInit = new Promise(resolve => { window.finishFixtureInit = resolve; });
++    window.addEventListener('zvt:content-network-ready', () => { window.reconnectedDuringInit = true; });
++  });
++  await item.page.locator('#contentDownload').click();
++  await item.page.waitForFunction(() => document.getElementById('contentGate').dataset.phase === 'account');
++  await item.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
++  await item.page.waitForFunction(() => window.reconnectedDuringInit);
++  assert.equal(await item.page.locator('#contentGate').isVisible(), true);
++  assert.equal(await item.page.locator('#appShell').isVisible(), false);
++  await item.page.evaluate(() => window.finishFixtureInit());
++  await item.page.waitForFunction(() => document.getElementById('contentGate').hidden);
++  assert.equal(await item.page.locator('#appShell').isVisible(), true);
++});
++
+ test('a restored Online document reloads and rechecks live health before allowing play', { timeout: 60000 }, async t => {
+   const item = await browserFixture(t); await item.open(); await item.install();
+   item.setOnline(false);
+@@ -112,7 +137,13 @@ test('failed updates preserve the old active version and failed signed startup r
+   await item.page.waitForFunction(() => document.getElementById('contentMessage').textContent.includes('คืนชุด'));
+   const state = await item.state(); assert.equal(state.active, original); assert.equal(state.highestSequence, 2);
+   assert.equal(state.previous, item.release.id);
+-  await item.page.locator('#contentLegacy').click(); await item.page.waitForFunction(() => document.documentElement.dataset.gameReady === '1');
++  assert.equal(await item.page.locator('#contentLegacy').count(), 0);
++  assert.equal(await item.page.locator('#contentGate').isVisible(), true);
++  await item.setContent(3);
++  await item.page.locator('#contentRetry').click();
++  await item.page.waitForFunction(() => !document.getElementById('contentDownload').hidden);
++  await item.install();
++  assert.equal(await item.page.getAttribute('html', 'data-game-ready'), '3');
+ });
+ 
+ test('an interrupted large download persists in actual IDB and resumes with an HTTP Range request', { timeout: 60000 }, async t => {
+diff --git a/tests/helpers/content-browser-fixture.mjs b/tests/helpers/content-browser-fixture.mjs
+index 9bcd981b9cef3184ae22afabd0f2cf256dad9698..7499b0efdf003d4986d673b7fb02b4e24445ddda 100644
+--- a/tests/helpers/content-browser-fixture.mjs
++++ b/tests/helpers/content-browser-fixture.mjs
+@@ -10,7 +10,8 @@ export async function browserFixture(t, { browserName = process.env.CONTENT_BROW
+   if (!['chromium', 'webkit'].includes(browserName)) throw new Error('Unsupported content test browser: ' + browserName);
+   const identity = testIdentity(), source = new Map(), requests = [];
+   for (const path of [...BOOTSTRAP_PATHS.filter(path => path !== '/index.html'), '/sw.js']) {
+-    let text = await readFile(new URL('../..' + path, import.meta.url), 'utf8');
++    const binary = path.endsWith('.webp');
++    let text = await readFile(new URL('../..' + path, import.meta.url), binary ? null : 'utf8');
+     if (path.endsWith('/trust.js')) for (const name of ['x', 'y', 'kid']) text = text.replaceAll(CONTENT_PUBLIC_JWK[name], identity.publicJwk[name]);
+     source.set(path, text);
+   }
+@@ -21,8 +22,8 @@ export async function browserFixture(t, { browserName = process.env.CONTENT_BROW
+     <body><div id="appShell" data-content-await inert><button id="deployBtn" disabled>Play</button><button id="contentAlphaEntry">Online Alpha</button></div>
+     ${gate}<script type="module" src="/assets/content-loader/bootstrap.js"></script></body></html>`);
+   let fixture, online = true, badPath = null, interruptPath = null, interrupted = false;
+-  async function setContent(sequence, { failBoot = false, large = false } = {}) {
+-    const main = `export async function init() { ${failBoot ? 'throw new Error("Synthetic signed runtime failure");' : `document.documentElement.dataset.gameReady = '${sequence}'; document.getElementById('deployBtn').disabled = false; document.getElementById('appShell').inert = false;`} }`
++  async function setContent(sequence, { failBoot = false, large = false, waitForInit = false } = {}) {
++    const main = `export async function init() { ${waitForInit ? "await window.fixtureInit;" : ""} ${failBoot ? 'throw new Error("Synthetic signed runtime failure");' : `document.documentElement.dataset.gameReady = '${sequence}'; document.getElementById('deployBtn').disabled = false; document.getElementById('appShell').inert = false;`} }`
+       + (large ? '/*' + 'x'.repeat(650000) + '*/' : '');
+     // Reproduce the real game's later-loaded base dialog rule. The trusted gate
+     // must remain visible after game styles arrive, including on reconnect.
+@@ -45,7 +46,7 @@ export async function browserFixture(t, { browserName = process.env.CONTENT_BROW
+     body = Buffer.from(body);
+     if (badPath === path) body = Buffer.alloc(body.length, 120);
+     const total = body.length, etag = '"' + path + '-' + total + '"';
+-    const headers = { 'Content-Type': path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.json') ? 'application/json' : 'text/javascript',
++    const headers = { 'Content-Type': path.endsWith('.html') ? 'text/html' : path.endsWith('.css') ? 'text/css' : path.endsWith('.json') ? 'application/json' : path.endsWith('.webp') ? 'image/webp' : 'text/javascript',
+       'Cache-Control': 'public, max-age=0, must-revalidate', 'Accept-Ranges': 'bytes', ETag: etag, 'Content-Length': total };
+     if (interruptPath === path && !interrupted) {
+       interrupted = true; res.writeHead(200, headers); res.write(body.subarray(0, 550000));
+diff --git a/tests/lobby.spec.js b/tests/lobby.spec.js
+index 9fe4e400823dc3075fb79dc3b2a43bf21916c6d9..c2078163796d310528adfa0587c6420fe5151064 100644
+--- a/tests/lobby.spec.js
++++ b/tests/lobby.spec.js
+@@ -304,6 +304,42 @@ test("the arena timer ends Speedrun mid-wave without retreating the campaign", a
+   await expect(page.locator("#wave")).toHaveText("07");
+ });
+ 
++test("the first visible lobby contains decoded artwork and a broken cover can be retried", async ({ page }) => {
++  let releaseCover;
++  const slowCover = new Promise(resolve => { releaseCover = resolve; });
++  let attempt = 0;
++  await page.route("**/assets/art/outpost.webp", async route => {
++    if (++attempt === 1) {
++      await slowCover;
++      return route.fulfill({ contentType: "image/webp", body: "broken cover" });
++    }
++    return route.continue();
++  });
++  await page.addInitScript(() => {
++    function firstLobbyFrame() {
++      const shell = document.getElementById("appShell");
++      if (!shell || shell.hasAttribute("data-content-await")) return requestAnimationFrame(firstLobbyFrame);
++      const cards = [...document.querySelectorAll("[data-operation-art]")];
++      window.firstLobbyImages = cards.length === 3 && cards.every(img => img.complete && img.naturalWidth > 0);
++    }
++    requestAnimationFrame(firstLobbyFrame);
++  });
++  try {
++    await page.goto("/", { waitUntil: "domcontentloaded" });
++    const gate = page.locator("#contentGate");
++    await expect(gate).toHaveAttribute("data-phase", "scene");
++    await expect(page.locator("#appShell")).toBeHidden();
++    await expect(page.locator("#deployBtn")).toBeHidden();
++    releaseCover();
++    await expect(gate).toHaveAttribute("data-phase", "error");
++    await expect(page.locator("#appShell")).toBeHidden();
++    await page.locator("#contentRetry").click();
++    await expect(page.locator("#baseHero")).toBeVisible();
++    await expect(gate).toBeHidden();
++    await expect.poll(() => page.evaluate(() => window.firstLobbyImages)).toBe(true);
++  } finally { releaseCover(); }
++});
++
+ test("deploy waits for the decoded battlefield and reveals a painted first frame", async ({ page }) => {
+   let releaseArtwork;
+   const artworkGate = new Promise(resolve => { releaseArtwork = resolve; });
+diff --git a/tests/online-account.spec.js b/tests/online-account.spec.js
+index 7a1b1c4c4e0200a099bf8502ad7eef074e44e2f0..f2bec91590a8f6fa5a1a08325f6eb2b94a032874 100644
+--- a/tests/online-account.spec.js
++++ b/tests/online-account.spec.js
+@@ -71,7 +71,7 @@ test("online welcome requires an explicit choice and can open legacy play on a n
+   expect(await page.evaluate(() => localStorage.getItem("tvz_play_mode"))).toBe("legacy");
+ });
+ 
+-test("a remembered online account fails closed during an outage until legacy is explicitly chosen", async ({ page }) => {
++test("a remembered online account remains online during an outage and offers a retry", async ({ page }) => {
+   const original = JSON.stringify({ money: 777, diamonds: 3, name: "Original" });
+   await page.addInitScript(raw => {
+     if (!localStorage.getItem("tvz_play_mode")) localStorage.setItem("tvz_play_mode", "online");
+@@ -83,9 +83,12 @@ test("a remembered online account fails closed during an outage until legacy is
+   await expect(page.locator("#contentGate")).toContainText("Online Alpha ยังไม่พร้อมให้บริการ");
+   await expect(page.locator("#deployBtn")).toBeDisabled();
+   expect(await page.evaluate(() => localStorage.getItem("tvz_local_player"))).toBe(original);
+-  await page.locator("#contentLegacy").click();
+-  await expect(page.locator("#deployBtn")).toBeEnabled();
+-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("tvz_local_player")).money)).toBe(777);
++  await expect(page.locator("#contentLegacy")).toHaveCount(0);
++  await page.locator("#contentRetry").click();
++  await expect(page.locator("#contentGate")).toContainText("Online Alpha ยังไม่พร้อมให้บริการ");
++  await expect(page.locator("#appShell")).toBeHidden();
++  expect(await page.evaluate(() => localStorage.getItem("tvz_play_mode"))).toBe("online");
++  expect(await page.evaluate(() => localStorage.getItem("tvz_local_player"))).toBe(original);
+ });
+ 
+ test("signed-in play uses server state, keeps legacy bytes intact, and sends versioned name changes", async ({ page, onlineApi }) => {
+@@ -639,3 +642,42 @@ test("account actions re-enable after delayed network success and failure", asyn
+   expect(count).toBe(2);
+   expect(errors).toEqual([]);
+ });
++
++test("refresh keeps the lobby covered through account lookup and login artwork decoding", async ({ page }) => {
++  await page.addInitScript(() => {
++    window.exposedLobby = false;
++    function observeFrame() {
++      const shell = document.getElementById("appShell");
++      if (shell && getComputedStyle(shell).visibility !== "hidden") window.exposedLobby = true;
++      requestAnimationFrame(observeFrame);
++    }
++    requestAnimationFrame(observeFrame);
++  });
++  await page.route("**/api/config", route => json(route, config));
++  await page.goto("/");
++  await expect(page.locator("#accountPage")).toBeVisible();
++
++  let releaseConfig, releaseArt;
++  const slowConfig = new Promise(resolve => { releaseConfig = resolve; });
++  const slowArt = new Promise(resolve => { releaseArt = resolve; });
++  await page.route("**/api/config", async route => { await slowConfig; await json(route, config); });
++  await page.route("**/assets/art/login-outpost.webp", async route => { await slowArt; await route.continue(); });
++  try {
++    await page.reload({ waitUntil: "domcontentloaded" });
++    const gate = page.locator("#contentGate");
++    await expect(gate).toHaveAttribute("data-phase", "account");
++    await expect(gate).toBeVisible();
++    await expect(page.locator("#appShell")).toBeHidden();
++    releaseConfig();
++    await expect(page.locator("#accountPage")).toBeAttached();
++    await expect(page.locator("#accountPage")).toBeHidden();
++    await expect(gate).toBeVisible();
++    releaseArt();
++    await expect(page.locator("#accountPage")).toBeVisible();
++    await expect(gate).toBeHidden();
++    await expect(page.locator("#appShell")).toBeHidden();
++    expect(await page.evaluate(() => window.exposedLobby)).toBe(false);
++  } finally {
++    releaseConfig(); releaseArt();
++  }
++});
