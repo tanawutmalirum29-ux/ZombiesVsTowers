@@ -463,7 +463,7 @@ test("two tabs compete for one recipe and a live encounter keeps its own kill le
 test("farm picker previews the selected old stage and drops before issuing it", async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem("tvz_local_player", JSON.stringify({
-      wave: 95, best_wave: 95, money: 100, diamonds: 8,
+      wave: 103, best_wave: 103, money: 100, diamonds: 8,
       placed_towers: [{type: "normal", slotIndex: 0, level: 1}],
     }));
     localStorage.setItem("tvz_mechanic_tip_armor", "1");
@@ -472,9 +472,41 @@ test("farm picker previews the selected old stage and drops before issuing it", 
   await page.reload();
   await page.locator("#deployBtn").click();
   await page.locator("#practiceWaveBtn").click();
+  // Late stages have many groups. Portraits must wrap, not shrink into
+  // single-character columns, and their quantities remain below the image.
+  await page.locator("#practiceStage").fill("100");
+  const cards = page.locator("#practicePicker .practice-enemy");
+  const expected = await page.evaluate(async () => {
+    const { waveRoster } = await import("/scr/systems/waveGenerator.js");
+    return waveRoster(100).map(group => [group.key, "×" + group.count]);
+  });
+  expect(expected.length).toBeGreaterThan(10);
+  await expect(cards).toHaveCount(expected.length);
+  await expect(cards.locator("canvas")).toHaveCount(expected.length);
+  for (const [key, count] of expected) {
+    await expect(page.locator(`#practicePicker .practice-enemy[data-enemy="${key}"]`)).toHaveText(count);
+  }
+  for (const size of [{width:320,height:568},{width:1180,height:820}]) {
+    await page.setViewportSize(size);
+    const metrics = await cards.evaluateAll(items => ({
+      rows:new Set(items.map(el=>Math.round(el.getBoundingClientRect().top))).size,
+      valid:items.every(el=>{
+        const b=el.getBoundingClientRect(), art=el.querySelector("canvas").getBoundingClientRect(), count=el.querySelector(".practice-enemy-count").getBoundingClientRect();
+        return b.width>=44 && art.width>=34 && count.top>=art.bottom-1 && count.right<=b.right+1;
+      }),
+      fits:items[0].parentElement.scrollWidth<=items[0].parentElement.clientWidth+1,
+    }));
+    expect(metrics.rows).toBeGreaterThan(1);
+    expect(metrics.valid).toBe(true);
+    expect(metrics.fits).toBe(true);
+  }
+  await expect.poll(()=>cards.locator("canvas").evaluateAll(canvases=>canvases.every(canvas=>canvas.getContext("2d").getImageData(0,0,canvas.width,canvas.height).data.some((v,i)=>i%4===3&&v>128)))).toBe(true);
+  // Confirm the exact selected farm stage still supplies the detail data.
   await page.locator("#practiceStage").fill("8");
-  await expect(page.locator(".practice-intel")).toContainText("ซอมบี้หุ้มเกราะ ×1");
-  await page.locator(".preview-types button").filter({hasText:"ซอมบี้หุ้มเกราะ"}).click();
+  const armor = page.locator('#practicePicker .practice-enemy[data-enemy="armored_ground"]');
+  await expect(armor).toHaveAccessibleName("ซอมบี้หุ้มเกราะ ×1");
+  await expect(armor).toHaveText("×1");
+  await armor.click();
   await expect(page.locator("#waveEnemyDetails")).toContainText("33%");
   await expect(page.locator('[data-enemy-stat="hp"]')).toHaveText("68");
   await page.locator("#closeWaveEnemyDetails").click();

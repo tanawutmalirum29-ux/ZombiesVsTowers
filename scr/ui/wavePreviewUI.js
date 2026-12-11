@@ -349,16 +349,43 @@ export function openPracticePicker(start) {
     groups = go.disabled ? [] : previewRoster(waveRoster(wave));
     if (go.disabled) { intel.textContent = `เลือกด่าน 1–${max}`; return; }
     const types = new Set(groups.flatMap(g => blueprintDrops(g.key, wave).map(d => d.type)));
-    intel.innerHTML = `<h3>ศัตรูในด่าน ${wave}</h3><div class="preview-types">${groups.map((g,i)=>`<button data-enemy-index="${i}">${ENEMY_BASE[g.key].name} ×${g.count}</button>`).join("")}</div>
+    intel.innerHTML = `<h3>ศัตรูในด่าน ${wave}</h3><div class="preview-types" role="group" aria-label="ศัตรูในด่าน ${wave}"></div>
       <h3>พิมพ์เขียวที่พบ</h3><div class="practice-prints">${[...types].map(t=>`<span><img width="26" height="26" src="${blueprintArt(t)}" alt=""> ${towerName(t)}</span>`).join("")}</div>
       ${wave % 10 === 0 ? "<small>ผ่านบอสซ้ำได้รับ 2 เพชร และชิ้นส่วนโมดูล 2 ชิ้น</small>" : ""}`;
+    const roster = intel.querySelector(".preview-types");
+    groups.forEach((group, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "practice-enemy" + (group.isBoss ? " practice-enemy--boss" : "");
+      button.dataset.enemyIndex = String(index);
+      button.dataset.enemy = group.key;
+      const label = `${ENEMY_BASE[group.key].name} ×${group.count}`;
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-haspopup", "dialog");
+      button.title = label;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = ICON_SIZE;
+      canvas.setAttribute("aria-hidden", "true");
+      const count = document.createElement("span");
+      count.className = "practice-enemy-count";
+      count.textContent = `×${group.count}`;
+      button.append(canvas, count);
+      roster.append(button);
+      drawZombiePortrait(canvas, group.key, playerData.zombieSkin.equipped[group.key]);
+    });
   }
   input.oninput = preview;
   dialog.body.onclick = e => {
     const btn = e.target.closest("button");
     if (!btn) return;
     if (btn.dataset.step) { input.value = Math.max(1, Math.min(max, (input.valueAsNumber || 1) + Number(btn.dataset.step))); preview(); }
-    if (btn.dataset.enemyIndex != null) openWaveEnemyDetails(groups[Number(btn.dataset.enemyIndex)], input.valueAsNumber, null);
+    if (btn.dataset.enemyIndex != null) {
+      const group = groups[Number(btn.dataset.enemyIndex)];
+      if (group) {
+        btn.focus({ preventScroll: true });
+        openWaveEnemyDetails(group, input.valueAsNumber, null);
+      }
+    }
     if (btn === go && !go.disabled) { const wave = input.valueAsNumber; dialog.close(); start(wave); }
   };
   preview();
