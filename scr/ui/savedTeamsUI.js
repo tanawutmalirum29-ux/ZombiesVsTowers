@@ -2,19 +2,17 @@ import { state } from "../core/state.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { TEAM_PRICES, captureConditions } from "../systems/savedTeams.js";
-import { MODULES, moduleFits } from "../data/modules.js";
-import { TOWER_TYPES } from "../data/towerTypes.js";
-import { upgradePrice } from "../data/towerUpgrades.js";
-import { openMenuDialog, confirmGameAction, fieldSelect } from "./dialogs.js";
+import { MODULES } from "../data/modules.js";
+import { Tower } from "../entities/Tower.js";
+import { setTowerStats } from "../data/towerUpgrades.js";
+import { restoreCondition } from "../systems/savedTeams.js";
+import { openMenuDialog } from "./dialogs.js";
+import { openTeamTowerPicker, openTowerInspect } from "./towerPopupUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
 import { currencyAmount, icon } from "./gameIcons.js";
 import { moduleArt } from "./moduleArt.js";
 import { towerName } from "./towerLabels.js";
 import { showToast } from "./toast.js";
-
-const modes = { hpPercentLow: "HP เหลือน้อย", nearest: "ใกล้ที่สุด", maxHpLow: "HP สูงสุดน้อย", maxHpHigh: "HP สูงสุดมาก", bossFirst: "บอสก่อน" };
-const priorities = { air: "อากาศ", ground: "พื้นดิน" };
-const choices = values => Object.entries(values).map(([value, text]) => ({ value, text }));
 
 export async function openSavedTeams() {
   if (state.challengeSession) return;
@@ -26,8 +24,10 @@ export async function openSavedTeams() {
   catch (error) { dialog.close(); showToast(error.message); return; }
   if (!body.isConnected) return;
   applyFullGameData(data);
-  let viewing = data.savedTeams.active, slot = null, moving = false;
+  let viewing = data.savedTeams.active, slot = null, busy = false;
   const members = team => team.id === data.savedTeams.active ? data.placedTowers : team.towers;
+  const teamById = id => data.savedTeams.teams[id - 1];
+  const ready = () => !data.waveActive && !state.waveStarting && !state.waveCompleting && !state.settlementError;
   body.innerHTML = `<div class="team-tabs" role="group" aria-label="เลือกดูทีม"></div>
     <div class="team-summary"></div>
     <section class="team-roster">
@@ -50,7 +50,7 @@ export async function openSavedTeams() {
   function render() {
     const book = data.savedTeams, team = book.teams[viewing-1], active = book.active === viewing;
     const board = members(team);
-    const ready = !data.waveActive && !state.waveStarting && !state.waveCompleting && !state.settlementError;
+    const editable = ready();
     const free = Object.values(data.towerInventory).reduce((sum, n) => sum + n, 0);
     const total = free + book.teams.reduce((sum, entry) => sum + members(entry).length, 0);
     body.querySelector(".team-summary").textContent = `ป้อมทั้งหมด ${total} · พร้อมจัดทีม ${free} · ใช้งานทีม ${book.active}`;
@@ -64,12 +64,12 @@ export async function openSavedTeams() {
     }
     body.querySelector(".team-roster").hidden = !team.unlocked;
     body.querySelector(".team-heading h3").textContent = team.name;
-    body.querySelector("[data-action=name]").disabled = !ready;
+    body.querySelector("[data-action=name]").disabled = !editable;
     for (const tile of grid.children) {
       const index = Number(tile.dataset.slot), tower = board.find(t => t.slotIndex === index);
       tile.setAttribute("aria-pressed", String(index === slot));
       tile.setAttribute("aria-label", `ช่อง ${index+1} · ${tower ? towerName(tower.type) : "ว่าง"}`);
-      const signature = JSON.stringify([tower?.type, tower?.level, tower?.modules]);
+      const signature = JSON.stringify([tower?.id, tower?.type, tower?.level, tower?.modules]);
       if (tile.dataset.signature === signature) continue;
       tile.dataset.signature = signature;
       tile.innerHTML = `<small>${String(index+1).padStart(2,"0")}</small>${tower
@@ -78,87 +78,123 @@ export async function openSavedTeams() {
       if (tower) animateTowerPreview(tile.querySelector("canvas"), tower.type);
     }
     command.innerHTML = team.unlocked ? (active ? `<strong>${icon("check")} ทีมที่ใช้งาน</strong>`
-      : `<button class="primary-action" data-action="activate" ${ready ? "" : "disabled"}>ใช้งานทีมนี้</button>`)
-      : `<button class="primary-action" data-action="unlock" ${ready && book.teams[viewing-2].unlocked && data.diamonds >= TEAM_PRICES[viewing-1] ? "" : "disabled"}>
+      : `<button class="primary-action" data-action="activate" ${editable ? "" : "disabled"}>ใช้งานทีมนี้</button>`)
+      : `<button class="primary-action" data-action="unlock" ${editable && book.teams[viewing-2].unlocked && data.diamonds >= TEAM_PRICES[viewing-1] ? "" : "disabled"}>
         ปลดล็อกทีม ${viewing} ${currencyAmount("diamond", TEAM_PRICES[viewing-1])}</button>
         <small>มี ${data.diamonds} เพชร${book.teams[viewing-2].unlocked ? "" : " · ปลดล็อกทีมก่อนหน้าก่อน"}</small>`;
     detail.replaceChildren();
-    if (slot === null || !team.unlocked) return;
-    if (moving) { detail.textContent = "เลือกช่องปลายทาง"; return; }
-    const tower = board.find(t => t.slotIndex === slot);
-    if (!tower) {
-      const stock = Object.entries(data.towerInventory).filter(([type,n]) => Object.hasOwn(TOWER_TYPES,type) && n > 0);
-      detail.innerHTML = `<h4>เลือกป้อม · ช่อง ${slot+1}</h4><div class="team-options">${stock.map(([type,n]) =>
-        `<button data-place="${type}" ${ready ? "" : "disabled"}>${towerName(type)} ×${n}</button>`).join("") || "คลังป้อมว่าง"}</div>`;
-      return;
-    }
-    const cost = upgradePrice(tower.type, tower.level);
-    const equipped = tower.modules || {};
-    detail.innerHTML = `<h4>${towerName(tower.type)} · Lv.${tower.level}</h4>
-      <p>ลงทุน ${currencyAmount("money", (tower.totalInvest || 0) - (tower.creditInvest || 0))} · เครดิต ${tower.creditInvest || 0}</p>
-      <div class="team-options"><button data-action="upgrade" ${ready && cost && data.money+data.playerData.upgradeCredit >= cost ? "" : "disabled"}>อัปเกรด ${currencyAmount("money", cost)}</button>
-      <button data-action="move" ${ready ? "" : "disabled"}>ย้ายตำแหน่ง</button><button data-action="remove" ${ready ? "" : "disabled"}>ถอดป้อม</button></div>
-      ${["attack","utility"].map(key => fieldSelect(key === "attack" ? "โมดูลโจมตี" : "โมดูลเสริม", key, [{ value: "", text: "ว่าง" },
-        ...Object.entries(MODULES).filter(([id]) => moduleFits(tower.type,key,id) && (equipped[key] === id || data.playerData.modules.stock[id] > 0))
-          .map(([id,m]) => ({ value: id, text: m.name }))], {value: equipped[key] || "", disabled: !ready})).join("")}
-      ${fieldSelect("โหมดเล็ง", "targetMode", choices(modes), { value: tower.targetMode || "hpPercentLow", disabled: !ready })}
-      ${fieldSelect("ลำดับเป้าหมาย", "targetPriority", choices(priorities), { value: tower.targetPriority || "air", disabled: !ready })}`;
   }
-  function context() {
-    const tower = members(data.savedTeams.teams[viewing - 1]).find(t => t.slotIndex === slot);
-    return { team: viewing, expected: tower?.id ?? null, memberVersion: JSON.stringify(tower) };
+  function apply(dataNext) {
+    data = dataNext;
+    applyFullGameData(data);
+    saveGame();
+    if (body.isConnected) render();
+  }
+  async function reload() {
+    apply(await api.getState());
+  }
+  // Capture the displayed member, not the field's current selection. The
+  // version remains tied to the rendered controls until the next render.
+  function context(teamId, member) {
+    return { team: teamId, generation: data.savedTeams.generation,
+      expected: member?.id ?? null, memberVersion: member ? JSON.stringify(member) : undefined };
   }
   async function commit(operation) {
-    if (body.inert) return;
+    if (busy) return false;
+    busy = true;
     body.inert = true;
     try {
-      data = (await operation()).state;
-      applyFullGameData(data);
-      saveGame();
+      apply((await operation()).state);
+      return true;
     } catch (error) {
       showToast(error.message);
-      data = await api.getState();
-      applyFullGameData(data);
-    } finally { body.inert = false; moving = false; render(); }
+      try { await reload(); } catch (refreshError) { showToast(refreshError.message); }
+      return false;
+    } finally { busy = false; body.inert = false; }
   }
-  body.onchange = event => {
-    const input = event.target;
-    if (input.type !== "radio") return;
-    const {name, value} = input;
-    if (name === "attack" || name === "utility") return commit(() => api.equipModule(slot,name,value || null,context()));
-    return commit(() => api.setTowerTarget(slot,name,value,context()));
-  };
+  function makeEditor(teamId, towerId) {
+    const find = () => members(teamById(teamId)).find(t => t.id === towerId);
+    return {
+      get busy() { return busy; },
+      ready,
+      reload,
+      getSlots: () => Array.from({ length: 10 }, (_, index) => {
+        const towerRef = members(teamById(teamId)).find(t => t.slotIndex === index);
+        return { index, occupied: Boolean(towerRef), towerRef };
+      }),
+      getTower() {
+        const member = find();
+        if (!member) return null;
+        // A detached view model uses exactly the field's stat calculations.
+        // Never register it in state.towers or state.selectedTower.
+        const tower = new Tower(0, 0, member.type);
+        const rank = data.playerData.towerResearch?.[member.type.replace(/_evo1$/, "")] || 0;
+        setTowerStats(tower, member.level, member.modules || {}, rank);
+        restoreCondition(tower, member.condition);
+        tower.id = member.id;
+        tower.slot = { index: member.slotIndex };
+        tower.totalInvest = member.totalInvest || 0;
+        tower.creditInvest = member.creditInvest || 0;
+        tower.targetMode = member.targetMode ?? tower.targetMode;
+        tower.targetPriority = member.targetPriority ?? tower.targetPriority;
+        tower.editContext = context(teamId, member);
+        return tower;
+      },
+      async mutate(tower, method, ...args) {
+        if (busy || !ready()) throw Error("จัดป้อมได้ระหว่างเตรียมเวฟ");
+        if (tower.id !== towerId || tower.editContext?.team !== teamId ||
+            tower.editContext?.expected !== towerId || typeof tower.editContext?.memberVersion !== "string")
+          throw Error("ข้อมูลป้อมที่เลือกไม่ถูกต้อง");
+        busy = true;
+        try {
+          apply((await api[method](tower.slot.index, ...args, tower.editContext)).state);
+        } catch (error) {
+          try { await reload(); } catch (refreshError) { showToast(refreshError.message); }
+          throw error;
+        } finally { busy = false; }
+      },
+      onClose() {
+        viewing = teamId;
+        const member = find();
+        if (member) slot = member.slotIndex;
+        render();
+        queueMicrotask(() => grid.querySelector(`[data-slot="${slot}"]`)?.focus({ preventScroll: true }));
+      },
+    };
+  }
+  function openSlot(index) {
+    const teamId = viewing;
+    const member = members(teamById(teamId)).find(t => t.slotIndex === index);
+    if (member) {
+      const editor = makeEditor(teamId, member.id);
+      openTowerInspect(editor.getTower(), editor);
+    } else {
+      const displayedContext = context(teamId, null);
+      openTeamTowerPicker(index, data.towerInventory, ready(),
+        type => commit(() => api.placeTower(type, index, displayedContext)));
+    }
+  }
   body.onclick = async event => {
     const btn = event.target.closest("button");
-    if (!btn || btn.disabled || body.inert) return;
-    if (btn.dataset.team) { viewing = Number(btn.dataset.team); slot = null; moving = false; render(); return; }
+    if (!btn || btn.disabled || busy || body.inert) return;
+    if (btn.dataset.team) { viewing = Number(btn.dataset.team); slot = null; render(); return; }
     if (btn.dataset.slot !== undefined) {
-      const dest = Number(btn.dataset.slot);
-      if (moving && slot !== dest) return commit(() => api.moveTower(slot,dest,context()));
-      slot = dest; moving = false; render(); return;
+      slot = Number(btn.dataset.slot);
+      render();
+      openSlot(slot);
+      return;
     }
-    if (btn.dataset.place) return commit(() => api.placeTower(btn.dataset.place,slot,context()));
     const team = data.savedTeams.teams[viewing-1];
     switch (btn.dataset.action) {
       case "activate": return commit(() => api.activateTeam(viewing,data.savedTeams.generation,captureConditions(state.towers)));
       case "unlock": return commit(() => api.unlockTeam(viewing));
-      case "upgrade": return commit(() => api.upgradeTower(slot,context()));
-      case "move": moving = true; render(); break;
       case "name":
         detail.innerHTML = '<form class="team-options"><input aria-label="ชื่อทีม" maxlength="24" required><button class="primary-action">บันทึกชื่อ</button></form>';
         detail.querySelector("input").value = team.name;
         detail.querySelector("input").focus();
         detail.querySelector("form").onsubmit = e => { e.preventDefault(); return commit(() => api.renameTeam(viewing,detail.querySelector("input").value)); };
         break;
-      case "remove": {
-        const tower = members(team).find(t => t.slotIndex === slot);
-        const modules = Object.values(tower.modules || {}).map(id => MODULES[id].name);
-        const credit = tower.creditInvest || 0;
-        if ((tower.level > 1 || modules.length) && !await confirmGameAction({title: "ถอดป้อมออกจากทีม?",
-          description: `คืน ${towerName(tower.type)} 1 ตัว เมื่อวางใหม่จะเป็นเลเวล 1 · คืน ${(tower.totalInvest || 0)-credit} เหรียญ และ ${credit} เครดิต ${modules.join(" · ")}`,
-          confirmLabel: "ถอดป้อม"})) return;
-        return commit(() => api.sellTower(slot,context()));
-      }
+
     }
   };
   render();

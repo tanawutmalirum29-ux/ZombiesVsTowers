@@ -487,3 +487,14 @@ body[data-mode="challenge"] .tower-inspect-footer { grid-template-columns: repea
 .team-detail { display: grid; gap: 7px; }
 .team-detail:empty { display: none; }
 .team-options input { min-width: 0; max-width: 100%; color: inherit; background: #171d17; border: 1px solid var(--line); padding: 8px; }
+
+/* Saved teams launch the shared field dialogs; keep the roster itself compact. */
+.teams-panel .choice-body { gap: 8px; }
+.teams-panel .team-heading h3 { margin: 0; }
+.teams-panel .team-roster { display: grid; gap: 5px; }
+.teams-panel .team-roster[hidden] { display: none; }
+.teams-panel .formation-slot { min-height: 68px; }
+@media (max-width: 600px) {
+  .teams-panel .formation-slot { min-height: 62px; padding: 4px; }
+  .teams-panel .team-tabs button { padding: 5px 2px; }
+}
