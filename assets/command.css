@@ -23,7 +23,7 @@ html, body {
   height: 100%; height: 100dvh; overflow: hidden; overscroll-behavior: none;
 }
 body {
-  position: static; display: block; user-select: auto; -webkit-user-select: auto;
+  position: static; display: block; user-select: none; -webkit-user-select: none;
   background: radial-gradient(ellipse at 80% 0%, #1a211681, transparent 47%),
     linear-gradient(#89958406 1px, transparent 1px),
     linear-gradient(90deg, #89958406 1px, transparent 1px), var(--void);
@@ -703,7 +703,7 @@ button.tower-card { display: block; width: 100%; text-align: left; }
   -webkit-tap-highlight-color: transparent;
 }
 :is(button, summary, [role="button"]) {
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   -webkit-user-select: none;
   user-select: none;
 }

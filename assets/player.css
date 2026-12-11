@@ -232,7 +232,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 #battleProfileDialog > #profilePage {
   overflow-y: auto;
   overscroll-behavior: contain;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-y;
   scroll-padding-top: 62px;
   scrollbar-color: var(--line-strong) transparent;
   width: min(100%, 1080px); max-height: var(--dialog-height, 92dvh);
@@ -264,7 +264,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
   container: lobby / size;
   overflow: hidden; overflow: clip;
   overscroll-behavior: none;
-  touch-action: pinch-zoom;
+  touch-action: none;
 }
 @container lobby (min-width: 0px) {
   .profile-content {
@@ -355,7 +355,7 @@ body[data-view="profile"] #appShell { overflow: hidden; overflow: clip; }
 .edit-name-panel input[type="text"] {
   margin-top: 0;
   margin-bottom: 4px;
-  font-size: 15px;
+  font-size: max(16px, 1em);
   text-align: center;
 }
 

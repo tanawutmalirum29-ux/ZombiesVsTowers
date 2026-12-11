@@ -1,3 +1,8 @@
+import { installGameInteractionPolicy } from "./ui/interactionPolicy.js";
+
+// Install before loading assets or creating the game views.
+installGameInteractionPolicy();
+
 // Module scripts are deferred. A late network response can arrive after DOMContentLoaded.
 // A reload can also begin before the dynamic import finishes. Stop that obsolete startup
 // before it can fetch assets or write saved state from the departing document.

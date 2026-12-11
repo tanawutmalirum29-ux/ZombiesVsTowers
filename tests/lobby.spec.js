@@ -551,7 +551,7 @@ test("settings hide every legacy backup action without deleting the original bac
     await expect(settings.locator("#exportBlueprintBackup, #exportBalanceBackup, #restoreBalanceBackup, #exportSurvivalBackup, #restoreSurvivalBackup")).toHaveCount(0);
     await expect(settings).not.toContainText(/ดาวน์โหลดสำเนา|กู้คืนสำเนา|เซฟก่อน/);
     await expect(settings.locator("#settingSound")).toBeVisible();
-    await expect(settings.locator("#testSoundBtn")).toBeVisible();
+    await expect(settings.locator("#testSoundBtn, #testSoundStatus")).toHaveCount(0);
     await expect(settings.locator("#replayTutorialBtn")).toBeVisible();
     await page.locator("#closeSettingsBtn").click();
     await expect(settings).toBeHidden();
@@ -645,9 +645,8 @@ test("real audio unlocks on player input, produces a signal and recovers after s
     a.getFloatTimeDomainData(data);
     return Math.sqrt(data.reduce((sum, value) => sum + value * value, 0) / data.length);
   })).toBeGreaterThan(.009);
-  await tap(page.locator("#testSoundBtn"));
-  await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
-  await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 880 && s.state === "running"))).toBe(true);
+  // The ordinary settings button must emit the real gameplay button sound.
+  await expect.poll(() => page.evaluate(() => window.audioProbe.starts.some(s => s.hz === 720 && s.state === "running"))).toBe(true);
   await expect.poll(() => page.evaluate(() => {
     const a = window.audioProbe.analyser, data = new Uint8Array(a.fftSize);
     a.getByteTimeDomainData(data);
@@ -657,11 +656,9 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   await expect.poll(contextState).toBe("suspended");
   // An interrupted/suspended context must recover on another trusted gesture,
   // not get stuck because a one-time handler was already consumed.
-  await tap(page.locator("#testSoundBtn"));
-  await expect.poll(contextState).toBe("running");
-  await expect(page.locator("#testSoundStatus")).toHaveText("เล่นเสียงทดสอบแล้ว");
-  expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(1);
   await tap(page.locator("#closeSettingsBtn"));
+  await expect.poll(contextState).toBe("running");
+  expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(1);
   await tap(page.locator("#deployBtn"));
   await expect(page.locator("#battleView")).toBeVisible();
   await tap(page.locator("#starterSquadBtn"));
@@ -682,8 +679,8 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   await page.locator("#settingSound").uncheck();
   await expect.poll(() => page.evaluate(() => window.audioProbe.gains.slice(1, 3).map(gain => gain.gain.value))).toEqual([0, 0]);
   const before = await page.evaluate(() => window.audioProbe.starts.length);
-  await tap(page.locator("#testSoundBtn"));
-  await expect(page.locator("#testSoundStatus")).toHaveText("เปิดเสียงและเพิ่มระดับเสียงก่อนทดสอบ");
+  await tap(page.locator("#closeSettingsBtn"));
+  await expect(page.locator("#settingsPage")).toBeHidden();
   expect(await page.evaluate(() => window.audioProbe.starts.length)).toBe(before);
   await page.reload();
   await expect(page.locator("#deployBtn")).toBeEnabled();
@@ -691,4 +688,72 @@ test("real audio unlocks on player input, produces a signal and recovers after s
   await expect(page.locator("#settingSound")).not.toBeChecked();
   await expect(page.locator("#settingMusic")).not.toBeChecked();
   expect(await page.evaluate(() => window.audioProbe.contexts.length)).toBe(0);
+});
+
+
+test("game blocks zoom, native long-press menus and copying without blocking regular input", async ({ page, browserName, hasTouch }) => {
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const viewport = page.locator('meta[name="viewport"]');
+  await expect(viewport).toHaveAttribute("content", /minimum-scale=1, maximum-scale=1, user-scalable=no/);
+  const tap = locator => hasTouch ? locator.tap() : locator.click();
+  await tap(page.locator("#setBtn"));
+  await expect(page.locator("#settingsPage")).toBeVisible();
+  await expect(page.locator("#testSoundBtn, #testSoundStatus")).toHaveCount(0);
+  const inspect = async selector => page.locator(selector).evaluate(target => {
+    const cancelled = event => !target.dispatchEvent(event);
+    const options = { bubbles: true, cancelable: true };
+    const event = (type, touches) => {
+      const e = new Event(type, options);
+      Object.defineProperty(e, "touches", { value: Array(touches).fill({}) });
+      return e;
+    };
+    const style = getComputedStyle(target);
+    return {
+      select: style.userSelect || style.webkitUserSelect,
+      touchAction: style.touchAction,
+      blocked: [
+        ...["contextmenu", "selectstart", "copy", "cut", "dragstart", "dblclick",
+          "gesturestart", "gesturechange", "gestureend"].map(type => cancelled(new Event(type, options))),
+        cancelled(event("touchstart", 2)),
+        cancelled(event("touchmove", 2)),
+        cancelled(new WheelEvent("wheel", { ...options, ctrlKey: true })),
+        ...["+", "=", "-", "0", "c", "x", "a"].map(key =>
+          cancelled(new KeyboardEvent("keydown", { ...options, key, ctrlKey: true }))),
+        cancelled(new KeyboardEvent("keydown", { ...options, key: "+", metaKey: true })),
+      ],
+      normal: [
+        cancelled(event("touchstart", 1)),
+        cancelled(event("touchmove", 1)),
+        cancelled(new WheelEvent("wheel", { ...options, deltaY: 100 })),
+        cancelled(new KeyboardEvent("keydown", { ...options, key: "a" })),
+      ],
+    };
+  });
+  const assertPolicy = async selector => {
+    const result = await inspect(selector);
+    expect(result.select).toBe("none");
+    expect(result.touchAction).not.toMatch(/pinch-zoom|manipulation|^auto$/);
+    expect(result.blocked.every(Boolean)).toBe(true);
+    expect(result.normal.every(value => !value)).toBe(true);
+  };
+  await assertPolicy("#closeSettingsBtn");
+  await page.locator("#settingMasterVolume").fill("0.5");
+  await expect(page.locator("#settingMasterVolume")).toHaveValue("0.5");
+  await tap(page.locator("#closeSettingsBtn"));
+  await assertPolicy("#deployBtn");
+  if (browserName === "chromium" && hasTouch) {
+    const input = await page.context().newCDPSession(page);
+    const { width, height } = page.viewportSize();
+    const x = Math.floor(width / 2), y = Math.floor(height / 2);
+    const points = d => [{ x: x - d, y }, { x: x + d, y }];
+    await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(35) });
+    await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(105) });
+    await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await input.detach();
+    expect(await page.evaluate(() => visualViewport.scale)).toBeCloseTo(1, 3);
+  }
+  await tap(page.locator("#deployBtn"));
+  await expect(page.locator("#battleView")).toBeVisible();
+  await assertPolicy("#game");
 });

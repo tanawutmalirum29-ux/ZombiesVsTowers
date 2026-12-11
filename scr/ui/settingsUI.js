@@ -2,7 +2,7 @@
 import { dialogHeader } from "./dialogs.js";
 import { playerData, savePlayerData } from "../systems/playerData.js";
 import { resetMechanicTipFlags } from "./mechanicTipUI.js";
-import { syncVolumes, unlockAudio, stopMusic, playSFX, testSound } from "../systems/soundSystem.js";
+import { syncVolumes, unlockAudio, stopMusic, playSFX } from "../systems/soundSystem.js";
 
 export function createSettingsPage() {
   if (document.getElementById("settingsPage")) return;
@@ -23,8 +23,6 @@ export function createSettingsPage() {
         <label class="setting-range"><span>เสียงรวม</span><input type="range" id="settingMasterVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เอฟเฟกต์</span><input type="range" id="settingSfxVolume" min="0" max="1" step="0.01"></label>
         <label class="setting-range"><span>เพลง</span><input type="range" id="settingMusicVolume" min="0" max="1" step="0.01"></label>
-        <button type="button" class="settings-action" id="testSoundBtn">ทดสอบเสียง</button>
-        <small id="testSoundStatus" role="status" hidden></small>
       </section>
 
       <button class="settings-action" id="replayTutorialBtn"><i class="ico i-book"></i><b>ดูบทเรียนอีกครั้ง</b><i class="ico i-arrow"></i></button>
@@ -32,22 +30,6 @@ export function createSettingsPage() {
   `;
   document.body.appendChild(overlay);
 
-  document.getElementById("testSoundBtn").onclick = async () => {
-    const button = document.getElementById("testSoundBtn");
-    const status = document.getElementById("testSoundStatus");
-    button.disabled = true;
-    try {
-      const result = await testSound();
-      status.textContent = result === "playing" ? "เล่นเสียงทดสอบแล้ว"
-        : result === "muted" ? "เปิดเสียงและเพิ่มระดับเสียงก่อนทดสอบ"
-        : "เบราว์เซอร์ยังไม่พร้อมเล่นเสียง แตะทดสอบอีกครั้ง";
-    } catch {
-      status.textContent = "อุปกรณ์ไม่สามารถเล่นเสียงได้ในขณะนี้";
-    } finally {
-      status.hidden = false;
-      button.disabled = false;
-    }
-  };
   document.getElementById("closeSettingsBtn").onclick = closeSettings;
   document.getElementById("replayTutorialBtn").onclick = () => {
     resetMechanicTipFlags();
@@ -83,7 +65,6 @@ export function openSettings() {
   document.getElementById("settingMasterVolume").value = playerData.settings.masterVolume ?? 0.8;
   document.getElementById("settingSfxVolume").value = playerData.settings.sfxVolume ?? 0.65;
   document.getElementById("settingMusicVolume").value = playerData.settings.musicVolume ?? 0.22;
-  document.getElementById("testSoundStatus").hidden = true;
   document.getElementById("settingsPage").style.display = "block";
 }
 

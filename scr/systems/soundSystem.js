@@ -1,5 +1,5 @@
 import { playerData } from "./playerData.js";
-import { EFFECTS, playTestChime, playVoice } from "./soundEffects.js";
+import { EFFECTS, playVoice } from "./soundEffects.js";
 
 const scoreUrl = new URL("../../assets/audio/outpost-patrol.flac", import.meta.url);
 let ctx, masterGain, sfxGain, musicGain;
@@ -136,22 +136,6 @@ export function stopMusic() {
   musicSource.stop();
   musicSource.disconnect();
   musicSource = null;
-}
-
-export async function testSound() {
-  const s = playerData.settings;
-  const effects = s.sound !== false && volume(s.sfxVolume, 0.65) > 0;
-  const music = s.music !== false && volume(s.musicVolume, 0.22) > 0;
-  if ((!effects && !music) || volume(s.masterVolume, 0.8) <= 0) return "muted";
-  let timeout;
-  const ready = await Promise.race([
-    unlockAudio(),
-    new Promise(resolve => { timeout = setTimeout(() => resolve(false), 1500); }),
-  ]);
-  clearTimeout(timeout);
-  if (!ready) return "blocked";
-  playTestChime(ctx, effects ? sfxGain : musicGain);
-  return "playing";
 }
 
 export function initSoundSystem() {
