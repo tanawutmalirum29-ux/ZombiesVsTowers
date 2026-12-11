@@ -42,7 +42,7 @@ export function getEnemyStats(key, wave) {
 }
 
 export function calcExpFromReward(reward, isBoss) {
-  let exp = reward * REWARD_CONFIG.expRatio*5000;
+  let exp = reward * REWARD_CONFIG.expRatio;
   if (isBoss) exp *= 1.5;
   return Math.max(1, Math.floor(exp));
 }
