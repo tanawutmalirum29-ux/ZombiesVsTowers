@@ -22,9 +22,6 @@ export function initHud() {
     "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp","targetQuickStatuses"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
-  ui.dailyGift.addEventListener("animationend", event => {
-    if (event.animationName === "dailyGiftNudge") ui.dailyGift.removeAttribute("data-attention");
-  });
   // Login eligibility can change at UTC midnight while the lobby stays open.
   // No network request or per-frame DOM rebuild is needed.
   document.addEventListener("visibilitychange", () => {
@@ -44,8 +41,6 @@ function syncDailyGift() {
   const label = count ? "รับเสบียงรายวัน · มี 1 รางวัล" : "ดูเสบียงรายวัน · รับแล้ววันนี้";
   button.title = label;
   button.setAttribute("aria-label", label);
-  button.removeAttribute("data-attention");
-  if (count && !matchMedia("(prefers-reduced-motion: reduce)").matches) button.setAttribute("data-attention", "");
 }
 export function setFieldWalletMode(challenge) {
   for (const [amount, type] of [
