@@ -32,8 +32,15 @@ test("prepare, upgrade, pause in a dialog, confirm retreat and reload", async ({
   const firstSlot = page.locator("#fieldSlotKeys button").first();
   await expect(firstSlot).toHaveAttribute("data-occupied", "");
   await selectFirstSlot(page);
+  const inspectorMoney = page.locator("#inspectMoney");
+  const inspectorDiamonds = page.locator("#inspectDiamonds");
+  await expect(inspectorMoney).toHaveText(await page.locator("#fieldMoney").textContent());
+  await expect(inspectorDiamonds).toHaveText(await page.locator("#fieldDiamonds").textContent());
+  const beforeUpgrade = Number((await inspectorMoney.textContent()).replaceAll(",", ""));
   await page.locator("#popupUpgradeBtn").click();
   await expect(page.locator("#inspectTitle")).toContainText("Lv.2");
+  await expect.poll(async () => Number((await inspectorMoney.textContent()).replaceAll(",", ""))).toBeLessThan(beforeUpgrade);
+  await expect(page.locator("#fieldMoney")).toHaveText(await inspectorMoney.textContent());
   await page.keyboard.press("Escape");
   await expect(page.locator("#towerInspectPopup")).toBeHidden();
   await page.locator("#startWaveBtn").click();

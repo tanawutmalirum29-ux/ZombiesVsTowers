@@ -11,7 +11,7 @@ import { upgradeTower as doUpgradeTower, sellTower as doSellTower, placeTower } 
 import { openTowerModules } from "./moduleUI.js";
 import { openFormationPicker } from "./formationUI.js";
 import { animateTowerPreview } from "./towerPreview.js";
-import { updateUI } from "./hud.js";
+import { updateUI, refreshFieldWallets } from "./hud.js";
 import { api } from "../systems/api.js";
 import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { isOperational, rebuildPulseForLevel, remainingRebuildAssist } from "../systems/survival.js";
@@ -224,6 +224,7 @@ export function openTowerInspect(tower) {
         ? `<button class="action-btn upgrade-btn" id="deployAirSupply">วางป้อมยิงเร็วแทน · คืนป้อมเดิมและค่าอัป ${refundText(tower)}</button>` : ""}
     </div>`;
 
+  refreshFieldWallets();
   popup.style.display = "grid";
   if (wasClosed) stats.scrollTop = 0;
   refreshTowerInspectLive();

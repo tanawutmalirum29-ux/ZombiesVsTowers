@@ -52,6 +52,38 @@
   width: clamp(48px, 8vmin, 66px); height: auto; image-rendering: pixelated;
   border: 1px solid #44543b; border-radius: var(--r-sm); background: #202a20;
 }
+/* Inspector balances sit in the existing heading, not the scrollable stats.
+   Long values wrap within their own chip instead of widening the dialog. */
+.tower-inspect-panel .tower-panel-head { gap: clamp(6px, 1.2vw, 12px); }
+.tower-inspect-panel #inspectTitle { flex: 1 1 0; min-width: 0; }
+.tower-inspect-panel .inspect-wallet {
+  display: flex; flex: 0 1 auto; min-width: 0; max-width: 48%;
+  margin: 0; background: #191e19;
+}
+.inspect-wallet > span {
+  flex: 1 1 auto; min-width: 0; padding: 5px clamp(5px, 1vw, 12px);
+  gap: clamp(4px, .75vw, 8px);
+}
+.inspect-wallet b {
+  min-width: 0; font-size: clamp(11px, 1.35vw, 14px); line-height: 1.3;
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere; white-space: normal;
+}
+.inspect-wallet .ico { flex: none; font-size: clamp(15px, 2vw, 20px); }
+.tower-inspect-panel #popupCloseBtn { margin-inline-start: 0; }
+@media (max-width: 600px) {
+  .tower-inspect-panel .tower-panel-head {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "sprite title close" "wallet wallet wallet";
+    gap: 4px 8px; padding-block: 6px;
+  }
+  .tower-inspect-panel #inspectSprite { grid-area: sprite; width: clamp(40px, 7vmin, 48px); }
+  .tower-inspect-panel #inspectTitle { grid-area: title; }
+  .tower-inspect-panel #popupCloseBtn { grid-area: close; width: 44px; }
+  .tower-inspect-panel .inspect-wallet {
+    grid-area: wallet; justify-self: end; width: max-content; max-width: 100%;
+  }
+  .inspect-wallet > span { padding-block: 3px; }
+}
 #placementHelp { margin: 3px 0 0; }
 .tower-dismiss {
   display: grid;
