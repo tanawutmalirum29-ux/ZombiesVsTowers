@@ -5,8 +5,8 @@ import { drawOutpostZombie } from "../outpostSprites.js";
 import { zombieDeathSheet } from "../zombieDeaths.js";
 import * as base from "./base.js";
 import * as songkran from "./songkran.js";
-
-export const ZOMBIE_TYPES = Object.keys(ENEMY_BASE);
+import { ZOMBIE_TYPES } from "../../data/cosmeticsCatalog.js";
+export { ZOMBIE_TYPES, zombieSkinsFor, zombieLoadout } from "../../data/cosmeticsCatalog.js";
 
 function legacyGroup(key) {
   if (key.startsWith("boss_")) return key + "_melee";
@@ -55,18 +55,6 @@ export const SKIN_RENDERERS = {
 export const ZOMBIE_SKIN_AVAILABILITY = Object.fromEntries(
   Object.entries(SKIN_RENDERERS).map(([skin, renderers]) => [skin, Object.keys(renderers)])
 );
-
-export function zombieSkinsFor(type) {
-  return Object.keys(SKIN_RENDERERS).filter(skin => Object.hasOwn(SKIN_RENDERERS[skin], type));
-}
-
-// Old saves equipped a whole movement/attack group. Give each variant its own copy once.
-export function zombieLoadout(equipped = {}) {
-  return Object.fromEntries(ZOMBIE_TYPES.map(type => {
-    const skin = equipped[type] ?? equipped[legacyGroup(type)];
-    return [type, zombieSkinsFor(type).includes(skin) ? skin : "default"];
-  }));
-}
 
 export function getZombieSkinDrawFn(skinName, type) {
   return SKIN_RENDERERS[skinName]?.[type] || DEFAULT_RENDERERS[type] || null;

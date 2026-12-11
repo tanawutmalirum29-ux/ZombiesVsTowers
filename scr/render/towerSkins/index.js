@@ -10,6 +10,8 @@ import * as songkran from "./songkran.js";
 import * as newRoster from "./newRoster.js";
 import { drawSpecialFallback } from "./special.js";
 
+export { defaultTowerSkin, SKIN_DATABASE } from "../../data/cosmeticsCatalog.js";
+
 export function equippedTowerSkin(type) {
   return playerData?.skins?.equipped?.[type] || "default";
 }
@@ -116,10 +118,3 @@ export function drawTowerUnit(ctx, tower, angle, skin = equippedTowerSkin(tower.
   ctx.restore();
 }
 
-export const defaultTowerSkin = { id: "default", name: "ฐานป่าสน" };
-
-const festivalSkin = { id: "Songkran", name: "สงกรานต์" };
-const obsidianSkin = { id: "obsidian", name: "Obsidian" };
-export const SKIN_DATABASE = Object.fromEntries(Object.keys(TOWER_DRAW_REGISTRY).map(type =>
-  [type, type === "normal" ? [defaultTowerSkin, festivalSkin, obsidianSkin] : [defaultTowerSkin, festivalSkin]]
-));

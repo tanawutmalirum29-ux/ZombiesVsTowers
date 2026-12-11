@@ -7,14 +7,14 @@ function record(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-export function migrateIndependentGacha(row, raw) {
+export function migrateIndependentGacha(row, raw, storage = globalThis.localStorage) {
   const previousVersion = Number(row.gacha_rules_version) || 0;
   const hasPoints = Object.hasOwn(row, "supply_points");
   const hasFirstDraw = Object.hasOwn(row, "first_diamond_used");
   if (previousVersion >= GACHA_RULES_VERSION && !hasPoints && !hasFirstDraw) return false;
 
-  if (previousVersion < GACHA_RULES_VERSION && localStorage.getItem(GACHA_BACKUP_KEY) === null) {
-    localStorage.setItem(GACHA_BACKUP_KEY, raw);
+  if (previousVersion < GACHA_RULES_VERSION && storage.getItem(GACHA_BACKUP_KEY) === null) {
+    storage.setItem(GACHA_BACKUP_KEY, raw);
   }
   const history = { ...record(row.retired_gacha) };
   const points = new Map(Object.entries(record(history.supplyPoints)));

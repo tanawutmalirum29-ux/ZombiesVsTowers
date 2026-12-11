@@ -28,11 +28,11 @@ export function moduleBonuses(equipped = {}) {
   };
 }
 
-export function rollModuleOffer() {
+export function rollModuleOffer(random = Math.random) {
   const pool = Object.keys(MODULES);
   const choices = [];
   while (choices.length < 3) {
-    choices.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+    choices.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
   }
   return choices;
 }
