@@ -762,3 +762,114 @@ test("game blocks zoom, native long-press menus and copying without blocking reg
   await expect(page.locator("#battleView")).toBeVisible();
   await assertPolicy("#game");
 });
+
+
+test("zoom lock is active before boot assets load and recovers to one scale", async ({ page, browserName, hasTouch }) => {
+  let release;
+  const hold = new Promise(resolve => { release = resolve; });
+  await page.route("**/scr/boot.js", async route => { await hold; await route.continue(); });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(page.locator("html")).toHaveAttribute("data-interaction-lock", "ready");
+    await expect(page.locator("#appShell")).toHaveJSProperty("inert", true);
+    const blocked = await page.evaluate(() => {
+      const opts = { bubbles: true, cancelable: true };
+      const root = document.documentElement;
+      const multi = new Event("touchstart", opts);
+      Object.defineProperty(multi, "touches", { value: [{}, {}] });
+      return [multi, new Event("gesturestart", opts), new Event("dblclick", opts),
+        new Event("contextmenu", opts), new WheelEvent("wheel", { ...opts, ctrlKey: true })]
+        .every(event => !root.dispatchEvent(event));
+    });
+    expect(blocked).toBe(true);
+    if (browserName === "chromium" && hasTouch) {
+      const input = await page.context().newCDPSession(page);
+      const { width, height } = page.viewportSize();
+      const x = width / 2, y = height / 2;
+      const points = d => [{ x: x - d, y }, { x: x + d, y }];
+      await input.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points(30) });
+      await input.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: points(100) });
+      await input.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      expect(await page.evaluate(() => visualViewport.scale)).toBeCloseTo(1, 2);
+      // CDP simulates scale restored by the browser outside page gesture rules.
+      await input.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.5 });
+      await expect.poll(() => page.evaluate(() => Math.abs(visualViewport.scale - 1) < .015 ||
+        document.documentElement.hasAttribute("data-zoom-recovery"))).toBe(true);
+      await input.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+      await expect(page.locator("#zoomRecovery")).toBeHidden();
+      await expect(page.locator("html")).not.toHaveAttribute("data-zoom-recovery", "");
+      await input.detach();
+    }
+  } finally { release(); }
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(page.locator('meta[name="viewport"]')).toHaveAttribute("content", /minimum-scale=1, maximum-scale=1, user-scalable=no/);
+  await expect(page.locator("#zoomRecovery")).toBeHidden();
+  await page.locator("#setBtn").click();
+  await expect(page.locator("#settingsPage")).toBeVisible();
+});
+
+test("audio returns on first tap after a cached page departure without a reload", async ({ page, hasTouch }) => {
+  test.slow();
+  await page.addInitScript(() => {
+    const Native = window.AudioContext || window.webkitAudioContext;
+    window.returnAudio = { contexts: [], masters: [], loops: [], buttons: 0 };
+    const createGain = Native.prototype.createGain;
+    Native.prototype.createGain = function(...args) {
+      const gain = createGain.apply(this, args);
+      if (!window.returnAudio.contexts.includes(this)) {
+        window.returnAudio.contexts.push(this);
+        window.returnAudio.masters.push(gain);
+      }
+      return gain;
+    };
+    const createSource = Native.prototype.createBufferSource;
+    Native.prototype.createBufferSource = function(...args) {
+      const source = createSource.apply(this, args);
+      const start = source.start.bind(source);
+      source.start = (...times) => {
+        if (source.loop) window.returnAudio.loops.push({ audio: this, offset: times[1] || 0 });
+        return start(...times);
+      };
+      return source;
+    };
+    const createOsc = Native.prototype.createOscillator;
+    Native.prototype.createOscillator = function(...args) {
+      const osc = createOsc.apply(this, args);
+      const start = osc.start.bind(osc);
+      osc.start = (...times) => { window.returnAudio.buttons++; return start(...times); };
+      return osc;
+    };
+  });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const tap = locator => hasTouch ? locator.tap() : locator.click();
+  await tap(page.locator("#setBtn"));
+  await expect.poll(() => page.evaluate(() => window.returnAudio.loops.length)).toBe(1);
+  await page.waitForTimeout(250);
+  await page.evaluate(() => {
+    // A restored document can keep its JS heap while its audio device is gone.
+    window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+  });
+  const before = await page.evaluate(() => window.returnAudio.buttons);
+  await tap(page.locator("#closeSettingsBtn"));
+  await expect.poll(() => page.evaluate(() => window.returnAudio.loops.length)).toBe(2);
+  await expect.poll(() => page.evaluate(() => window.returnAudio.buttons)).toBeGreaterThan(before);
+  const after = await page.evaluate(() => {
+    const p = window.returnAudio;
+    const analyzer = p.contexts[1].createAnalyser();
+    p.masters[1].connect(analyzer);
+    p.analyzer = analyzer;
+    return [p.contexts.length, p.contexts[1].state, p.masters[1].gain.value, p.loops[1].offset > 0];
+  });
+  expect(after[0]).toBe(2);
+  expect(after[1]).toBe("running");
+  expect(after[2]).toBeGreaterThan(0);
+  expect(after[3]).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const a = window.returnAudio.analyzer, samples = new Float32Array(a.fftSize);
+    a.getFloatTimeDomainData(samples);
+    return Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length);
+  })).toBeGreaterThan(.009);
+  await expect(page.locator("#settingsPage")).toBeHidden();
+});

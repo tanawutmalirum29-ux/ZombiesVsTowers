@@ -3,6 +3,124 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <!-- Install before any external CSS, asset, or deferred module can load. -->
+  <style>
+    html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
+    :root, :root * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    #zoomRecovery[hidden] { display: none !important; }
+    #zoomRecovery {
+      position: fixed; z-index: 2147483647; inset: 0 auto auto 0;
+      display: grid; place-content: center; box-sizing: border-box;
+      width: 100%; height: 100%; padding: 12px; text-align: center;
+      background: #101710ed; color: #e5f6d4; font: 600 13px/1.45 system-ui, sans-serif;
+    }
+    #zoomRecovery strong { color: #c0fb50; font-size: 1.15em; }
+    html[data-zoom-recovery], html[data-zoom-recovery] body,
+    html[data-zoom-recovery] #zoomRecovery,
+    html[data-zoom-recovery] #zoomRecovery * { touch-action: pan-x pan-y pinch-zoom !important; }
+  </style>
+  <script>
+    (() => {
+      const root = document.documentElement;
+      const viewport = document.querySelector('meta[name="viewport"]');
+      const locked = viewport.content;
+      const visual = window.visualViewport;
+      const capture = { capture: true, passive: false };
+      const cancel = event => { if (event.cancelable) event.preventDefault(); };
+      let recovering = false, checking = false, touchDistance = 0, gestureScale = 1;
+      const scale = () => visual?.scale || 1;
+      const normal = () => Math.abs(scale() - 1) < .015;
+      const towardNormal = delta => scale() > 1 ? delta <= 0 : delta >= 0;
+      function updateNotice() {
+        const notice = document.getElementById("zoomRecovery");
+        if (!notice) return;
+        notice.hidden = !recovering;
+        if (recovering && visual) {
+          notice.style.left = visual.offsetLeft + "px";
+          notice.style.top = visual.offsetTop + "px";
+          notice.style.width = visual.width + "px";
+          notice.style.height = visual.height + "px";
+        }
+      }
+      function checkScale() {
+        if (normal()) {
+          if (recovering) {
+            recovering = false;
+            delete root.dataset.zoomRecovery;
+            viewport.content = locked;
+          }
+          updateNotice();
+          return;
+        }
+        if (recovering) { updateNotice(); return; }
+        if (checking) return;
+        // Reassert the original scale once after an external/browser restore.
+        // There is no standard JS API to force the native visual viewport scale.
+        // If the browser keeps the zoom, enable only a recovery gesture until 1x.
+        checking = true;
+        viewport.content = locked;
+        requestAnimationFrame(() => {
+          checking = false;
+          if (normal()) { updateNotice(); return; }
+          recovering = true;
+          root.dataset.zoomRecovery = "";
+          const ceiling = Math.max(1, scale());
+          viewport.content = "width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=" +
+            ceiling + ", user-scalable=yes, viewport-fit=cover";
+          updateNotice();
+        });
+      }
+      for (const type of ["contextmenu", "selectstart", "copy", "cut", "dragstart", "dblclick"]) {
+        window.addEventListener(type, cancel, capture);
+      }
+      const distance = touches => Math.hypot(
+        touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
+      window.addEventListener("touchstart", event => {
+        if (event.touches.length < 2) return;
+        if (!recovering || event.touches.length !== 2) return cancel(event);
+        touchDistance = distance(event.touches);
+      }, capture);
+      window.addEventListener("touchmove", event => {
+        if (event.touches.length < 2) return;
+        if (!recovering || event.touches.length !== 2) return cancel(event);
+        const next = distance(event.touches);
+        if (touchDistance && !towardNormal(next - touchDistance)) cancel(event);
+        touchDistance = next;
+      }, capture);
+      for (const type of ["touchend", "touchcancel"]) {
+        window.addEventListener(type, () => { touchDistance = 0; }, { passive: true, capture: true });
+      }
+      window.addEventListener("gesturestart", event => {
+        gestureScale = 1;
+        if (!recovering) cancel(event);
+      }, capture);
+      window.addEventListener("gesturechange", event => {
+        if (!recovering || !towardNormal((event.scale || 1) - gestureScale)) cancel(event);
+        gestureScale = event.scale || 1;
+      }, capture);
+      window.addEventListener("gestureend", event => { if (!recovering) cancel(event); }, capture);
+      window.addEventListener("wheel", event => {
+        if (!(event.ctrlKey || event.metaKey)) return;
+        if (!recovering || !towardNormal(-event.deltaY)) cancel(event);
+      }, capture);
+      window.addEventListener("keydown", event => {
+        if (!event.ctrlKey && !event.metaKey) return;
+        const key = event.key.toLowerCase();
+        if (recovering && (key === "0" || event.code === "Numpad0")) return;
+        if (["+", "=", "-", "0", "add", "subtract", "c", "x", "a"].includes(key) ||
+            ["NumpadAdd", "NumpadSubtract", "Numpad0"].includes(event.code)) cancel(event);
+      }, capture);
+      visual?.addEventListener("resize", checkScale, { passive: true });
+      visual?.addEventListener("scroll", updateNotice, { passive: true });
+      window.addEventListener("pageshow", checkScale);
+      window.addEventListener("resize", checkScale, { passive: true });
+      document.addEventListener("DOMContentLoaded", checkScale, { once: true });
+      document.addEventListener("visibilitychange", () => { if (!document.hidden) checkScale(); });
+      root.dataset.interactionLock = "ready";
+      checkScale();
+    })();
+  </script>
   <meta name="theme-color" content="#0d100e">
   <meta name="description" content="ตั้งป้อมป้องกันฐานจากฝูงซอมบี้ สะสมพิมพ์เขียวและสร้างป้อม และเอาชีวิตรอดให้นานที่สุดใน Zombies vs Towers">
   <title>Zombies vs Towers · Deadgrid Arcade</title>
@@ -31,6 +149,7 @@
   <link rel="stylesheet" href="assets/field-dialogs.css">
 </head>
 <body data-view="base">
+<div id="zoomRecovery" role="status" hidden><strong>คืนขนาดหน้าจอ 100%</strong><span>หุบสองนิ้วเพื่อลดขนาดให้กลับปกติ<br>หากจอเล็กเกินไป ให้กางสองนิ้วกลับที่ 100%</span></div>
 <div id="appShell" inert>
   <header class="topbar">
     <div class="topbar-inner">
