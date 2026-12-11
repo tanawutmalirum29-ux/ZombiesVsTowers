@@ -1,11 +1,11 @@
-import { blueprintDrops, blueprintArt } from "../data/blueprints.js";
+import { BLUEPRINTS, BLUEPRINT_TIERS, blueprintDrops, blueprintArt } from "../data/blueprints.js";
 import { blueprintPickup } from "./blueprintPickup.js";
 import { towerName } from "./towerLabels.js";
 import { coinReward } from "../systems/lootEconomy.js";
 import { waveRoster, previewRoster } from "../systems/waveGenerator.js";
 import { practiceWave } from "../data/waveConfig.js";
 import { CHALLENGES } from "../data/challenges.js";
-import { icon, currencyAmount, rewardAmounts } from "./gameIcons.js";
+import { icon, currencyAmount, getCurrency } from "./gameIcons.js";
 // scr/ui/wavePreviewUI.js
 // Preparation intel uses the issued roster generator on first entry, reload,
 // and every settlement. The automatic three-second briefing reuses the same panel.
@@ -27,6 +27,8 @@ let listEl = null;
 let rewardsEl = null;
 let labelEl = null;
 let renderedRoster = null;
+let displayedGains = [];
+let rewardPointer = null;
 
 export function initWavePreviewUI() {
   panelEl = document.getElementById("wavePreviewPanel");
@@ -34,6 +36,21 @@ export function initWavePreviewUI() {
   rewardsEl = document.getElementById("waveRewards");
   labelEl = document.getElementById("wavePreviewLabel");
   renderedRoster = null;
+  displayedGains = [];
+  rewardPointer = null;
+  rewardsEl.addEventListener("pointerdown", event => {
+    rewardPointer = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  }, { passive: true });
+  rewardsEl.addEventListener("pointermove", event => {
+    if (rewardPointer?.id === event.pointerId &&
+        Math.hypot(event.clientX - rewardPointer.x, event.clientY - rewardPointer.y) > 10) {
+      rewardPointer.moved = true;
+    }
+  }, { passive: true });
+  rewardsEl.addEventListener("pointercancel", () => {
+    if (rewardPointer) rewardPointer.moved = true;
+  }, { passive: true });
+  rewardsEl.addEventListener("click", inspectReward);
 }
 
 const statNumber = value => Number.isFinite(value)
@@ -164,26 +181,98 @@ export function renderWavePreview(preview) {
   listEl.replaceChildren(...roster.map(group => buildItem(group, wave, challenge)));
 }
 
+const partsArt = new URL("../../assets/art/modules/parts.webp", import.meta.url).href;
+
 function waveGainMarkup(summary) {
-  const { loot, bonus, challengeClear, moduleParts, firstClearGold } = summary;
+  const { loot = {}, bonus, challengeClear, moduleParts, firstClearGold } = summary;
   const challenge = Boolean(challengeClear);
-  // First-clear rewards share campaign currency with combat loot. Preserve
-  // distinct challenge and campaign currencies when a reward is banked at base.
-  const money = Number(loot.money || 0) + (challenge ? 0 : Number(firstClearGold || 0));
-  const exp = Number(loot.exp || 0);
-  const diamonds = Number(loot.diamonds || 0) + (challenge ? 0 : Number(bonus || 0));
   const gains = [];
-  if (money > 0) gains.push(currencyAmount("money", money, false, challenge));
-  if (exp > 0) gains.push(`<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`);
-  if (diamonds > 0) gains.push(currencyAmount("diamond", diamonds, false, challenge));
-  for (const [type, count] of Object.entries(loot.blueprints || {})) gains.push(blueprintPickup(type, count));
-  for (const type of summary.supplies || []) gains.push(`<span>${icon("turret")} ${towerName(type)} +1</span>`);
-  if (challenge) gains.push(rewardAmounts(challengeClear.rewardMoney, challengeClear.rewardDiamonds));
-  if (moduleParts) {
-    const partsArt = new URL("../../assets/art/modules/parts.webp", import.meta.url);
-    gains.push(`<span class="wave-parts" aria-label="ชิ้นส่วน +${Number(moduleParts)}"><img src="${partsArt}" alt="" width="20" height="20">+${Number(moduleParts).toLocaleString("en-US")}</span>`);
+  const add = (name, count, unit, markup, description, details = "") => {
+    if (!(Number(count) > 0)) return;
+    gains.push({ name, count: Number(count), unit, markup, description, details, wave: summary.wave });
+  };
+  const currency = (type, count, isChallenge = false, banked = false) => {
+    const { unit, iconName } = getCurrency(type, isChallenge);
+    const description = banked ? "รางวัลจากการผ่านภารกิจท้าทายที่ได้รับเข้าคลังหลัก"
+      : isChallenge ? "ทรัพยากรสำหรับใช้ในรอบท้าทายนี้"
+      : type === "money" ? "ใช้สำหรับอัปเกรดป้อมและวิจัยป้อม"
+        : "ใช้สร้างป้อมจากพิมพ์เขียวและพัฒนาป้อม";
+    add(unit, count, unit, currencyAmount(type, count, false, isChallenge), description,
+      `<div class="reward-detail-art">${icon(iconName)}</div>`);
+  };
+  // First-clear rewards share campaign currency with combat loot. Challenge
+  // rewards deposited in the main wallet stay distinct from challenge loot.
+  currency("money", Number(loot.money || 0) + (challenge ? 0 : Number(firstClearGold || 0)), challenge);
+  const exp = Number(loot.exp || 0);
+  add("ค่าประสบการณ์", exp, "EXP", `<span class="wave-exp">+${exp.toLocaleString("en-US")} EXP</span>`,
+    "สะสมค่าประสบการณ์เพื่อเพิ่มยศผู้เล่น");
+  currency("diamond", Number(loot.diamonds || 0) + (challenge ? 0 : Number(bonus || 0)), challenge);
+  for (const [type, count] of Object.entries(loot.blueprints || {})) {
+    const recipe = BLUEPRINTS[type];
+    if (!recipe) continue;
+    add(`พิมพ์เขียว${towerName(type)}`, count, "แผ่น", blueprintPickup(type, count),
+      recipe.reason, `<img class="reward-detail-image" src="${blueprintArt(type)}" alt="">
+        <dl class="reward-detail-facts">
+          <div><dt>ความหายาก</dt><dd>${BLUEPRINT_TIERS[recipe.tier]}</dd></div>
+          <div><dt>ใช้สร้างป้อม 1 ตัว</dt><dd>${statNumber(recipe.sheets)} แผ่น · ${currencyAmount("diamond", recipe.diamonds, true)}</dd></div>
+        </dl>`);
   }
-  return gains.join("");
+  const supplies = new Map();
+  for (const type of summary.supplies || []) supplies.set(type, (supplies.get(type) || 0) + 1);
+  for (const [type, count] of supplies) add(towerName(type), count, "ป้อม",
+    `<span class="reward-supply">${icon("turret")} ${towerName(type)} +${count}</span>`,
+    "ป้อมรางวัลที่ได้รับเข้าคลัง", `<div class="reward-detail-art">${icon("turret")}</div>`);
+  if (challenge) {
+    currency("money", challengeClear.rewardMoney, false, true);
+    currency("diamond", challengeClear.rewardDiamonds, false, true);
+  }
+  const parts = Number(moduleParts || 0);
+  add("ชิ้นส่วนโมดูล", parts, "ชิ้น", `<span class="wave-parts"><img src="${partsArt}" alt="" width="20" height="20">+${statNumber(parts)}</span>`,
+    "ใช้สร้างโมดูลในคลังโมดูล", `<img class="reward-detail-image" src="${partsArt}" alt="">`);
+  displayedGains = gains;
+  return gains.map((gain, index) => `<button type="button" class="wave-reward-item" data-reward-index="${index}"
+    aria-haspopup="dialog" aria-label="ดูรายละเอียด ${gain.name} ${statNumber(gain.count)} ${gain.unit}">${gain.markup}</button>`).join("");
+}
+
+// Prefer the actual hit (including icon and number). Only a tap in empty
+// space within the reward group may snap to a nearby visible reward. Do not
+// guess between equally near items, reach outside the scroller or steal
+// a scroll gesture. Native button click also supports keyboard activation.
+function inspectReward(event) {
+  const moved = rewardPointer?.moved;
+  rewardPointer = null;
+  if (event.detail !== 0 && moved) return;
+  if (rewardsEl.hidden || rewardsEl.closest("[inert]")) return;
+  let button = event.target.closest("button[data-reward-index]");
+  if (!button) {
+    if (!event.detail || (event.target !== rewardsEl && !event.target.matches(".banked-loot"))) return;
+    // Defeat explanation is not a hit area for the banked reward chips.
+    const group = rewardsEl.querySelector(".banked-loot") || rewardsEl;
+    const bounds = group.getBoundingClientRect();
+    const clip = rewardsEl.getBoundingClientRect();
+    const x = event.clientX, y = event.clientY;
+    if (x < Math.max(bounds.left, clip.left) || x > Math.min(bounds.right, clip.right) ||
+        y < Math.max(bounds.top, clip.top) || y > Math.min(bounds.bottom, clip.bottom)) return;
+    const near = [...group.querySelectorAll("[data-reward-index]")].map(el => {
+      const box = el.getBoundingClientRect();
+      const left = Math.max(box.left, clip.left), right = Math.min(box.right, clip.right);
+      const top = Math.max(box.top, clip.top), bottom = Math.min(box.bottom, clip.bottom);
+      if (left >= right || top >= bottom) return { el, distance: Infinity };
+      return { el, distance: Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom)) };
+    }).sort((a, b) => a.distance - b.distance);
+    if (!near.length || near[0].distance > 10 ||
+        (near[1] && near[1].distance - near[0].distance < 1)) return;
+    button = near[0].el;
+  }
+  const gain = displayedGains[Number(button.dataset.rewardIndex)];
+  if (!gain) return;
+  button.focus({ preventScroll: true });
+  const dialog = openMenuDialog("waveRewardDetails", gain.name, "wave-reward-details");
+  if (!dialog) return;
+  dialog.body.innerHTML = `<div class="reward-detail-heading">
+    <span>ได้รับจากด่าน ${statNumber(gain.wave)}</span>
+    <strong data-reward-count>${statNumber(gain.count)} <small>${gain.unit}</small></strong>
+    </div>${gain.details}<p class="reward-detail-description">${gain.description}</p>`;
 }
 
 export function showWaveRewards(summary) {
@@ -205,6 +294,7 @@ export function showWaveDefeat(summary) {
   const bossHealth = boss == null ? "" : ` · บอสเหลือ ${Math.max(0, Math.ceil(boss.hp)).toLocaleString("en-US")} HP (${Math.max(0, Math.ceil(100 * boss.hp / boss.maxHp))}%)`;
   const tip = rangedLeft ? "ลองใช้ป้อมถึกรับหน้าและฮีลช่วยฟื้น" : "จัดทีมแล้วลองเวฟเดิมอีกครั้ง";
   const outcome = reason === "retreated" ? "ถอนกำลังจากเวฟ" : reason === "timeout" ? "หมดเวลาภารกิจ" : "ป้อมแตกครบ · แพ้เวฟ";
+  displayedGains = [];
   const saved = summary.loot ? waveGainMarkup(summary) : "";
   rewardsEl.textContent = `${outcome} ${wave} · ป้อมพัง ${deaths} ครั้ง${bossHealth} · ${tip}`;
   if (saved) rewardsEl.insertAdjacentHTML("beforeend", `<span class="banked-loot">เก็บได้ ${saved}</span>`);
@@ -232,6 +322,8 @@ export function hideWavePreview(keepRewards = false) {
   }
   if (rewardsEl && !keepRewards) {
     rewardsEl.hidden = true;
+    displayedGains = [];
+    rewardPointer = null;
     delete rewardsEl.dataset.rewardWave;
   }
   if (!panelEl) return;
