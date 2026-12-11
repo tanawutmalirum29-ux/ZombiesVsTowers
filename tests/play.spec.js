@@ -1021,3 +1021,60 @@ test("wave enemy cards show the actual wave stats and update on the next wave", 
   // Both damage values are individually checked against the actual roster
   // above. Adjacent waves can legitimately display the same rounded damage.
 });
+
+
+test("wave reward chips inspect exact quantities and resolve only unambiguous near taps", async ({ page, hasTouch }) => {
+  await page.locator("#deployBtn").click();
+  await expect(page.locator("#wavePreviewPanel")).toBeVisible();
+  const recap = page.locator("#waveRewards");
+  await page.evaluate(async () => {
+    const { showWaveRewards } = await import("/scr/ui/wavePreviewUI.js");
+    showWaveRewards({ wave: 85, loot: { money: 1823, exp: 619, diamonds: 2,
+      blueprints: { normal: 4, rapid: 3 } }, moduleParts: 2, supplies: ["healer", "healer"] });
+  });
+  const chips = recap.locator("button[data-reward-index]");
+  await expect(chips).toHaveCount(7);
+  const detail = page.locator("#waveRewardDetails");
+  const expected = [
+    ["เหรียญ", "1,823 เหรียญ"], ["ค่าประสบการณ์", "619 EXP"], ["เพชร", "2 เพชร"],
+    ["พิมพ์เขียว", "4 แผ่น"], ["พิมพ์เขียว", "3 แผ่น"], ["ผู้เยียวยา", "2 ป้อม"], ["ชิ้นส่วนโมดูล", "2 ชิ้น"],
+  ];
+  for (let i = 0; i < expected.length; i++) {
+    const chip = chips.nth(i);
+    await chip.scrollIntoViewIfNeeded();
+    if (hasTouch) await chip.tap(); else await chip.click();
+    await expect(detail).toBeVisible();
+    await expect(detail.locator("h2")).toContainText(expected[i][0]);
+    await expect(detail.locator("[data-reward-count]")).toHaveText(expected[i][1]);
+    await detail.getByRole("button", { name: "ปิด", exact: true }).click();
+    await expect(detail).toHaveCount(0);
+  }
+  // A small miss inside a gap resolves to the nearest visible button. Use
+  // known spacing for this behavioral check independently of device wrapping.
+  await recap.evaluate(el => {
+    el.style.columnGap = "12px";
+    el.scrollTop = 0;
+    const button = el.querySelector("button"), box = button.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1,
+      clientX: box.right + 2, clientY: (box.top + box.bottom) / 2 }));
+  });
+  await expect(detail.locator("[data-reward-count]")).toHaveText("1,823 เหรียญ");
+  await detail.getByRole("button", { name: "ปิด", exact: true }).click();
+  await recap.evaluate(el => {
+    const button = el.querySelector("button"), box = button.getBoundingClientRect();
+    button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1,
+      clientX: box.left, clientY: box.top }));
+    button.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerId: 1,
+      clientX: box.left, clientY: box.top + 30 }));
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+  });
+  await expect(detail).toHaveCount(0);
+  await page.evaluate(async () => {
+    const { showWaveDefeat } = await import("/scr/ui/wavePreviewUI.js");
+    showWaveDefeat({ wave: 85, deaths: 10, loot: { money: 20, blueprints: { normal: 1 } } });
+  });
+  await expect(recap).toContainText("แพ้เวฟ 85");
+  await recap.locator(".banked-loot button").last().click();
+  await expect(detail.locator("[data-reward-count]")).toHaveText("1 แผ่น");
+  await detail.getByRole("button", { name: "ปิด", exact: true }).click();
+});
