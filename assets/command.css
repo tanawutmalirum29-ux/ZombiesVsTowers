@@ -810,7 +810,17 @@ button.wave-preview-item:focus-visible {
 #waveRewards .banked-loot { gap: 2px 6px; }
 #waveRewards .reward-supply { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 @media (max-width: 699px) and (orientation: portrait), (max-width: 479px) {
-  #waveRewards .wave-reward-item { min-height: 22px; padding-inline: 2px; }
+  /* The fixed phone intel track has only 40px of inner height. Two
+     18px reward rows plus their gap fit without clipping or moving the map.
+     Use an inset focus ring instead of spending pixels on border/padding. */
+  #waveRewards .wave-reward-item {
+    min-height: 18px; padding: 0 1px; border: 0; line-height: 1;
+  }
+  #waveRewards .wave-reward-item:focus-visible {
+    outline: 2px solid var(--phosphor); outline-offset: -2px;
+  }
+  #waveRewards .wave-reward-item:hover { box-shadow: inset 0 0 0 1px var(--phosphor); }
+  #waveRewards .wave-reward-item .wave-parts img { width: 15px; height: 15px; }
   #waveRewards.wave-reward-gains:not([hidden]):not(:empty) { gap: 1px 3px; }
 }
 .choice-overlay > .wave-reward-details { --menu-width: 26rem; }
