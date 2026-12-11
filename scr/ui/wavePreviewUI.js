@@ -19,6 +19,8 @@ import { drawZombiePortrait } from "./zombiePreview.js";
 import { zombieTraits } from "./zombieLabels.js";
 import { openMenuDialog } from "./dialogs.js";
 import { BOSS_ROAR, BRUTE_POISON, zombieAttackProfile } from "../data/zombieCombat.js";
+import { mountAdPlacement } from "../services/adRuntime.js";
+import { clientAnalytics } from "../services/clientAnalytics.js";
 
 const ICON_SIZE = 52; // ใหญ่พอให้บอส (size 40 ในฟังก์ชันวาด) ไม่โดนตัดขอบ
 
@@ -178,6 +180,7 @@ export function renderWavePreview(preview) {
   ])]);
   if (key === renderedRoster) return;
   renderedRoster = key;
+  clientAnalytics.record("wave_preview");
   listEl.replaceChildren(...roster.map(group => buildItem(group, wave, challenge)));
 }
 
@@ -282,6 +285,7 @@ export function showWaveRewards(summary) {
   rewardsEl.classList.add("wave-reward-gains");
   rewardsEl.dataset.rewardWave = String(summary.wave);
   rewardsEl.innerHTML = waveGainMarkup(summary);
+  mountAdPlacement(rewardsEl, "wave_reward_bonus");
 }
 
 export function showWaveDefeat(summary) {

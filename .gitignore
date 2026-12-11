@@ -5,3 +5,6 @@ dist/
 .env*
 test-results/
 playwright-report/
+wrangler.online.json
+operation-output/
+online-kernel.generated.js

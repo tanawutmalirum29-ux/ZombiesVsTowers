@@ -6,6 +6,7 @@ import { icon } from "./gameIcons.js";
 import { dialogHeader } from "./dialogs.js";
 import { api } from "../systems/api.js";
 import { playerData } from "../systems/playerData.js";
+import { currentOnlinePlayer } from "../services/onlineTransport.js";
 
 let cachedRows = [];
 let cachedMe = null;
@@ -58,7 +59,10 @@ export async function openLeaderboardPage() {
     renderLeaderboard();
   } catch (err) {
     console.error("[leaderboard] โหลดกระดานผู้นำไม่สำเร็จ:", err.message);
-    listEl.innerHTML = `<div class="leaderboard-empty">โหลดไม่สำเร็จ ลองเปิดใหม่อีกครั้ง</div>`;
+    const message = document.createElement("div");
+    message.className = "leaderboard-empty";
+    message.textContent = err.code === "LEADERBOARD_DISABLED" ? err.message : "โหลดไม่สำเร็จ ลองเปิดใหม่อีกครั้ง";
+    listEl.replaceChildren(message);
   }
 }
 
@@ -67,9 +71,30 @@ export function closeLeaderboardPage() {
   if (el) el.style.display = "none";
 }
 
-function medalIcon(rank) {
-  if (rank <= 3) return `<span class="rank-medal medal-${rank}" aria-label="อันดับ ${rank}">${rank}</span>`;
-  return rank;
+function samePlayer(a, b) {
+  return a !== null && a !== undefined && b !== null && b !== undefined && String(a) === String(b);
+}
+
+function leaderboardRow(row, isMe) {
+  const item = document.createElement("div");
+  item.className = "leaderboard-row" + (isMe ? " leaderboard-row--me" : "");
+  const rank = document.createElement("div");
+  rank.className = "leaderboard-rank";
+  const value = Number.isSafeInteger(row.rank) && row.rank > 0 ? row.rank : "—";
+  if (value <= 3) {
+    const medal = document.createElement("span");
+    medal.className = "rank-medal medal-" + value;
+    medal.setAttribute("aria-label", "อันดับ " + value);
+    medal.textContent = value;
+    rank.append(medal);
+  } else rank.textContent = value;
+  const name = document.createElement("div"); name.className = "leaderboard-name"; name.textContent = row.name;
+  const level = document.createElement("div"); level.className = "leaderboard-level"; level.textContent = "Lv." + (Number.isSafeInteger(row.level) ? row.level : "—");
+  const wave = document.createElement("div"); wave.className = "leaderboard-wave";
+  wave.innerHTML = icon("trophy");
+  wave.append(document.createTextNode(" " + (Number.isSafeInteger(row.bestWave) ? row.bestWave : "—")));
+  item.append(rank, name, level, wave);
+  return item;
 }
 
 function renderLeaderboard() {
@@ -80,34 +105,16 @@ function renderLeaderboard() {
   if (cachedRows.length === 0) {
     listEl.innerHTML = `<div class="leaderboard-empty">ยังไม่มีผู้เล่นในกระดานผู้นำ</div>`;
   } else {
-    // ไฮไลต์แถวของตัวเองด้วยชื่อ+bestWave ตรงกัน (server ไม่ได้แนบ playerId มาต่อแถว แต่ในลิสต์นี้ name
-    // ไม่ซ้ำกันอยู่แล้วเพราะ register กันชื่อซ้ำ — ใช้ name เทียบพอ)
-    listEl.innerHTML = cachedRows.map((row) => {
-      const isMe = row.name === playerData.name;
-      return `
-        <div class="leaderboard-row${isMe ? " leaderboard-row--me" : ""}">
-          <div class="leaderboard-rank">${medalIcon(row.rank)}</div>
-          <div class="leaderboard-name">${row.name}</div>
-          <div class="leaderboard-level">Lv.${row.level}</div>
-          <div class="leaderboard-wave">${icon("trophy")} ${row.bestWave}</div>
-        </div>
-      `;
-    }).join("");
+    const playerId = currentOnlinePlayer()?.id ?? playerData.playerId;
+    listEl.replaceChildren(...cachedRows.map(row => leaderboardRow(row, samePlayer(row.playerId, playerId))));
   }
 
   // ถ้าติด top 50 อยู่แล้วในลิสต์ด้านบน ไม่ต้องโชว์แถวแยกซ้ำอีก — โชว์แยกเฉพาะตอนไม่ติด top 50 เท่านั้น
-  const alreadyShown = cachedMe && cachedRows.some((row) => row.rank === cachedMe.rank && row.name === cachedMe.name);
+  const alreadyShown = cachedMe && cachedRows.some(row => samePlayer(row.playerId, cachedMe.playerId));
   if (cachedMe && !alreadyShown) {
     meEl.style.display = "block";
-    meEl.innerHTML = `
-      <div class="leaderboard-me-label">อันดับของคุณ</div>
-      <div class="leaderboard-row leaderboard-row--me">
-        <div class="leaderboard-rank">#${cachedMe.rank}</div>
-        <div class="leaderboard-name">${cachedMe.name}</div>
-        <div class="leaderboard-level">Lv.${cachedMe.level}</div>
-        <div class="leaderboard-wave">${icon("trophy")} ${cachedMe.bestWave}</div>
-      </div>
-    `;
+    const label = document.createElement("div"); label.className = "leaderboard-me-label"; label.textContent = "อันดับของคุณ";
+    meEl.replaceChildren(label, leaderboardRow(cachedMe, true));
   } else {
     meEl.style.display = "none";
   }

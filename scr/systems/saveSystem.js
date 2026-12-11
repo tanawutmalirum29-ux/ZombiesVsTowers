@@ -1,4 +1,5 @@
 import { committedMirror } from "./api.js";
+import { isOnlineMode } from "../services/onlineTransport.js";
 import { restoreCondition, captureConditions } from "./savedTeams.js";
 import { BALANCE_VERSION } from "./balanceSave.js";
 import { state } from "../core/state.js";
@@ -86,10 +87,11 @@ export function applyFullGameData(data, onApplied) {
   onApplied?.();
 }
 export function saveGame() {
-  if (state.challengeSession) return;
+  if (isOnlineMode() || state.challengeSession) return;
   localStorage.setItem("tvz_fullsave", JSON.stringify(committedMirror() ?? getFullGameData()));
 }
 export function loadGame(onApplied) {
+  if (isOnlineMode()) return;
   const raw = localStorage.getItem("tvz_fullsave");
   if (raw) applyFullGameData(JSON.parse(raw), onApplied);
 }

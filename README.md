@@ -2,6 +2,14 @@
 
 เกมป้องกันฐานสำหรับเบราว์เซอร์ เล่นด้วยเมาส์ สัมผัส หรือคีย์บอร์ด ใช้ภาษาไทยและเก็บความคืบหน้าในเบราว์เซอร์ของผู้เล่น
 
+## สถานะ Online Foundation
+
+เพิ่มระบบบัญชี Google, Session, ธุรกรรม D1, หน้า Admin, Analytics แบบเป็นชุด และ Ads Service ไว้หลัง Feature Gates แล้ว **Production ยังตั้ง ONLINE/ADS เป็น OFF** ผู้เล่นเดิมใช้เซฟในเครื่องได้ตามเดิม ไม่มีการอัปโหลดเซฟเก่าหรือรีเซ็ตบัญชีอัตโนมัติ
+
+ยังไม่พร้อมเปิดเกมออนไลน์เต็มรูปแบบ: ตัวตรวจผลต่อสู้ยังไม่ผ่านเกณฑ์ความเหมือนกับ browser และ CPU ของ Workers Free จึงปิดการเล่นเวฟ/Challenge ออนไลน์ อันดับแข่งขัน และการชำระเงินจริงไว้ บัญชีบน staging ใช้ทดสอบการเข้าสู่ระบบและธุรกรรมในฐานก่อน อ่าน [สถาปัตยกรรม](SERVER_ARCHITECTURE.md), [คู่มือตั้งค่า](OWNER_SETUP_TH.md), [คู่มือดูแล/กู้คืน](OWNER_OPERATIONS_TH.md), [ผลตรวจ battle](docs/BATTLE_VERIFICATION_TH.md)
+
+กติกาเศรษฐกิจปัจจุบันยังใช้การสร้างป้อมจากพิมพ์เขียว ไม่เปิดกาชารุ่นเก่ากลับมา ดู [การเทียบกติกาเดิม](docs/ECONOMY_SHARED_RULES_TH.md)
+
 ![ฐานป่าสนใน Zombies vs Towers](assets/art/outpost.webp)
 
 ## วิธีเล่น
@@ -56,14 +64,25 @@ Playwright ทดสอบ build จริงบน Chromium ทั้งจอ�
 
 ## Cloudflare Workers (Static Assets)
 
-สำหรับโปรเจกต์ Workers ที่เชื่อม GitHub ใน Cloudflare Dashboard ให้ใช้ Root directory `/`, Build command `npm run build` และ Deploy command `npx wrangler deploy` โดยใช้ `wrangler.jsonc` ที่กำหนด `assets.directory` เป็น `./dist` และหน้า 404 ของเกม ไม่ต้องใช้ Worker script หรือฐานข้อมูล Worker ที่ให้บริการเกมคือ `zombiesvstowers` บน [โดเมนเกม](https://zombiesvstowers.tanawutmalirum29.workers.dev/)
+สำหรับโปรเจกต์ Workers ที่เชื่อม GitHub ใน Cloudflare Dashboard ให้ใช้ Root directory `/`, Build command `npm run build` และ Deploy command `npx wrangler deploy --env=""` โดยใช้ `wrangler.jsonc` ฐาน Production ที่ยังปิดออนไลน์ Worker script ประมวลผลเฉพาะ `/api/*` และ `/admin` ส่วน `dist` ให้บริการ Static Assets โดยตรง Worker ที่ให้บริการเกมคือ `zombiesvstowers` บน [โดเมนเกม](https://zombiesvstowers.tanawutmalirum29.workers.dev/) ค่าเริ่มต้นไม่มี D1 binding ของ Production และไม่สร้างฐานข้อมูลหรือบริการเสียเงินระหว่าง deploy
+
+ตั้งค่าบัญชีใน environment `staging` แยกจาก Production ก่อน สร้าง D1 ผ่าน Dashboard แล้วใช้ `npm run configure:online` เตรียม `wrangler.online.json` ตาม [OWNER_SETUP_TH.md](OWNER_SETUP_TH.md) Secret ตั้งผ่าน Cloudflare เท่านั้น ไม่ใส่ใน source/PR/Issue/chat
+
+ทดสอบ Worker/D1 ภายในเครื่องโดยไม่แตะ Production:
+
+```sh
+npm run db:migrate:local
+npm run dev:online
+```
+
+development ปิดการเข้าสู่ระบบจริงเป็นค่าเริ่มต้น Automated integration tests ใช้ D1 ชั่วคราวและ Google test signatures ไม่เรียกผู้ให้บริการจริงหรือใช้ Token ส่วนตัว
 
 ทดสอบการตั้งค่าโดยไม่อัปโหลด:
 
 ```sh
 npm ci
 npm run build
-npx wrangler deploy --dry-run
+npx wrangler deploy --dry-run --env=""
 ```
 
 ## Cloudflare Pages (ช่องทางเดิม)

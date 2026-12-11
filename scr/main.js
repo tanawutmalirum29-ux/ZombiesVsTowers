@@ -28,8 +28,14 @@ import { closeTowerPopup } from "./ui/towerPopupUI.js";
 import { initWaveController, spawnWave, startAutoPlay, cancelAutoPlay, cancelWaveSpawns, failWave, retryWaveResult, refreshPlanningPreview } from "./systems/waveController.js";
 import { initDialogs } from "./ui/dialogs.js";
 import { showToast } from "./ui/toast.js";
+import { initializeAccount, attachAccountControl } from "./ui/accountUI.js";
+import { isOnlineMode } from "./services/onlineTransport.js";
+import { clientAnalytics, startClientAnalytics } from "./services/clientAnalytics.js";
+import { mountAdPlacement } from "./services/adRuntime.js";
 
 export async function init({ signal } = {}) {
+  signal?.throwIfAborted();
+  await initializeAccount({ signal });
   signal?.throwIfAborted();
   // Resolve required metadata before reading or changing the player's saved state.
   await loadZombieAttackManifest({ signal });
@@ -42,7 +48,7 @@ export async function init({ signal } = {}) {
   ensurePlayerDataShape();
   let data = await api.getState({ restartWave: true });
   signal?.throwIfAborted();
-  if (data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
+  if (!isOnlineMode() && data.playerData.name === "Player" && playerData.name && playerData.name !== "Player") {
     data = await api.renamePlayer(playerData.name);
     signal?.throwIfAborted();
   }
@@ -56,15 +62,21 @@ export async function init({ signal } = {}) {
   initSoundSystem();
   syncVolumes();
   createProfilePage();
+  attachAccountControl();
   createSettingsPage();
   initHud();
   initWavePreviewUI();
   initInputHandler(canvas);
   initControls();
+  if (isOnlineMode()) document.querySelector(".save-state").textContent = "เชื่อมบัญชีออนไลน์ · ช่วงทดสอบ";
+  startClientAnalytics();
   initWaveController(() => switchView(false));
   initDialogs(() => {
     updateUI();
     refreshProfileUI();
+  });
+  window.addEventListener("tvz:online-state", event => {
+    if (isOnlineMode()) { applyFullGameData(event.detail); refreshProfileUI(); }
   });
   document.addEventListener("visibilitychange", () => {
     state.lastTime = performance.now();
@@ -164,6 +176,10 @@ async function switchView(battle, mission = null) {
   }
   if (!battle) document.getElementById("fieldLoot").replaceChildren();
   state.inBattle = battle;
+  if (!battle) {
+    clientAnalytics.record("base_opened");
+    mountAdPlacement(document.querySelector(".base-footer"), "return_to_base");
+  }
   if (battle && state.planning) refreshPlanningPreview();
   state.lastTime = performance.now();
   document.body.dataset.mode = state.challengeSession ? "challenge" : "campaign";
@@ -244,6 +260,7 @@ function requestFieldExit({ stay = false } = {}) {
   };
 }
 
+let tutorialViewed = false;
 function initControls() {
   const actions = {
     base: () => {
@@ -254,7 +271,11 @@ function initControls() {
     },
     battle: () => switchView(true),
     challenge: () => openChallengePage(enterChallenge),
-    guide: () => { document.getElementById("helpOverlay").style.display = "flex"; },
+    guide: () => {
+      document.getElementById("helpOverlay").style.display = "flex";
+      tutorialViewed = true;
+      clientAnalytics.record("tutorial_started");
+    },
     profile: openProfilePage,
     settings: openSettings,
     teams: openSavedTeams,
@@ -302,6 +323,10 @@ function initControls() {
       }
       saveGame();
       if (state.towers.length > towerCount) playSFX("place");
+      if (tutorialViewed && state.towers.length >= 3) {
+        clientAnalytics.record("tutorial_completed");
+        tutorialViewed = false;
+      }
     } catch (error) {
       showToast(error.message);
     } finally {

@@ -260,12 +260,20 @@ export function refreshProfileUI() {
 
 async function saveProfileName() {
   const name = document.getElementById("playerNameInput").value.trim();
-  if (name.length > 0) {
-    applyFullGameData(await api.renamePlayer(name));
-    savePlayerData();
-    refreshProfileUI();
+  const button = document.getElementById("saveProfileBtn");
+  button.disabled = true;
+  try {
+    if (name.length > 0) {
+      applyFullGameData(await api.renamePlayer(name));
+      savePlayerData();
+      refreshProfileUI();
+    }
+    closeEditNamePopup();
+  } catch (error) {
+    showToast(error.message || "บันทึกชื่อไม่สำเร็จ กรุณาลองอีกครั้ง");
+  } finally {
+    button.disabled = false;
   }
-  closeEditNamePopup();
 }
 
 

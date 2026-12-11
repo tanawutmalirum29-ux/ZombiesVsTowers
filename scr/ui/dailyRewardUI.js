@@ -16,11 +16,13 @@ import { applyFullGameData, saveGame } from "../systems/saveSystem.js";
 import { playerData } from "../systems/playerData.js";
 import { DAILY_LOGIN_REWARDS, getCycleDay } from "../data/dailyRewards.js";
 import { showToast } from "./toast.js";
+import { mountAdPlacement } from "../services/adRuntime.js";
+import { online, isOnlineMode } from "../services/onlineTransport.js";
 
 let claiming = false;
 
 function todayUtcStr() {
-  return new Date().toISOString().slice(0, 10);
+  return new Date(isOnlineMode() ? online.serverNow() : Date.now()).toISOString().slice(0, 10);
 }
 
 // คำนวณ "diff เป็นวัน" แบบเดียวกับ backend/routes/daily.js (Date.UTC ล้วนๆ ไม่พึ่ง timezone เครื่อง) —
@@ -106,6 +108,8 @@ function renderDailyRewardPanel() {
 
   claimBtn.disabled = alreadyClaimedToday || claiming;
   claimBtn.innerHTML = alreadyClaimedToday ? icon("check") + " รับแล้ววันนี้" : claiming ? "กำลังรับ..." : "รับรางวัล";
+  if (alreadyClaimedToday) mountAdPlacement(claimBtn.parentElement, "daily_reward_bonus");
+  else claimBtn.parentElement.querySelector('[data-ad-placement="daily_reward_bonus"]')?.remove();
 }
 
 export function openDailyRewardPage() {
