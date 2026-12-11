@@ -874,7 +874,7 @@ test("audio returns on first tap after a cached page departure without a reload"
   await expect(page.locator("#settingsPage")).toBeHidden();
 });
 
-test("the daily gift stays on the hero, nudges once and clears its count after claiming", async ({ page }) => {
+test("the daily gift stays on the hero, repeatedly nudges and rests, and stops after claiming", async ({ page }) => {
   test.slow();
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
@@ -884,13 +884,27 @@ test("the daily gift stays on the hero, nudges once and clears its count after c
   await expect(count).toHaveText("1");
   await expect(count).toBeVisible();
   await expect(gift).toHaveAccessibleName("รับเสบียงรายวัน · มี 1 รางวัล");
-  await expect(gift).not.toHaveAttribute("data-attention", "");
-  await page.evaluate(async () => {
+  const icon = gift.locator(".hero-gift-icon");
+  await expect(icon).toHaveCSS("animation-name", "dailyGiftNudge");
+  await expect(icon).toHaveCSS("animation-iteration-count", "infinite");
+  await expect(icon).toHaveCSS("animation-duration", "4s");
+  const motion = await icon.evaluate(async el => {
+    const animation = el.getAnimations()[0];
+    animation.pause();
+    await animation.ready;
+    // Sample two cycles, including the entire quiet part of each cycle.
+    // Seeking the real CSS animation keeps the test independent of CI speed.
+    const samples = [126, 700, 2000, 3990, 4126, 4700].map(ms => {
+      animation.currentTime = ms;
+      const matrix = new DOMMatrixReadOnly(getComputedStyle(el).transform);
+      return Math.abs(matrix.b) > 0.01;
+    });
+    animation.play();
     const { updateUI } = await import("/scr/ui/hud.js");
     for (let i = 0; i < 10; i++) updateUI();
+    return { samples, sameAnimation: el.getAnimations()[0] === animation };
   });
-  await expect(gift).not.toHaveAttribute("data-attention", "");
-  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name", "none");
+  expect(motion).toEqual({samples:[true,false,false,false,true,false], sameAnimation:true});
   for (const [width,height] of [[1180,682],[834,1050],[390,844],[320,568],[844,390]]) {
     await page.setViewportSize({ width,height });
     await expect(gift).toBeInViewport({ratio:1});
@@ -916,17 +930,18 @@ test("the daily gift stays on the hero, nudges once and clears its count after c
   await dialog.locator("#dailyRewardCloseBtn").click();
   await expect(count).toBeHidden();
   await expect(gift).toBeVisible();
-  await expect(gift).not.toHaveAttribute("data-attention", "");
+  await expect(icon).toHaveCSS("animation-name", "none");
   await expect(gift).toHaveAccessibleName("ดูเสบียงรายวัน · รับแล้ววันนี้");
   await page.reload();
   await expect(page.locator("#deployBtn")).toBeEnabled();
   await expect(count).toBeHidden();
+  await expect(icon).toHaveCSS("animation-name", "none");
   await gift.click();
   await expect(dialog.locator("#dailyRewardClaimBtn")).toBeDisabled();
   await expect(dialog.locator("#dailyRewardClaimBtn")).toContainText("รับแล้ววันนี้");
 });
 
-test("daily gift handles a new day without repeated animation and respects reduced motion", async ({page}) => {
+test("daily gift handles a new day and respects reduced motion", async ({page}) => {
   await page.emulateMedia({reducedMotion:"reduce"});
   await page.goto("/");
   await expect(page.locator("#deployBtn")).toBeEnabled();
@@ -946,6 +961,9 @@ test("daily gift handles a new day without repeated animation and respects reduc
     window.dispatchEvent(new Event("focus"));
   });
   await expect(gift.locator("#giftCount")).toBeVisible();
-  await expect(gift).not.toHaveAttribute("data-attention","");
   await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name","none");
+  // Changing the accessibility preference should not require a HUD refresh.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-iteration-count","infinite");
+  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name","dailyGiftNudge");
 });

@@ -101,15 +101,17 @@ h1, h2, h3, p, dl, dd { margin: 0; }
   border: 2px solid #182019; border-radius: 50%; background: #b9422e; color: #fff;
   font: 700 11px/1 var(--font-mono); pointer-events: none;
 }
-.hero-gift[data-attention] .hero-gift-icon { animation: dailyGiftNudge 700ms ease-in-out 1; }
+/* A short 0.7s nudge followed by 3.3s of rest, only while a reward is claimable.
+   The button and its badge stay fixed; the same count also controls eligibility. */
+.hero-gift[data-count="1"] .hero-gift-icon { animation: dailyGiftNudge 4s ease-in-out infinite; }
 @keyframes dailyGiftNudge {
-  0%, 100% { transform: rotate(0); }
-  18%, 54% { transform: rotate(-9deg); }
-  36%, 72% { transform: rotate(9deg); }
-  86% { transform: rotate(-3deg); }
+  0%, 17.5%, 100% { transform: rotate(0); }
+  3.15%, 9.45% { transform: rotate(-9deg); }
+  6.3%, 12.6% { transform: rotate(9deg); }
+  15.05% { transform: rotate(-3deg); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-gift[data-attention] .hero-gift-icon { animation: none; }
+  .hero-gift[data-count="1"] .hero-gift-icon { animation: none; }
 }
 
 .hero-copy { padding: clamp(10px, 5cqh, 40px) clamp(16px, 4cqw, 54px); }
