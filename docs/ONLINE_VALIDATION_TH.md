@@ -18,7 +18,7 @@
 node --test tests/online-server.test.js
 ```
 
-ผลล่าสุด **39/39 tests ผ่าน** ประกอบด้วย 38 สถานการณ์และ parent test ใช้เวลาประมาณ 11.62 วินาทีบนเครื่องทดสอบ ผลเป็นการทดสอบจาก source ณ เวลารัน CI ควรรันซ้ำกับ commit ที่จะ deploy
+ผลล่าสุด **39/39 tests ผ่าน** ประกอบด้วย 38 สถานการณ์และ parent test ใช้เวลาประมาณ 11.62 วินาทีบนเครื่องทดสอบ รันหลังเพิ่ม strict argument schemas และหยุดแก้ backend ก่อนชุด load สุดท้าย ชุด load เก็บ `sourceSha256` ของ backend, migration และ harness เพื่อระบุ source ที่ใช้วัด CI ยังต้องรันซ้ำกับ commit ที่จะ deploy
 
 | เรื่องที่ตรวจ | หลักฐานที่ทดสอบ |
 |---|---|
@@ -59,12 +59,28 @@ node devtools/online-load.mjs docs/validation/online-load.json
 
 <!-- LOAD_RESULTS -->
 
+ผลครบทั้งห้าขนาด: **11,620 คำขอหลัก, 0 errors** เก็บผลวันที่ 11 ธันวาคม 2026 เวลา 18:05 น. ประเทศไทย ด้วย Node `v24.24.0` ตรวจ SHA256 หลังจบรันแล้วตรงกับ source ที่จับไว้ก่อนเริ่มทุกไฟล์ในรายงาน
+
+| บัญชีจำลอง | คำขอ | Handler wall P50 / P95 / P99 (ms) | Rows read/บัญชี | Rows written/บัญชี | DB หลังจบ (MiB) | Errors |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10 | 70 | 540.72 / 784.26 / 784.98 | 87.700 | 42 | 0.273 | 0 |
+| 50 | 350 | 529.47 / 631.88 / 781.36 | 87.940 | 42 | 0.469 | 0 |
+| 100 | 700 | 430.41 / 744.61 / 823.90 | 87.940 | 42 | 0.770 | 0 |
+| 500 | 3,500 | 421.17 / 636.79 / 737.55 | 87.964 | 42 | 2.730 | 0 |
+| 1,000 | 7,000 | 398.03 / 567.89 / 646.92 | 87.982 | 42 | 5.207 | 0 |
+
+ทุกบัญชีผ่านการตรวจ revision 4, daily streak 1, มีป้อมที่วางหนึ่งป้อมเลเวล 2 และ receipt 4 รายการ ฐาน 1,000 บัญชีมีขนาด 5,459,968 bytes รวม schema, state, ประวัติ 4 รายการต่อคนและ index; state JSON หลังลำดับนี้มีขนาด 1,902 bytes ทุกบัญชี ขนาดดังกล่าวเป็นบัญชีเริ่มต้นหลังคำสั่งสั้น ๆ ไม่ใช่ขนาดหลังเล่นหลายเดือน
+
+Serial calibration แยกหลัง warm-up จำนวน 70 ช่วงคำขอ ได้ **Node process CPU P50/P95/P99 = 26.090 / 65.018 / 177.034 ms** เป็น CPU ของ process ที่รวม handler, harness และ Miniflare bridge โดยไม่รวม workerd/D1 process และ **ไม่ใช่ Workers CPU** ในชุดพร้อมกัน mean Node CPU/request อยู่ที่ 13.926–31.953 ms ซึ่งไม่ใช้รับรอง CPU ต่อ request บน Cloudflare เช่นกัน
+
+<!-- /LOAD_RESULTS -->
+
 หลักฐานดิบอยู่ใน [online-load.json](validation/online-load.json) มี percentile, ขนาด state/ฐานข้อมูล, จำนวนแถว, error count, integrity assertions และคำจำกัดความของการวัด
 
 ### อ่านค่า CPU และ latency อย่างไร
 
 - Latency เป็น wall time ของ handler Node ที่รอการเรียก workerd/D1 local รวม bridge และการจัดคิว ไม่ใช่ network latency ของผู้เล่นที่ Cloudflare edge
-- ในการรันพร้อมกัน CPU ของ Node ถูกวัดรวมทั้ง process จึงรายงาน total และ mean/request เท่านั้น การเอา `process.cpuUsage()` ของช่วงที่หลายคำขอซ้อนกันมาเรียงเป็น CPU percentile ต่อ request จะนับซ้ำและไม่ถูกต้อง
+- ในการรันพร้อมกัน CPU ของ Node ถูกวัดรวมทั้ง process ซึ่งรวม handler, ตัวสร้าง/อ่าน Request/Response ใน harness และ bridge ของ Miniflare จึงรายงาน total และ mean/request เท่านั้น การเอา `process.cpuUsage()` ของช่วงที่หลายคำขอซ้อนกันมาเรียงเป็น CPU percentile ต่อ request จะนับซ้ำและไม่ถูกต้อง
 - มี calibration แยกที่ concurrency 1 หลัง warm-up เพื่อแสดง Node CPU P50/P95/P99 ของช่วงคำขอ 70 ครั้ง CPU ของ workerd/D1 process แยกยังไม่รวม และค่านี้ก็ไม่ใช่ CPU ของ Workers
 - `cloudflareCpuMs.p50/p95/p99` และ `productionCapacity.supportedPlayers` ในรายงานเป็น `null` โดยเจตนา ต้องวัดบน Staging จริงก่อนระบุค่า
 - เครื่องทดสอบเป็น workspace พัฒนาที่มีงานอื่นร่วมใช้เครื่อง ไม่ใช่ benchmark host ที่แยกทรัพยากร ผล wall time ใช้ตรวจ regression และทำความเข้าใจต้นทุน local ได้ แต่ไม่ควรนำไปเป็น SLA
@@ -73,7 +89,7 @@ node devtools/online-load.mjs docs/validation/online-load.json
 
 เอกสาร [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) ระบุ Free 100,000 requests/วัน และ 10 ms CPU/HTTP request; [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/) ระบุ Free 5,000,000 rows read/วัน และ 100,000 rows written/วัน โควตารายวันใช้เวลา UTC ต้องตรวจข้อกำหนดปัจจุบันอีกครั้งก่อนเปิดบริการ
 
-คอลัมน์ `quotaArithmeticOnly` ใน JSON หารโควตาด้วยต้นทุนของการเข้าบัญชีช่วงสั้น 7 คำขอนี้เท่านั้น พร้อมคำนวณจุดใช้ 60% ของงบ ตัวเลขนี้ไม่ใช่ DAU ของเกมเต็มรูปแบบ และไม่ใช่คำรับรองให้เปิดรับผู้เล่นตามจำนวนนั้น ก่อนตั้ง beta cap ต้องรวม login, สมัครใหม่, cleanup, ประวัติ, admin, analytics, retries, traffic ไม่พึงประสงค์ และ trusted combat checkpoint ที่ยังไม่มี
+คอลัมน์ `quotaArithmeticOnly` ใน JSON หารโควตาด้วยต้นทุนของการเข้าบัญชีช่วงสั้น 7 คำขอนี้เท่านั้น พร้อมคำนวณจุดใช้ 60% ของงบ จากค่ามากสุดที่วัดได้ 87.982 rows read และ 42 rows written ต่อการเข้าหนึ่งครั้ง ได้เพดานจาก requests 14,285 ครั้ง/วัน, reads 56,829 ครั้ง/วัน และ writes 2,380 ครั้ง/วัน; จุด 60% ของข้อจำกัดที่ต่ำสุดคือ 1,428 ครั้ง/วัน นี่เป็นเพียงการหารโควตาของสถานการณ์นี้ ตัวเลขนี้ไม่ใช่ DAU ของเกมเต็มรูปแบบ และไม่ใช่คำรับรองให้เปิดรับผู้เล่นตามจำนวนนั้น ก่อนตั้ง beta cap ต้องรวม login, สมัครใหม่, cleanup, ประวัติ, admin, analytics, retries, traffic ไม่พึงประสงค์ และ trusted combat checkpoint ที่ยังไม่มี
 
 Storage ต้องเผื่อประวัติและ index ตลอดอายุการเก็บ ปัจจุบัน receipt เก็บไม่เกิน 512 รายการต่อบัญชีและมี cleanup ตามอายุ 30 วัน หลังพ้นหน้าต่างเก็บนี้การเรียก revision เก่ายังคงถูกปฏิเสธ แต่ไม่รับรองว่าจะคืน receipt เดิมได้ เครื่องมือตั้งค่าเพิ่ม cron ทุก 15 นาที การลบทีละจำนวนจำกัดช่วยคุมต้นทุนต่อ cron แต่ไม่รับรองว่าลบได้ทันข้อมูลที่เข้าต่อวัน ต้องวัด backlog และลดการรับข้อมูลเมื่อแตะ reserve แทนการขยายแพ็กเกจหรือปล่อยให้รายการหาย
 

@@ -10,6 +10,8 @@
 
 กติกาเศรษฐกิจปัจจุบันยังใช้การสร้างป้อมจากพิมพ์เขียว ไม่เปิดกาชารุ่นเก่ากลับมา ดู [การเทียบกติกาเดิม](docs/ECONOMY_SHARED_RULES_TH.md)
 
+อ่าน [รายงานส่งมอบและข้อจำกัด 12 ข้อ](docs/ONLINE_RELEASE_STATUS_TH.md) และ [ผลทดสอบ API/โหลดในเครื่อง](docs/ONLINE_VALIDATION_TH.md) ก่อนเปิด staging; ตัวเลขบัญชีจำลองไม่ใช่จำนวนผู้เล่น Production ที่รับรองแล้ว
+
 ![ฐานป่าสนใน Zombies vs Towers](assets/art/outpost.webp)
 
 ## วิธีเล่น
