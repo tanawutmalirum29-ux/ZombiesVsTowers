@@ -16,14 +16,17 @@ let ui;
 let coverMap;
 export function initHud() {
   const ids = ["baseHero","mapLocation","money","diamond","bestWave","statZombiesKilled","statTowersPlaced","giftLabel","deployLabel",
-    "fieldMoney","fieldDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
+    "fieldMoney","fieldDiamonds","inspectMoney","inspectDiamonds","fieldStatus","fieldBossChest","wave","time","timeLabel","waveClock","waveThreat","zombieLeft","mode",
     "battleView","battleSpeedBtn","startWaveBtn","autoPlayBtn","autoPlayCountdown","wavePreviewPanel","practiceWaveBtn","starterSquadBtn","retreatWaveBtn","retryResultBtn","battleAdvisorText",
     "fieldSlotKeys","targetQuickCard","targetQuickName","targetQuickTraits","targetQuickMeta","targetQuickHp"];
   ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
   ui.operationImages = document.querySelectorAll("#baseView [data-operation-art]");
 }
 export function setFieldWalletMode(challenge) {
-  for (const [amount, type] of [[ui.fieldMoney, "money"], [ui.fieldDiamonds, "diamond"]]) {
+  for (const [amount, type] of [
+    [ui.fieldMoney, "money"], [ui.fieldDiamonds, "diamond"],
+    [ui.inspectMoney, "money"], [ui.inspectDiamonds, "diamond"],
+  ]) {
     const { className, iconName, unit } = getCurrency(type, challenge);
     const badge = amount.parentElement;
     badge.className = className;
@@ -41,6 +44,15 @@ function writeWallet(element, value) {
   // The narrow field header can truncate large balances visually. Keep the full
   // number in its text and tooltip without allowing it to enlarge the toolbar.
   if (element.title !== value) element.title = value;
+}
+// All in-field balances share the same state and currency formatting. Keep
+// the full values in the inspector rather than showing an abbreviated balance.
+export function refreshFieldWallets() {
+  if (!ui) return;
+  const money = state.money.toLocaleString("en-US");
+  const diamonds = state.diamonds.toLocaleString("en-US");
+  for (const amount of [ui.fieldMoney, ui.inspectMoney]) writeWallet(amount, money);
+  for (const amount of [ui.fieldDiamonds, ui.inspectDiamonds]) writeWallet(amount, diamonds);
 }
 export function updateZombieUI() {
   if (!ui) return;
@@ -80,8 +92,7 @@ export function updateUI() {
   ui.battleSpeedBtn.title = speedLabel;
   ui.battleSpeedBtn.setAttribute("aria-label", speedLabel);
   if (!state.inBattle) return;
-  writeWallet(ui.fieldMoney, ui.money.textContent);
-  writeWallet(ui.fieldDiamonds, ui.diamond.textContent);
+  refreshFieldWallets();
   write(ui.wave, String(state.wave).padStart(2, "0"));
   const session = state.challengeSession;
   syncBossChest(ui.fieldBossChest, session ? 0 : playerData.modules.offers.length);

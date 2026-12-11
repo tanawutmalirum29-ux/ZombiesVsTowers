@@ -108,6 +108,44 @@ test("a full wave-95 board stays bounded when buttons, balances and orientation 
   } });
   await expect(page.locator("#inspectTitle")).toContainText("Lv.7");
   await expect(page.locator("#popupCloseBtn")).toBeInViewport({ ratio: 0.99 });
+  const money = page.locator("#inspectMoney"), diamonds = page.locator("#inspectDiamonds");
+  await expect(money).toHaveText("9,007,199,254,740,991");
+  await expect(diamonds).toHaveText("9,007,199,254,740,991");
+  await expect(page.locator(".inspect-wallet .i-coin, .inspect-wallet .i-gem")).toHaveCount(2);
+  for (const [width, height] of [[1180,682], [820,1024], [390,844], [320,568], [280,320], [844,390]]) {
+    await page.setViewportSize({ width, height });
+    await expect(page.locator("#popupCloseBtn")).toBeInViewport({ ratio: .99 });
+    await expect(page.locator(".inspect-wallet")).toBeInViewport({ ratio: .99 });
+    const geometry = await page.locator(".tower-inspect-panel .tower-panel-head").evaluate(head => {
+      const rect = el => el.getBoundingClientRect();
+      const container = rect(head), wallet = rect(head.querySelector(".inspect-wallet"));
+      const close = rect(head.querySelector("#popupCloseBtn"));
+      const title = rect(head.querySelector("#inspectTitle"));
+      const sprite = rect(head.querySelector("#inspectSprite"));
+      const overlaps = (a, b) => a.left < b.right - 1 && a.right > b.left + 1 &&
+        a.top < b.bottom - 1 && a.bottom > b.top + 1;
+      return {
+        fits: [wallet, title, sprite, close].every(box => box.left >= container.left - 1 &&
+          box.right <= container.right + 1 && box.top >= container.top - 1 && box.bottom <= container.bottom + 1),
+        overlaps: [close, title, sprite].some(box => overlaps(wallet, box)),
+        overflow: Array.from(head.querySelectorAll(".inspect-wallet b")).some(el => el.scrollWidth > el.clientWidth + 1),
+      };
+    });
+    expect(geometry).toEqual({ fits: true, overlaps: false, overflow: false });
+    await expectPageFits(page, { width, height });
+  }
+  // Changes from the shared live HUD must reach the already-open inspector.
+  await page.evaluate(async () => {
+    const { state } = await import("/scr/core/state.js");
+    const { updateUI } = await import("/scr/ui/hud.js");
+    state.money = 123456;
+    state.diamonds = 789;
+    updateUI();
+  });
+  await expect(money).toHaveText("123,456");
+  await expect(diamonds).toHaveText("789");
+  await page.locator("#popupCloseBtn").click();
+  await expect(page.locator("#towerInspectPopup")).toBeHidden();
 });
 
 test("blueprint artwork and details stay readable across rotations", async ({page}) => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { before, beforeEach, describe, test } from "node:test";
-import { BOSS_ROAR, ROAR_END } from "../scr/data/zombieCombat.js";
+import { BOSS_ROAR, ROAR_END, zombieAttackProfile } from "../scr/data/zombieCombat.js";
 import { ENEMY_BASE } from "../scr/data/waveConfig.js";
 import { state } from "../scr/core/state.js";
 import { Zombie, setZombieMapConfig } from "../scr/entities/Zombie.js";
@@ -74,6 +74,33 @@ describe("manifest-driven zombie attacks", () => {
     state.effects.particles = [];
     state.effects.rings = [];
     playerData.zombieSkin.equipped = {};
+  });
+
+  test("ground and air lightning share range 185 without changing other attack profiles", () => {
+    assert.deepEqual(zombieAttackProfile("melee"), { range: 40, cooldown: .5 });
+    assert.deepEqual(zombieAttackProfile("ranged"), { range: 160, cooldown: 1.5 });
+    assert.deepEqual(zombieAttackProfile("lightning"), { range: 185, cooldown: 2.1 });
+    for (const type of ["ground_lightning", "air_lightning"]) {
+      const base = ENEMY_BASE[type];
+      for (const distance of [185, 200]) {
+        const zombie = new Zombie(base.type, 150, base.baseSpeed, DAMAGE, 1,
+          false, base.attackMode, base.armorBase, null, 0, type);
+        zombie.x = 100;
+        zombie.y = 300;
+        const target = { x: 100 + distance, y: 300, hp: HEALTH, maxHp: HEALTH,
+          dead: false, destroying: false };
+        state.towers = [target];
+        assert.equal(zombie.attackRange, 185, type);
+        assert.equal(zombie.stopRange, 185, type);
+        assert.equal(zombie.attackCooldown, 2.1, type);
+        zombie.update(.001);
+        if (distance === 185) assert.ok(zombie.attackAnimation, type + " attacks at 185");
+        else {
+          assert.equal(zombie.attackAnimation, null, type + " approaches from outside its range");
+          assert.ok(zombie.x > 100);
+        }
+      }
+    }
   });
 
   test("the asset package covers the live roster and fits every original cooldown", () => {

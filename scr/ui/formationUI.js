@@ -25,6 +25,7 @@ export function openFormationPicker(tower, swap, onMove) {
       ${selectable ? "" : "disabled"} ${source ? 'aria-current="location"' : ""}>
       <span class="formation-number">${slotNumber(slot.index)}</span>
       ${other ? '<canvas width="56" height="56" aria-hidden="true"></canvas>' : icon("plus")}
+      ${source ? '<span class="formation-source-label" aria-hidden="true">ป้อมนี้</span>' : ""}
     </button>`;
   };
   body.innerHTML = `<p class="choice-context">${icon("turret")} ${towerName(tower.type)} · ช่อง ${slotNumber(from)}</p>

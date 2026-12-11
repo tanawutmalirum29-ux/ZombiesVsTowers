@@ -188,6 +188,10 @@ test("One Tower allows one owned tower, including a deployed Evo, and reload sta
   await expect(page.locator("#inspectTitle")).toContainText("Lv.1 /");
   await expect(page.locator("#popupUpgradeBtn")).toBeDisabled();
   await expect(page.locator(".field-wallet .i-challenge-gem")).toBeVisible();
+  await expect(page.locator(".inspect-wallet .i-challenge-coin")).toBeVisible();
+  await expect(page.locator(".inspect-wallet .i-challenge-gem")).toBeVisible();
+  await expect(page.locator("#inspectMoney")).toHaveText(await page.locator("#fieldMoney").textContent());
+  await expect(page.locator("#inspectDiamonds")).toHaveText(await page.locator("#fieldDiamonds").textContent());
   await expect(page.locator(".upgrade-price, #popupUpgradeBtn, #popupShortfall").locator(".i-challenge-coin")).toHaveCount(3);
   await expect(page.locator("#popupShortfall")).toContainText("1,525 เหรียญท้าทาย");
   await page.reload();
@@ -208,6 +212,7 @@ test("challenge levels continue past ten, bank rewards and resume the checkpoint
   await expect(page.locator(".upgrade-price .i-challenge-coin")).toBeVisible();
   await expect(page.locator("#popupUpgradeBtn")).toContainText("10 เหรียญท้าทาย");
   await page.locator("#popupUpgradeBtn").click();
+  await expect(page.locator("#inspectMoney")).toHaveText("90");
   await page.locator("#popupCloseBtn").click();
   await expect(page.locator("#fieldMoney")).toHaveText("90");
   await page.locator("#startWaveBtn").click();
