@@ -897,14 +897,14 @@ test("the daily gift stays on the hero, nudges once and clears its count after c
     const geometry = await gift.evaluate(el => {
       const box = el.getBoundingClientRect(), hero = el.parentElement.getBoundingClientRect();
       const others = [...el.parentElement.querySelectorAll(".hero-actions button,.map-location,#gameTitle")];
-      const overlaps = others.filter(node => node.getClientRects().length).some(node => {
+      const overlaps = others.filter(node => node.getClientRects().length).filter(node => {
         const b = node.getBoundingClientRect();
         return box.left < b.right - 1 && box.right > b.left + 1 && box.top < b.bottom - 1 && box.bottom > b.top + 1;
-      });
+      }).map(node => node.id || node.className);
       return { inside: box.right <= hero.right && box.top >= hero.top && box.width >= 44 && box.height >= 44,
         topRight: hero.right - box.right <= 20 && box.top - hero.top <= 20, overlaps };
     });
-    expect(geometry, width+"x"+height).toEqual({inside:true, topRight:true, overlaps:false});
+    expect(geometry, width+"x"+height).toEqual({inside:true, topRight:true, overlaps:[]});
   }
   await page.setViewportSize({width:390,height:844});
   await gift.click();
