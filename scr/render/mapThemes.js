@@ -1,6 +1,7 @@
 // scr/render/mapThemes.js
 import { playerData } from "../systems/playerData.js";
 import { canvasRef } from "../core/canvasRef.js";
+export { MAP_THEMES } from "../data/cosmeticsCatalog.js";
 
 function operationArt(suffix) {
   return Object.fromEntries(["supply-crate", "field-radio", "power-core"].map(item =>
@@ -25,7 +26,6 @@ const catalog = {
   lava: theme("ฐานปล่องลาวา", "-lava", drawLavaTheme),
   forest: theme("ฐานป่าดิบชื้น", "-forest", drawForestTheme),
 };
-export const MAP_THEMES = Object.keys(catalog);
 
 export function getMapTheme(id = playerData.mapTheme?.equipped) {
   return Object.hasOwn(catalog, id) ? catalog[id] : catalog.default;

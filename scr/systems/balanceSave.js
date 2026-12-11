@@ -48,23 +48,23 @@ function rowFromMirror(data) {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => value != null));
 }
 
-export function readSavedRow() {
-  const primary = localStorage.getItem(ROW_KEY);
+export function readSavedRow(storage = globalThis.localStorage) {
+  const primary = storage.getItem(ROW_KEY);
   if (primary !== null) {
     const row = parseObject(primary);
     if (row) return { raw: primary, saved: Array.isArray(row.placedTowers) ? rowFromMirror(row) : row };
     // Preserve unreadable bytes before recovering from the last readable client snapshot.
-    if (localStorage.getItem("tvz_unreadable_player") === null) localStorage.setItem("tvz_unreadable_player", primary);
+    if (storage.getItem("tvz_unreadable_player") === null) storage.setItem("tvz_unreadable_player", primary);
   }
-  const raw = localStorage.getItem("tvz_fullsave");
+  const raw = storage.getItem("tvz_fullsave");
   const mirror = parseObject(raw);
   return Array.isArray(mirror?.placedTowers) ? { raw, saved: rowFromMirror(mirror) } : null;
 }
 
-export function migrateBalance(row, raw) {
+export function migrateBalance(row, raw, storage = globalThis.localStorage) {
   const previousVersion = Number(row.balance_version) || 0;
-  if (previousVersion < 3 && localStorage.getItem(BLUEPRINT_BACKUP_KEY) === null) localStorage.setItem(BLUEPRINT_BACKUP_KEY, raw);
-  if (localStorage.getItem(BACKUP_KEY) === null) localStorage.setItem(BACKUP_KEY, raw);
+  if (previousVersion < 3 && storage.getItem(BLUEPRINT_BACKUP_KEY) === null) storage.setItem(BLUEPRINT_BACKUP_KEY, raw);
+  if (storage.getItem(BACKUP_KEY) === null) storage.setItem(BACKUP_KEY, raw);
   if (previousVersion < 1) for (const tower of row.placed_towers) {
     const cfg = TOWER_TYPES[tower?.type];
     if (!cfg) continue;
@@ -82,7 +82,7 @@ export function migrateBalance(row, raw) {
     }
   }
   if (previousVersion < 2) {
-    if (localStorage.getItem(SURVIVAL_BACKUP_KEY) === null) localStorage.setItem(SURVIVAL_BACKUP_KEY, raw);
+    if (storage.getItem(SURVIVAL_BACKUP_KEY) === null) storage.setItem(SURVIVAL_BACKUP_KEY, raw);
     // Older versions used lifetime bestWave to protect first-clear rewards. Keep
     // that history as a watermark instead of allocating a potentially huge map.
     row.claimed_first_clears ??= {};
