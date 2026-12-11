@@ -14,17 +14,23 @@ import { showToast } from "./toast.js";
 
 const slotNames = { attack: "โจมตี", utility: "ป้องกัน / ใช้งาน" };
 
-export function openTowerModules(tower, onClose) {
+export function openTowerModules(tower, onClose, editor = null) {
   if (state.challengeSession) return;
-  const ready = state.planning || state.wavePrepping;
+  let ready = editor ? editor.ready() : state.planning || state.wavePrepping;
   let changed = false;
   const dialog = openMenuDialog("towerLoadout", ready ? "ใส่โมดูล" : "โมดูลประจำป้อม", "loadout-panel", () => {
-    if (changed) onClose?.();
+    if (changed || editor) onClose?.();
   });
   if (!dialog) return;
   const { body } = dialog;
 
   function render() {
+    if (editor) {
+      const current = editor.getTower();
+      if (!current) return false;
+      tower = current;
+      ready = editor.ready();
+    }
     const { stock } = playerData.modules;
     body.innerHTML = `<p class="choice-context">${icon("turret")} ${towerName(tower.type)} · ช่อง ${tower.slot.index + 1}</p>
       ${ready ? "" : '<p class="slot-empty">เปลี่ยนโมดูลได้ระหว่างเตรียมเวฟ</p>'}
@@ -44,15 +50,22 @@ export function openTowerModules(tower, onClose) {
         </section>`;
       }).join("")}
       <button type="button" class="ghost-action workshop-link" data-module-workshop>${icon("store")} เปิดคลังโมดูล ${icon("arrow")}</button>`;
+    return true;
   }
-  render();
+  if (!render()) { dialog.close(); return; }
   body.onclick = async event => {
     const button = event.target.closest("button");
     if (!button || button.disabled || body.inert) return;
     if (button.hasAttribute("data-module-workshop")) {
-      openModuleWorkshop(() => {
-        render();
-        queueMicrotask(() => body.querySelector("[data-module-workshop]").focus({ preventScroll: true }));
+      openModuleWorkshop(async () => {
+        if (!body.isConnected) return;
+        body.inert = true;
+        try { if (editor) await editor.reload(); }
+        catch (error) { showToast(error.message); }
+        finally { body.inert = false; }
+        if (!body.isConnected) return;
+        if (!render()) return dialog.close();
+        queueMicrotask(() => body.querySelector("[data-module-workshop]")?.focus({ preventScroll: true }));
       });
       return;
     }
@@ -60,20 +73,25 @@ export function openTowerModules(tower, onClose) {
     const id = button.dataset.equip || null;
     const slot = id ? MODULES[id].slot : button.dataset.remove;
     body.inert = true;
+    let success = false;
     try {
-      const result = await api.equipModule(tower.slot.index, slot, id, fieldContext(state, tower.slot.index));
-      applyFullGameData(result.state);
-      saveGame();
-      changed = true;
+      if (editor) await editor.mutate(tower, "equipModule", slot, id);
+      else {
+        const result = await api.equipModule(tower.slot.index, slot, id, fieldContext(state, tower.slot.index));
+        applyFullGameData(result.state);
+        saveGame();
+      }
+      changed = success = true;
       showToast(id ? `ใส่${MODULES[id].name}แล้ว` : "ถอดโมดูลเข้าคลังแล้ว");
-      render();
     } catch (error) {
       showToast(error.message);
     } finally {
       body.inert = false;
-      const group = body.querySelector("#loadout-" + slot).parentElement;
-      (group.querySelector("button:enabled") || body.querySelector("[data-module-workshop]")).focus({ preventScroll: true });
     }
+    if ((editor || success) && !render()) { dialog.close(); return; }
+    if (!body.isConnected) return;
+    const group = body.querySelector("#loadout-" + slot)?.parentElement;
+    (group?.querySelector("button:enabled") || body.querySelector("[data-module-workshop]"))?.focus({ preventScroll: true });
   };
 }
 

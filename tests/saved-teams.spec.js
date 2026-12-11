@@ -1,5 +1,10 @@
 import { test, expect } from "@playwright/test";
 
+// The saved-team suite exercises real UI transactions and reloads on all devices.
+// Give the whole journey a bounded budget, while keeping individual clicks bounded.
+test.describe.configure({ timeout: 60000 });
+test.use({ actionTimeout: 15000 });
+
 const rowKey = "tvz_local_player";
 async function seed(page) {
   await page.addInitScript(key => {
@@ -24,15 +29,21 @@ test("team editor reserves, upgrades, equips, moves and reloads an inactive team
   await expect(tab(5)).toContainText("100");
   await tab(2).click();
   await tile(6).click();
-  await editor.locator("[data-place=rapid]").click();
+  await page.locator("#towerList [data-place=rapid]").click();
   await tile(6).click();
-  await editor.locator("[data-action=upgrade]").click();
-  await expect(tile(6)).toContainText("Lv.2");
-  await editor.locator("#utility summary").click();
-  await editor.getByText("กล้องเล็ง", {exact:true}).last().click();
-  await expect(tile(6).locator(".module-art")).toBeVisible();
-  await editor.locator("[data-action=move]").click();
-  await tile(3).click();
+  const inspect = page.locator("#towerInspectPopup");
+  await inspect.locator("#popupUpgradeBtn").click();
+  await expect(inspect.locator("#inspectTitle")).toContainText("Lv.2");
+  await inspect.locator("[data-loadout]").click();
+  const loadout = page.locator("#towerLoadout");
+  await loadout.locator("[data-equip=optics]").click();
+  await expect(loadout.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","true");
+  await loadout.locator("#closeTowerLoadout").click();
+  await inspect.locator("[data-formation=move]").click();
+  const picker = page.locator("#towerFormation");
+  await picker.locator("[data-destination='3']").click();
+  await picker.locator(".choice-confirm").click();
+  await inspect.locator("#popupCloseBtn").click();
   await expect(tile(3)).toContainText("Lv.2");
   await page.reload();
   await open.click();
@@ -64,7 +75,7 @@ test("renamed teams activate, survive reload, and preview the removal refund", a
   await editor.locator("[data-action=activate]").click();
   await expect(tab(2)).toHaveAttribute("data-active","");
   await tile(9).click();
-  await editor.locator("[data-place=healer]").click();
+  await page.locator("#towerList [data-place=healer]").click();
   await tab(2).click();
   await expect(editor.locator(".formation-slot")).toHaveCount(10);
   const box = await editor.locator(".formation-grid").boundingBox();
@@ -75,9 +86,9 @@ test("renamed teams activate, survive reload, and preview the removal refund", a
   await expect(editor.locator("h3")).toHaveText("แนวหน้า");
   await expect(tile(3).locator(".module-art")).toBeVisible();
   await tile(3).click();
-  await editor.locator("[data-action=remove]").click();
-  await expect(page.locator("#gameActionDescription")).toContainText("กล้องเล็ง");
-  await page.locator("#gameActionAccept").click();
+  await page.locator("#popupSellBtn").click();
+  await expect(page.locator("#sellConfirmPopup .confirm-text")).toContainText("กล้องเล็ง");
+  await page.locator("#sellConfirmOk").click();
   await expect(tile(3)).toHaveAttribute("aria-label", /ว่าง/);
   await expect(editor.locator(".team-summary")).toContainText("พร้อมจัดทีม 1");
 });
@@ -134,4 +145,144 @@ test("closing the browser preserves the saved campaign team", async ({ browserNa
     await expect(reopened.locator("#deployBtn")).toBeEnabled();
     expect(await read(reopened)).toEqual(before);
   } finally { await context.close(); }
+});
+
+test("shared inspector edits the reserve member, not the active member at the same slot", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    await api.placeTower("rapid", 1, {team:2});
+    await api.placeTower("healer", 2, {team:2});
+  });
+  const read = () => page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  const before = await read();
+  await page.locator("#baseView [data-action=teams]").click();
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await editor.locator("[data-team='2']").click();
+  await editor.locator("[data-slot='1']").click();
+  await expect(inspect.locator(".tower-readings")).toBeVisible();
+  await expect(inspect.locator("[data-mode=hpPercentLow]")).toHaveAttribute("aria-pressed","true");
+  await inspect.locator("[data-mode=bossFirst]").click();
+  await expect(inspect.locator("[data-mode=bossFirst]")).toHaveAttribute("aria-pressed","true");
+  await inspect.locator("[data-priority=ground]").click();
+  await expect(inspect.locator("[data-priority=ground]")).toHaveAttribute("aria-pressed","true");
+  await inspect.locator("[data-loadout]").click();
+  const modules = page.locator("#towerLoadout");
+  await expect(modules.locator("[data-equip=optics] .module-art")).toBeVisible();
+  await modules.locator("[data-equip=optics]").click();
+  await expect(modules.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","true");
+  await modules.locator("#closeTowerLoadout").click();
+  await expect(inspect).toBeVisible();
+  await expect(inspect.locator("[data-loadout]")).toContainText("1/2");
+  await inspect.locator("#popupCloseBtn").click();
+  await expect(editor.locator("[data-team='2']")).toHaveAttribute("aria-pressed","true");
+  await expect(editor.locator("[data-slot='1']")).toHaveAttribute("aria-pressed","true");
+  await editor.locator("[data-slot='2']").click();
+  await expect(inspect.locator("[data-mode], [data-priority]")).toHaveCount(0);
+  await inspect.locator("#popupCloseBtn").click();
+  const after = await read();
+  expect(after.placedTowers).toEqual(before.placedTowers);
+  const parked = after.savedTeams.teams[1].towers.find(t=>t.slotIndex===1);
+  expect(parked).toMatchObject({id:before.savedTeams.teams[1].towers[0].id, targetMode:"bossFirst", targetPriority:"ground", modules:{utility:"optics"}});
+  expect(after.playerData.modules.stock.optics).toBe(0);
+  await page.reload();
+  await page.locator("#baseView [data-action=teams]").click();
+  await editor.locator("[data-team='2']").click();
+  await editor.locator("[data-slot='1']").click();
+  await expect(inspect.locator("[data-mode=bossFirst]")).toHaveAttribute("aria-pressed","true");
+  await expect(inspect.locator("[data-priority=ground]")).toHaveAttribute("aria-pressed","true");
+});
+
+test("stale reserve inspector cannot overwrite a newer member version", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("rapid",1,{team:2}));
+  await page.locator("#baseView [data-action=teams]").click();
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await editor.locator("[data-team='2']").click();
+  await editor.locator("[data-slot='1']").click();
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.setTowerTarget(1,"targetMode","nearest",{team:2}));
+  await inspect.locator("[data-mode=bossFirst]").click();
+  await expect(inspect.locator("[data-mode=nearest]")).toHaveAttribute("aria-pressed","true");
+  const current = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(current.savedTeams.teams[1].towers[0].targetMode).toBe("nearest");
+});
+
+test("active team uses the same module, targeting and swap dialogs", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("rapid",3,{team:1}));
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await page.locator("#baseView [data-action=teams]").click();
+  await editor.locator("[data-slot='3']").click();
+  await expect(inspect).toHaveAttribute("data-team","1");
+  await inspect.locator("[data-mode=nearest]").click();
+  await expect(inspect.locator("[data-mode=nearest]")).toHaveAttribute("aria-pressed","true");
+  await inspect.locator("[data-loadout]").click();
+  const modules = page.locator("#towerLoadout");
+  await modules.locator("[data-equip=optics]").click();
+  await expect(modules.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","true");
+  await modules.locator("#closeTowerLoadout").click();
+  await inspect.locator("[data-formation=swap]").click();
+  const formation = page.locator("#towerFormation");
+  await formation.locator("[data-destination='1']").click();
+  await formation.locator(".choice-confirm").click();
+  await expect(inspect.locator("#inspectTitle")).toContainText("ช่อง 2");
+  await inspect.locator("#popupCloseBtn").click();
+  await expect(editor.locator("[data-slot='1']")).toHaveAttribute("aria-pressed","true");
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.placedTowers.find(t=>t.slotIndex===1)).toMatchObject({type:"rapid", targetMode:"nearest", modules:{utility:"optics"}});
+  expect(data.placedTowers.find(t=>t.slotIndex===3).type).toBe("soldier");
+  expect(data.savedTeams.teams[1].towers).toEqual([]);
+});
+
+test("saved formation rejects a destination changed while its picker is open", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("rapid",3,{team:2}));
+  await page.locator("#baseView [data-action=teams]").click();
+  const editor = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  await editor.locator("[data-team='2']").click();
+  await editor.locator("[data-slot='3']").click();
+  await inspect.locator("[data-formation=move]").click();
+  const formation = page.locator("#towerFormation");
+  await formation.locator("[data-destination='4']").click();
+  await page.evaluate(async () => (await import("/scr/systems/api.js")).api.placeTower("healer",4,{team:2}));
+  await formation.locator(".choice-confirm").click();
+  await expect(formation).toHaveCount(0);
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===3).type).toBe("rapid");
+  expect(data.savedTeams.teams[1].towers.find(t=>t.slotIndex===4).type).toBe("healer");
+});
+
+test("cancelled formation and module removal preserve roster ownership and restore focus", async ({page}) => {
+  await seed(page);
+  await page.evaluate(async () => {
+    const { api } = await import("/scr/systems/api.js");
+    await api.placeTower("rapid",3,{team:2});
+    await api.equipModule(3,"utility","optics",{team:2});
+  });
+  const roster = page.locator("#savedTeams"), inspect = page.locator("#towerInspectPopup");
+  const tile = roster.locator("[data-slot='3']");
+  await page.locator("#baseView [data-action=teams]").click();
+  await roster.locator("[data-team='2']").click();
+  await tile.click();
+  await inspect.locator("[data-formation=move]").click();
+  const formation = page.locator("#towerFormation");
+  await expect(formation).toHaveJSProperty("inert", false);
+  await expect(inspect).toHaveJSProperty("inert", true);
+  await formation.locator("[data-destination='4']").click();
+  await formation.locator("#closeTowerFormation").click();
+  await expect(inspect).toHaveJSProperty("inert", false);
+  await inspect.locator("[data-loadout]").click();
+  const loadout = page.locator("#towerLoadout");
+  await loadout.locator("[data-remove=utility]").click();
+  await expect(loadout.locator("[data-equip=optics]")).toHaveAttribute("aria-pressed","false");
+  await loadout.locator("#closeTowerLoadout").click();
+  await expect(inspect.locator("[data-loadout]")).toContainText("0/2");
+  await inspect.locator("#popupCloseBtn").click();
+  await expect(tile).toBeFocused();
+  await expect(roster.locator("[data-slot='4']")).toHaveAttribute("aria-label", /ว่าง/);
+  const data = await page.evaluate(async () => (await import("/scr/systems/api.js")).api.getState());
+  expect(data.savedTeams.teams[1].towers).toHaveLength(1);
+  expect(data.savedTeams.teams[1].towers[0]).toMatchObject({type:"rapid",slotIndex:3,modules:{}});
+  expect(data.playerData.modules.stock.optics).toBe(1);
+  expect(data.placedTowers).toHaveLength(1);
 });

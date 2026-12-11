@@ -41,7 +41,7 @@ function watchVisibility() {
     subtree: true, attributes: true, attributeFilter: ["inert"],
   });
 }
-export function animateVisible(canvas, draw, artReady) {
+export function animateVisible(canvas, draw, artReady, { animate = true } = {}) {
   draws.set(canvas, draw);
   draw();
   // Decode failure retains the existing renderer fallback; it must not
@@ -49,7 +49,11 @@ export function animateVisible(canvas, draw, artReady) {
   Promise.resolve(artReady).then(() => {
     if (canvas.isConnected && draws.get(canvas) === draw) draw();
   }, () => {});
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!animate || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    visible.delete(canvas);
+    observer?.unobserve(canvas);
+    return;
+  }
   watchVisibility();
   observer ??= new IntersectionObserver(entries => {
     for (const entry of entries) {

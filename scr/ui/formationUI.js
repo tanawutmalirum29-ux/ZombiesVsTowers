@@ -8,13 +8,13 @@ import { animateTowerPreview } from "./towerPreview.js";
 
 const slotNumber = index => String(index + 1).padStart(2, "0");
 
-export function openFormationPicker(tower, swap, onMove) {
-  if (!(state.planning || state.wavePrepping)) return;
+export function openFormationPicker(tower, swap, onMove, editor = null) {
+  if (!(editor ? editor.ready() : state.planning || state.wavePrepping)) return;
   const from = tower.slot.index;
   const dialog = openMenuDialog("towerFormation", swap ? "สลับตำแหน่ง" : "ย้ายป้อม", "formation-panel");
   if (!dialog) return;
   const { body, close } = dialog;
-  const slots = state.buildSlots;
+  const slots = editor ? editor.getSlots() : state.buildSlots;
   const slotCard = slot => {
     const source = slot.index === from;
     const other = slot.towerRef;
@@ -33,7 +33,7 @@ export function openFormationPicker(tower, swap, onMove) {
     ${[slots.slice(0, 5), slots.slice(5)].map((row, i) => `<div class="formation-row" role="group" aria-label="${i ? "แถวหลัง" : "แถวหน้า"}">
       <h3>${i ? "แถวหลัง" : "แถวหน้า"}</h3><div class="formation-grid">${row.map(slotCard).join("")}</div></div>`).join("")}`;
   for (const canvas of body.querySelectorAll("canvas")) {
-    animateTowerPreview(canvas, slots[Number(canvas.parentElement.dataset.destination)].towerRef.type);
+    animateTowerPreview(canvas, slots[Number(canvas.parentElement.dataset.destination)].towerRef.type, undefined, { animate: false });
   }
   const confirm = dialog.addConfirmButton(swap ? "สลับตำแหน่ง" : "ย้ายป้อม");
   let destination;
@@ -51,10 +51,16 @@ export function openFormationPicker(tower, swap, onMove) {
     body.inert = true;
     confirm.disabled = true;
     try {
-      await moveTower(from, destination.index);
+      if (editor) await editor.mutate(tower, "moveTower", destination.index, destination.towerRef);
+      else await moveTower(from, destination.index);
     } catch (error) {
       confirm.disabled = false;
       showToast(error.message);
+      if (editor) {
+        body.inert = false;
+        close();
+        onMove();
+      }
       return;
     } finally {
       body.inert = false;
