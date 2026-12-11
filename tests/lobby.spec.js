@@ -873,3 +873,79 @@ test("audio returns on first tap after a cached page departure without a reload"
   })).toBeGreaterThan(.009);
   await expect(page.locator("#settingsPage")).toBeHidden();
 });
+
+test("the daily gift stays on the hero, nudges once and clears its count after claiming", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const gift = page.locator("#baseHero #dailyGift"), count = gift.locator("#giftCount");
+  await expect(page.locator("[data-action=daily]")).toHaveCount(1);
+  await expect(count).toHaveText("1");
+  await expect(count).toBeVisible();
+  await expect(gift).toHaveAccessibleName("รับเสบียงรายวัน · มี 1 รางวัล");
+  await expect(gift).not.toHaveAttribute("data-attention", "");
+  await page.evaluate(async () => {
+    const { updateUI } = await import("/scr/ui/hud.js");
+    for (let i = 0; i < 10; i++) updateUI();
+  });
+  await expect(gift).not.toHaveAttribute("data-attention", "");
+  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name", "none");
+  for (const [width,height] of [[1180,682],[834,1050],[390,844],[320,568],[844,390]]) {
+    await page.setViewportSize({ width,height });
+    await expect(gift).toBeInViewport({ratio:1});
+    const geometry = await gift.evaluate(el => {
+      const box = el.getBoundingClientRect(), hero = el.parentElement.getBoundingClientRect();
+      const others = [...el.parentElement.querySelectorAll(".hero-actions button,.map-location,#gameTitle")];
+      const overlaps = others.filter(node => node.getClientRects().length).filter(node => {
+        const b = node.getBoundingClientRect();
+        return box.left < b.right - 1 && box.right > b.left + 1 && box.top < b.bottom - 1 && box.bottom > b.top + 1;
+      }).map(node => node.id || node.className);
+      return { inside: box.right <= hero.right && box.top >= hero.top && box.width >= 44 && box.height >= 44,
+        topRight: hero.right - box.right <= 20 && box.top - hero.top <= 20, overlaps };
+    });
+    expect(geometry, width+"x"+height).toEqual({inside:true, topRight:true, overlaps:[]});
+  }
+  await page.setViewportSize({width:390,height:844});
+  await gift.click();
+  const dialog = page.locator("#dailyRewardOverlay");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("#dailyRewardClaimBtn").click();
+  await expect(dialog.locator("#dailyRewardClaimBtn")).toBeDisabled();
+  await expect(dialog.locator("#dailyRewardClaimBtn")).toContainText("รับแล้ววันนี้");
+  await dialog.locator("#dailyRewardCloseBtn").click();
+  await expect(count).toBeHidden();
+  await expect(gift).toBeVisible();
+  await expect(gift).not.toHaveAttribute("data-attention", "");
+  await expect(gift).toHaveAccessibleName("ดูเสบียงรายวัน · รับแล้ววันนี้");
+  await page.reload();
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  await expect(count).toBeHidden();
+  await gift.click();
+  await expect(dialog.locator("#dailyRewardClaimBtn")).toBeDisabled();
+  await expect(dialog.locator("#dailyRewardClaimBtn")).toContainText("รับแล้ววันนี้");
+});
+
+test("daily gift handles a new day without repeated animation and respects reduced motion", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.goto("/");
+  await expect(page.locator("#deployBtn")).toBeEnabled();
+  const gift = page.locator("#dailyGift");
+  await expect(gift.locator("#giftCount")).toHaveText("1");
+  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name","none");
+  await page.evaluate(async () => {
+    const {playerData} = await import("/scr/systems/playerData.js");
+    const {updateUI} = await import("/scr/ui/hud.js");
+    playerData.lastLoginDate = new Date().toISOString().slice(0,10);
+    updateUI();
+  });
+  await expect(gift.locator("#giftCount")).toBeHidden();
+  await page.evaluate(async () => {
+    const {playerData} = await import("/scr/systems/playerData.js");
+    playerData.lastLoginDate = "2000-01-01";
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(gift.locator("#giftCount")).toBeVisible();
+  await expect(gift).not.toHaveAttribute("data-attention","");
+  await expect(gift.locator(".hero-gift-icon")).toHaveCSS("animation-name","none");
+});
